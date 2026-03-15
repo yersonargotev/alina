@@ -1,4 +1,10 @@
 import type { AppRouter } from "@pan-de-yuca/api/routers/index";
+import { env } from "@pan-de-yuca/env/web";
+import {
+  RealtimeProviderComponent,
+  SupabaseRealtimeAdapter,
+} from "@pan-de-yuca/realtime";
+import { ConnectionBanner } from "@pan-de-yuca/ui/components/pos/connection-banner";
 import { Toaster } from "@pan-de-yuca/ui/components/sonner";
 import type { QueryClient } from "@tanstack/react-query";
 import { ReactQueryDevtools } from "@tanstack/react-query-devtools";
@@ -10,6 +16,7 @@ import {
 } from "@tanstack/react-router";
 import { TanStackRouterDevtools } from "@tanstack/react-router-devtools";
 import type { TRPCOptionsProxy } from "@trpc/tanstack-react-query";
+import { useMemo } from "react";
 
 import Header from "../components/header";
 
@@ -45,16 +52,28 @@ export const Route = createRootRouteWithContext<RouterAppContext>()({
 });
 
 function RootDocument() {
+  const realtimeProvider = useMemo(
+    () =>
+      new SupabaseRealtimeAdapter({
+        anonKey: env.VITE_SUPABASE_ANON_KEY,
+        url: env.VITE_SUPABASE_URL,
+      }),
+    []
+  );
+
   return (
     <html className="dark" lang="en">
       <head>
         <HeadContent />
       </head>
       <body>
-        <div className="grid h-svh grid-rows-[auto_1fr]">
-          <Header />
-          <Outlet />
-        </div>
+        <RealtimeProviderComponent provider={realtimeProvider}>
+          <ConnectionBanner />
+          <div className="grid h-svh grid-rows-[auto_1fr]">
+            <Header />
+            <Outlet />
+          </div>
+        </RealtimeProviderComponent>
         <Toaster richColors />
         <TanStackRouterDevtools position="bottom-left" />
         <ReactQueryDevtools buttonPosition="bottom-right" position="bottom" />
