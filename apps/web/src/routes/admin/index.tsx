@@ -1,0 +1,125 @@
+import {
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+} from "@pan-de-yuca/ui/components/card";
+import { useQuery } from "@tanstack/react-query";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { Grid3X3, Package, Tags } from "lucide-react";
+
+import { useTRPC } from "@/utils/trpc";
+
+export const Route = createFileRoute("/admin/")({
+  component: AdminDashboard,
+});
+
+/**
+ * Formats a price from cents to display format (e.g., 1550 -> "15.50").
+ */
+const formatPrice = (cents: number): string => {
+  return (cents / 100).toFixed(2);
+};
+
+const QUICK_LINKS = [
+  { to: "/admin/productos", label: "Productos", icon: Package },
+  { to: "/admin/categorias", label: "Categorias", icon: Tags },
+  { to: "/admin/mesas", label: "Mesas", icon: Grid3X3 },
+] as const;
+
+function AdminDashboard() {
+  const trpc = useTRPC();
+
+  const summaryQuery = useQuery(trpc.orders.getDailySummary.queryOptions({}));
+  const activeOrdersQuery = useQuery(trpc.orders.getActive.queryOptions());
+  const tablesQuery = useQuery(trpc.tables.getWithActiveOrders.queryOptions());
+
+  const summary = summaryQuery.data;
+  const activeOrders = activeOrdersQuery.data ?? [];
+  const activeTables =
+    tablesQuery.data?.filter((t) => t.orders.length > 0) ?? [];
+
+  if (summaryQuery.isLoading) {
+    return (
+      <div className="flex items-center justify-center p-8">
+        <p className="text-muted-foreground text-sm">Cargando dashboard...</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="p-4">
+      <h1 className="mb-6 font-bold text-xl">Dashboard</h1>
+
+      {/* Summary cards */}
+      <div className="mb-8 grid grid-cols-2 gap-4 md:grid-cols-4">
+        <Card>
+          <CardHeader className="pb-2">
+            <CardTitle className="font-medium text-muted-foreground text-sm">
+              Pedidos hoy
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <p className="font-bold text-3xl">{summary?.orderCount ?? 0}</p>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader className="pb-2">
+            <CardTitle className="font-medium text-muted-foreground text-sm">
+              Ingresos hoy
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <p className="font-bold text-3xl text-emerald-700 dark:text-emerald-400">
+              ${formatPrice(summary?.totalSales ?? 0)}
+            </p>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader className="pb-2">
+            <CardTitle className="font-medium text-muted-foreground text-sm">
+              Pedidos activos
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <p className="font-bold text-3xl">{activeOrders.length}</p>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader className="pb-2">
+            <CardTitle className="font-medium text-muted-foreground text-sm">
+              Mesas ocupadas
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <p className="font-bold text-3xl">{activeTables.length}</p>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Quick links */}
+      <h2 className="mb-3 font-semibold text-lg">Accesos rapidos</h2>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        {QUICK_LINKS.map((link) => {
+          const Icon = link.icon;
+          return (
+            <Link key={link.to} to={link.to}>
+              <Card className="transition-colors hover:bg-accent">
+                <CardContent className="flex items-center gap-3 py-4">
+                  <Icon
+                    aria-hidden="true"
+                    className="size-5 text-muted-foreground"
+                  />
+                  <span className="font-medium text-sm">{link.label}</span>
+                </CardContent>
+              </Card>
+            </Link>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
