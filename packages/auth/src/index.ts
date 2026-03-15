@@ -1,4 +1,5 @@
 import { db } from "@pan-de-yuca/db";
+// biome-ignore lint/performance/noNamespaceImport: required by better-auth drizzle adapter
 import * as schema from "@pan-de-yuca/db/schema/auth";
 import { env } from "@pan-de-yuca/env/server";
 import { betterAuth } from "better-auth";
@@ -8,7 +9,7 @@ export const auth = betterAuth({
   database: drizzleAdapter(db, {
     provider: "pg",
 
-    schema: schema,
+    schema,
   }),
   trustedOrigins: [env.CORS_ORIGIN],
   emailAndPassword: {
@@ -21,6 +22,15 @@ export const auth = betterAuth({
       sameSite: "none",
       secure: true,
       httpOnly: true,
+    },
+  },
+  user: {
+    additionalFields: {
+      role: {
+        type: "string",
+        defaultValue: "mesera",
+        input: false,
+      },
     },
   },
   plugins: [],

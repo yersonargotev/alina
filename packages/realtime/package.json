@@ -1,0 +1,22 @@
+{
+  "name": "@pan-de-yuca/realtime",
+  "type": "module",
+  "exports": {
+    ".": {
+      "default": "./src/index.ts"
+    },
+    "./*": {
+      "default": "./src/*.ts"
+    }
+  },
+  "scripts": {},
+  "dependencies": {
+    "@supabase/supabase-js": "^2.49.8",
+    "react": "catalog:"
+  },
+  "devDependencies": {
+    "@pan-de-yuca/config": "workspace:*",
+    "@types/react": "catalog:",
+    "typescript": "^5"
+  }
+}

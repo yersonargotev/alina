@@ -1,4 +1,8 @@
 import { protectedProcedure, publicProcedure, router } from "../index";
+import { categoriesRouter } from "./categories";
+import { ordersRouter } from "./orders";
+import { productsRouter } from "./products";
+import { tablesRouter } from "./tables";
 
 export const appRouter = router({
   healthCheck: publicProcedure.query(() => {
@@ -10,5 +14,9 @@ export const appRouter = router({
       user: ctx.session.user,
     };
   }),
+  orders: ordersRouter,
+  products: productsRouter,
+  categories: categoriesRouter,
+  tables: tablesRouter,
 });
 export type AppRouter = typeof appRouter;

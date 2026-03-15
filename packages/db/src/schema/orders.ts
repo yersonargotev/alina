@@ -1,0 +1,93 @@
+import { relations } from "drizzle-orm";
+import { index, integer, pgTable, text, timestamp } from "drizzle-orm/pg-core";
+
+import { user } from "./auth";
+import { orderItemStatusEnum, orderStatusEnum } from "./enums";
+import { product, storeTable } from "./pos";
+
+export const order = pgTable(
+  "order",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    tableId: text("table_id")
+      .notNull()
+      .references(() => storeTable.id),
+    status: orderStatusEnum("status").default("pending").notNull(),
+    waitressId: text("waitress_id")
+      .notNull()
+      .references(() => user.id),
+    cashierId: text("cashier_id").references(() => user.id),
+    notes: text("notes"),
+    totalAmount: integer("total_amount"),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+    updatedAt: timestamp("updated_at")
+      .defaultNow()
+      .$onUpdate(() => new Date())
+      .notNull(),
+  },
+  (table) => [
+    index("order_tableId_idx").on(table.tableId),
+    index("order_status_idx").on(table.status),
+    index("order_waitressId_idx").on(table.waitressId),
+    index("order_createdAt_idx").on(table.createdAt),
+  ]
+);
+
+export const orderItem = pgTable(
+  "order_item",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    orderId: text("order_id")
+      .notNull()
+      .references(() => order.id, { onDelete: "cascade" }),
+    productId: text("product_id")
+      .notNull()
+      .references(() => product.id),
+    quantity: integer("quantity").notNull().default(1),
+    unitPrice: integer("unit_price").notNull(),
+    status: orderItemStatusEnum("status").default("pending").notNull(),
+    notes: text("notes"),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+  },
+  (table) => [
+    index("orderItem_orderId_idx").on(table.orderId),
+    index("orderItem_status_idx").on(table.status),
+  ]
+);
+
+export const orderRelations = relations(order, ({ one, many }) => ({
+  table: one(storeTable, {
+    fields: [order.tableId],
+    references: [storeTable.id],
+  }),
+  waitress: one(user, {
+    fields: [order.waitressId],
+    references: [user.id],
+    relationName: "orderWaitress",
+  }),
+  cashier: one(user, {
+    fields: [order.cashierId],
+    references: [user.id],
+    relationName: "orderCashier",
+  }),
+  items: many(orderItem),
+}));
+
+export const orderItemRelations = relations(orderItem, ({ one }) => ({
+  order: one(order, {
+    fields: [orderItem.orderId],
+    references: [order.id],
+  }),
+  product: one(product, {
+    fields: [orderItem.productId],
+    references: [product.id],
+  }),
+}));
+
+export const storeTableRelations = relations(storeTable, ({ many }) => ({
+  orders: many(order),
+}));

@@ -14,6 +14,7 @@
     "@pan-de-yuca/api": "workspace:*",
     "@pan-de-yuca/auth": "workspace:*",
     "@pan-de-yuca/env": "workspace:*",
+    "@pan-de-yuca/realtime": "workspace:*",
     "@pan-de-yuca/ui": "workspace:*",
     "@tailwindcss/vite": "^4.1.18",
     "@tanstack/react-form": "^1.28.0",
