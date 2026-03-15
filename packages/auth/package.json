@@ -1,0 +1,24 @@
+{
+  "name": "@pan-de-yuca/auth",
+  "type": "module",
+  "exports": {
+    ".": {
+      "default": "./src/index.ts"
+    },
+    "./*": {
+      "default": "./src/*.ts"
+    }
+  },
+  "scripts": {},
+  "dependencies": {
+    "@pan-de-yuca/db": "workspace:*",
+    "@pan-de-yuca/env": "workspace:*",
+    "better-auth": "catalog:",
+    "dotenv": "catalog:",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@pan-de-yuca/config": "workspace:*",
+    "typescript": "^5"
+  }
+}
