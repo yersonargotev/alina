@@ -1,35 +1,56 @@
-import { useQuery } from "@tanstack/react-query";
-import { createFileRoute, redirect } from "@tanstack/react-router";
+import { Button } from "@pan-de-yuca/ui/components/button";
+import {
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+} from "@pan-de-yuca/ui/components/card";
+import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
 
 import { getUser } from "@/functions/get-user";
-import { useTRPC } from "@/utils/trpc";
+import { getRoleHomePath, getRoleLabel } from "@/lib/role-navigation";
 
 export const Route = createFileRoute("/dashboard")({
-  component: RouteComponent,
   beforeLoad: async () => {
     const session = await getUser();
+
+    if (!session) {
+      throw redirect({ to: "/login" });
+    }
+
     return { session };
   },
-  loader: async ({ context }) => {
-    if (!context.session) {
-      throw redirect({
-        to: "/login",
-      });
-    }
-  },
+  component: DashboardComponent,
 });
 
-function RouteComponent() {
+function DashboardComponent() {
   const { session } = Route.useRouteContext();
+  const navigate = useNavigate();
 
-  const trpc = useTRPC();
-  const privateData = useQuery(trpc.privateData.queryOptions());
+  const userRole =
+    (session?.user as { role?: string } | undefined)?.role ?? "mesera";
+  const rolePath = getRoleHomePath(userRole);
+  const roleLabel = getRoleLabel(userRole);
+
+  const handleGoToRole = () => {
+    navigate({ to: rolePath });
+  };
 
   return (
-    <div>
-      <h1>Dashboard</h1>
-      <p>Welcome {session?.user.name}</p>
-      <p>API: {privateData.data?.message}</p>
+    <div className="flex items-center justify-center p-8">
+      <Card className="w-full max-w-md">
+        <CardHeader>
+          <CardTitle>Bienvenido, {session?.user.name}</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <p className="text-muted-foreground text-sm">
+            Tu rol es: <strong>{roleLabel}</strong>
+          </p>
+          <Button className="w-full" onClick={handleGoToRole}>
+            Ir a {roleLabel}
+          </Button>
+        </CardContent>
+      </Card>
     </div>
   );
 }

@@ -82,6 +82,13 @@ function CajaIndex() {
     });
   });
 
+  // Realtime: refresh when order items change (status updates from cocina)
+  useRealtimeTable({ table: "order_item" }, () => {
+    queryClient.invalidateQueries({
+      queryKey: trpc.orders.getActive.queryKey(),
+    });
+  });
+
   const orders = (ordersQuery.data ?? []) as Order[];
 
   // Primary: delivered orders (ready to pay)

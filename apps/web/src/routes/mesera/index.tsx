@@ -23,6 +23,13 @@ function MeseraIndex() {
     });
   });
 
+  // Realtime: refresh when order items change (status updates from cocina)
+  useRealtimeTable({ table: "order_item" }, () => {
+    queryClient.invalidateQueries({
+      queryKey: trpc.tables.getWithActiveOrders.queryKey(),
+    });
+  });
+
   const tables =
     tablesQuery.data?.map((table) => ({
       id: table.id,
