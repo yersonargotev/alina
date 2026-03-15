@@ -1,6 +1,13 @@
 import { Button } from "@pan-de-yuca/ui/components/button";
 import { createFileRoute, Link, Outlet } from "@tanstack/react-router";
-import { Grid3X3, LayoutDashboard, LogOut, Package, Tags } from "lucide-react";
+import {
+  Grid3X3,
+  LayoutDashboard,
+  LogOut,
+  Package,
+  Tags,
+  Users,
+} from "lucide-react";
 
 import { authClient } from "@/lib/auth-client";
 import { createRoleGuard } from "@/lib/role-guard";
@@ -15,6 +22,7 @@ const NAV_LINKS = [
   { to: "/admin/productos", label: "Productos", icon: Package, exact: false },
   { to: "/admin/categorias", label: "Categorias", icon: Tags, exact: false },
   { to: "/admin/mesas", label: "Mesas", icon: Grid3X3, exact: false },
+  { to: "/admin/usuarios", label: "Usuarios", icon: Users, exact: false },
 ] as const;
 
 function AdminLayout() {
