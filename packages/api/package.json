@@ -22,7 +22,6 @@
   },
   "devDependencies": {
     "@pan-de-yuca/config": "workspace:*",
-    "hono": "catalog:",
     "typescript": "^5"
   }
 }

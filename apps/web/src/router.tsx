@@ -1,5 +1,4 @@
 import type { AppRouter } from "@pan-de-yuca/api/routers/index";
-import { env } from "@pan-de-yuca/env/web";
 
 import "./index.css";
 import {
@@ -33,7 +32,7 @@ export const queryClient = new QueryClient({
 const trpcClient = createTRPCClient<AppRouter>({
   links: [
     httpBatchLink({
-      url: `${env.VITE_SERVER_URL}/trpc`,
+      url: "/trpc",
       fetch(url, options) {
         return fetch(url, {
           ...options,
