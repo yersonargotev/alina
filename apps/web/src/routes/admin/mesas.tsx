@@ -6,17 +6,10 @@ import {
   CardHeader,
   CardTitle,
 } from "@pan-de-yuca/ui/components/card";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@pan-de-yuca/ui/components/dialog";
 import { Input } from "@pan-de-yuca/ui/components/input";
 import { Label } from "@pan-de-yuca/ui/components/label";
+import { ResponsiveDialog } from "@pan-de-yuca/ui/components/responsive-dialog";
+import { CardGridSkeleton } from "@pan-de-yuca/ui/components/skeletons/card-grid-skeleton";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { Pencil, Plus, ToggleLeft, ToggleRight } from "lucide-react";
@@ -147,101 +140,97 @@ function AdminMesas() {
   const isPending = createTable.isPending || updateTable.isPending;
 
   if (tablesQuery.isLoading) {
-    return (
-      <div className="flex items-center justify-center p-8">
-        <p className="text-muted-foreground text-sm">Cargando mesas...</p>
-      </div>
-    );
+    return <CardGridSkeleton cards={6} />;
   }
 
+  const submitButton = (
+    <Button
+      className="w-full sm:w-auto"
+      disabled={isPending}
+      form="table-form"
+      type="submit"
+    >
+      {isPending && "Guardando..."}
+      {!isPending && editingId && "Guardar cambios"}
+      {!(isPending || editingId) && "Crear mesa"}
+    </Button>
+  );
+
   return (
-    <div className="p-4">
-      <div className="mb-4 flex items-center justify-between">
-        <h1 className="font-bold text-xl">Mesas</h1>
+    <div className="p-3 md:p-4">
+      <div className="mb-3 flex items-center justify-between md:mb-4">
+        <h1 className="font-bold text-lg md:text-xl">Mesas</h1>
 
-        <Dialog onOpenChange={setDialogOpen} open={dialogOpen}>
-          <DialogTrigger
-            render={
-              <Button onClick={handleOpenCreate} size="sm">
-                <Plus aria-hidden="true" className="mr-1 size-4" />
-                Nueva Mesa
-              </Button>
-            }
-          />
-          <DialogContent className="sm:max-w-md">
-            <DialogHeader>
-              <DialogTitle>
-                {editingId ? "Editar Mesa" : "Nueva Mesa"}
-              </DialogTitle>
-              <DialogDescription>
-                {editingId
-                  ? "Modifique los datos de la mesa."
-                  : "Complete los datos de la nueva mesa."}
-              </DialogDescription>
-            </DialogHeader>
-
-            <form className="grid gap-3" onSubmit={handleSubmit}>
-              {editingId ? null : (
-                <div className="grid gap-1.5">
-                  <Label htmlFor="table-number">Numero</Label>
-                  <Input
-                    id="table-number"
-                    min="1"
-                    onChange={(e) =>
-                      setForm((f) => ({ ...f, number: e.target.value }))
-                    }
-                    placeholder="1"
-                    required
-                    type="number"
-                    value={form.number}
-                  />
-                </div>
-              )}
-
-              <div className="grid gap-1.5">
-                <Label htmlFor="table-label">Etiqueta (opcional)</Label>
-                <Input
-                  id="table-label"
-                  onChange={(e) =>
-                    setForm((f) => ({ ...f, label: e.target.value }))
-                  }
-                  placeholder="Terraza 1, VIP, etc."
-                  value={form.label}
-                />
-              </div>
-
-              <div className="grid gap-1.5">
-                <Label htmlFor="table-capacity">Capacidad (opcional)</Label>
-                <Input
-                  id="table-capacity"
-                  min="1"
-                  onChange={(e) =>
-                    setForm((f) => ({ ...f, capacity: e.target.value }))
-                  }
-                  placeholder="4"
-                  type="number"
-                  value={form.capacity}
-                />
-              </div>
-
-              <DialogFooter>
-                <Button disabled={isPending} type="submit">
-                  {isPending && "Guardando..."}
-                  {!isPending && editingId && "Guardar cambios"}
-                  {!(isPending || editingId) && "Crear mesa"}
-                </Button>
-              </DialogFooter>
-            </form>
-          </DialogContent>
-        </Dialog>
+        <Button onClick={handleOpenCreate} size="sm">
+          <Plus aria-hidden="true" className="mr-1 size-4" />
+          <span className="hidden sm:inline">Nueva Mesa</span>
+          <span className="sm:hidden">Nueva</span>
+        </Button>
       </div>
+
+      <ResponsiveDialog
+        description={
+          editingId
+            ? "Modifique los datos de la mesa."
+            : "Complete los datos de la nueva mesa."
+        }
+        footer={submitButton}
+        onOpenChange={setDialogOpen}
+        open={dialogOpen}
+        title={editingId ? "Editar Mesa" : "Nueva Mesa"}
+      >
+        <form className="grid gap-3" id="table-form" onSubmit={handleSubmit}>
+          {editingId ? null : (
+            <div className="grid gap-1.5">
+              <Label htmlFor="table-number">Numero</Label>
+              <Input
+                id="table-number"
+                min="1"
+                onChange={(e) =>
+                  setForm((f) => ({ ...f, number: e.target.value }))
+                }
+                placeholder="1"
+                required
+                type="number"
+                value={form.number}
+              />
+            </div>
+          )}
+
+          <div className="grid gap-1.5">
+            <Label htmlFor="table-label">Etiqueta (opcional)</Label>
+            <Input
+              id="table-label"
+              onChange={(e) =>
+                setForm((f) => ({ ...f, label: e.target.value }))
+              }
+              placeholder="Terraza 1, VIP, etc."
+              value={form.label}
+            />
+          </div>
+
+          <div className="grid gap-1.5">
+            <Label htmlFor="table-capacity">Capacidad (opcional)</Label>
+            <Input
+              id="table-capacity"
+              min="1"
+              onChange={(e) =>
+                setForm((f) => ({ ...f, capacity: e.target.value }))
+              }
+              placeholder="4"
+              type="number"
+              value={form.capacity}
+            />
+          </div>
+        </form>
+      </ResponsiveDialog>
 
       {tables.length === 0 ? (
         <p className="py-8 text-center text-muted-foreground text-sm">
           No hay mesas registradas
         </p>
       ) : (
-        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {tables.map((table) => (
             <TableCard
               isToggling={updateTable.isPending}
@@ -299,11 +288,17 @@ function TableCard({
         </p>
 
         <div className="flex gap-2">
-          <Button onClick={onEdit} size="sm" variant="outline">
+          <Button
+            className="min-h-11"
+            onClick={onEdit}
+            size="sm"
+            variant="outline"
+          >
             <Pencil aria-hidden="true" className="mr-1 size-3" />
             Editar
           </Button>
           <Button
+            className="min-h-11"
             disabled={isToggling}
             onClick={onToggle}
             size="sm"

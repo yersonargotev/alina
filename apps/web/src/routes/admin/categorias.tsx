@@ -6,17 +6,10 @@ import {
   CardHeader,
   CardTitle,
 } from "@pan-de-yuca/ui/components/card";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@pan-de-yuca/ui/components/dialog";
 import { Input } from "@pan-de-yuca/ui/components/input";
 import { Label } from "@pan-de-yuca/ui/components/label";
+import { ResponsiveDialog } from "@pan-de-yuca/ui/components/responsive-dialog";
+import { CardGridSkeleton } from "@pan-de-yuca/ui/components/skeletons/card-grid-skeleton";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { ArrowDown, ArrowUp, Pencil, Plus } from "lucide-react";
@@ -189,102 +182,96 @@ function AdminCategorias() {
   const isPending = createCategory.isPending || updateCategory.isPending;
 
   if (categoriesQuery.isLoading) {
-    return (
-      <div className="flex items-center justify-center p-8">
-        <p className="text-muted-foreground text-sm">Cargando categorias...</p>
-      </div>
-    );
+    return <CardGridSkeleton cards={4} />;
   }
 
+  const submitButton = (
+    <Button
+      className="w-full sm:w-auto"
+      disabled={isPending}
+      form="category-form"
+      type="submit"
+    >
+      {isPending && "Guardando..."}
+      {!isPending && editingId && "Guardar cambios"}
+      {!(isPending || editingId) && "Crear categoria"}
+    </Button>
+  );
+
   return (
-    <div className="p-4">
-      <div className="mb-4 flex items-center justify-between">
-        <h1 className="font-bold text-xl">Categorias</h1>
+    <div className="p-3 md:p-4">
+      <div className="mb-3 flex items-center justify-between md:mb-4">
+        <h1 className="font-bold text-lg md:text-xl">Categorias</h1>
 
-        <Dialog onOpenChange={setDialogOpen} open={dialogOpen}>
-          <DialogTrigger
-            render={
-              <Button onClick={handleOpenCreate} size="sm">
-                <Plus aria-hidden="true" className="mr-1 size-4" />
-                Nueva Categoria
-              </Button>
-            }
-          />
-          <DialogContent className="sm:max-w-md">
-            <DialogHeader>
-              <DialogTitle>
-                {editingId ? "Editar Categoria" : "Nueva Categoria"}
-              </DialogTitle>
-              <DialogDescription>
-                {editingId
-                  ? "Modifique los datos de la categoria."
-                  : "Complete los datos de la nueva categoria."}
-              </DialogDescription>
-            </DialogHeader>
-
-            <form className="grid gap-3" onSubmit={handleSubmit}>
-              <div className="grid gap-1.5">
-                <Label htmlFor="category-name">Nombre</Label>
-                <Input
-                  id="category-name"
-                  onChange={(e) =>
-                    setForm((f) => ({ ...f, name: e.target.value }))
-                  }
-                  placeholder="Nombre de la categoria"
-                  required
-                  value={form.name}
-                />
-              </div>
-
-              <div className="grid gap-1.5">
-                <Label htmlFor="category-color">Color</Label>
-                <div className="flex items-center gap-2">
-                  <input
-                    className="h-8 w-10 cursor-pointer border border-input"
-                    id="category-color"
-                    onChange={(e) =>
-                      setForm((f) => ({ ...f, color: e.target.value }))
-                    }
-                    type="color"
-                    value={form.color}
-                  />
-                  <Input
-                    maxLength={7}
-                    onChange={(e) =>
-                      setForm((f) => ({ ...f, color: e.target.value }))
-                    }
-                    placeholder="#000000"
-                    value={form.color}
-                  />
-                </div>
-              </div>
-
-              {editingId ? null : (
-                <div className="grid gap-1.5">
-                  <Label htmlFor="category-sort">Orden</Label>
-                  <Input
-                    id="category-sort"
-                    min="0"
-                    onChange={(e) =>
-                      setForm((f) => ({ ...f, sortOrder: e.target.value }))
-                    }
-                    type="number"
-                    value={form.sortOrder}
-                  />
-                </div>
-              )}
-
-              <DialogFooter>
-                <Button disabled={isPending} type="submit">
-                  {isPending && "Guardando..."}
-                  {!isPending && editingId && "Guardar cambios"}
-                  {!(isPending || editingId) && "Crear categoria"}
-                </Button>
-              </DialogFooter>
-            </form>
-          </DialogContent>
-        </Dialog>
+        <Button onClick={handleOpenCreate} size="sm">
+          <Plus aria-hidden="true" className="mr-1 size-4" />
+          <span className="hidden sm:inline">Nueva Categoria</span>
+          <span className="sm:hidden">Nueva</span>
+        </Button>
       </div>
+
+      <ResponsiveDialog
+        description={
+          editingId
+            ? "Modifique los datos de la categoria."
+            : "Complete los datos de la nueva categoria."
+        }
+        footer={submitButton}
+        onOpenChange={setDialogOpen}
+        open={dialogOpen}
+        title={editingId ? "Editar Categoria" : "Nueva Categoria"}
+      >
+        <form className="grid gap-3" id="category-form" onSubmit={handleSubmit}>
+          <div className="grid gap-1.5">
+            <Label htmlFor="category-name">Nombre</Label>
+            <Input
+              id="category-name"
+              onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
+              placeholder="Nombre de la categoria"
+              required
+              value={form.name}
+            />
+          </div>
+
+          <div className="grid gap-1.5">
+            <Label htmlFor="category-color">Color</Label>
+            <div className="flex items-center gap-2">
+              <input
+                className="h-8 w-10 cursor-pointer border border-input"
+                id="category-color"
+                onChange={(e) =>
+                  setForm((f) => ({ ...f, color: e.target.value }))
+                }
+                type="color"
+                value={form.color}
+              />
+              <Input
+                maxLength={7}
+                onChange={(e) =>
+                  setForm((f) => ({ ...f, color: e.target.value }))
+                }
+                placeholder="#000000"
+                value={form.color}
+              />
+            </div>
+          </div>
+
+          {editingId ? null : (
+            <div className="grid gap-1.5">
+              <Label htmlFor="category-sort">Orden</Label>
+              <Input
+                id="category-sort"
+                min="0"
+                onChange={(e) =>
+                  setForm((f) => ({ ...f, sortOrder: e.target.value }))
+                }
+                type="number"
+                value={form.sortOrder}
+              />
+            </div>
+          )}
+        </form>
+      </ResponsiveDialog>
 
       {categories.length === 0 ? (
         <p className="py-8 text-center text-muted-foreground text-sm">
@@ -316,6 +303,7 @@ function AdminCategorias() {
                   <div className="flex gap-1">
                     <Button
                       aria-label="Mover arriba"
+                      className="min-h-11 min-w-11"
                       disabled={index === 0 || reorderCategories.isPending}
                       onClick={() => handleMoveUp(index)}
                       size="sm"
@@ -325,6 +313,7 @@ function AdminCategorias() {
                     </Button>
                     <Button
                       aria-label="Mover abajo"
+                      className="min-h-11 min-w-11"
                       disabled={
                         index >= categories.length - 1 ||
                         reorderCategories.isPending
@@ -336,6 +325,7 @@ function AdminCategorias() {
                       <ArrowDown aria-hidden="true" className="size-3" />
                     </Button>
                     <Button
+                      className="min-h-11"
                       onClick={() => handleOpenEdit(cat)}
                       size="sm"
                       variant="outline"

@@ -6,14 +6,8 @@ import {
   CardHeader,
   CardTitle,
 } from "@pan-de-yuca/ui/components/card";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@pan-de-yuca/ui/components/dialog";
+import { ResponsiveDialog } from "@pan-de-yuca/ui/components/responsive-dialog";
+import { CardGridSkeleton } from "@pan-de-yuca/ui/components/skeletons/card-grid-skeleton";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
@@ -94,17 +88,32 @@ function AdminUsuarios() {
   };
 
   if (usersQuery.isLoading) {
-    return (
-      <div className="flex items-center justify-center p-8">
-        <p className="text-muted-foreground text-sm">Cargando usuarios...</p>
-      </div>
-    );
+    return <CardGridSkeleton cards={4} />;
   }
 
+  const confirmFooter = (
+    <div className="flex w-full flex-col gap-2 sm:flex-row sm:justify-end">
+      <Button
+        className="w-full sm:w-auto"
+        onClick={() => setPendingChange(null)}
+        variant="outline"
+      >
+        Cancelar
+      </Button>
+      <Button
+        className="w-full sm:w-auto"
+        disabled={updateRole.isPending}
+        onClick={handleConfirmChange}
+      >
+        {updateRole.isPending ? "Guardando..." : "Confirmar"}
+      </Button>
+    </div>
+  );
+
   return (
-    <div className="p-4">
-      <div className="mb-4 flex items-center justify-between">
-        <h1 className="font-bold text-xl">Usuarios</h1>
+    <div className="p-3 md:p-4">
+      <div className="mb-3 flex items-center justify-between md:mb-4">
+        <h1 className="font-bold text-lg md:text-xl">Usuarios</h1>
       </div>
 
       {users.length === 0 ? (
@@ -112,7 +121,7 @@ function AdminUsuarios() {
           No hay usuarios registrados
         </p>
       ) : (
-        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {users.map((u) => (
             <UserCard
               currentUserId={currentUserId}
@@ -133,36 +142,25 @@ function AdminUsuarios() {
         </div>
       )}
 
-      <Dialog
+      <ResponsiveDialog
+        description={
+          pendingChange
+            ? `Cambiar el rol de ${pendingChange.userName} de "${pendingChange.oldRoleLabel}" a "${pendingChange.newRoleLabel}".`
+            : ""
+        }
+        footer={confirmFooter}
         onOpenChange={(open) => {
           if (!open) {
             setPendingChange(null);
           }
         }}
         open={pendingChange !== null}
+        title="Confirmar cambio de rol"
       >
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>Confirmar cambio de rol</DialogTitle>
-            <DialogDescription>
-              {pendingChange
-                ? `Cambiar el rol de ${pendingChange.userName} de "${pendingChange.oldRoleLabel}" a "${pendingChange.newRoleLabel}".`
-                : ""}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter className="gap-2">
-            <Button onClick={() => setPendingChange(null)} variant="outline">
-              Cancelar
-            </Button>
-            <Button
-              disabled={updateRole.isPending}
-              onClick={handleConfirmChange}
-            >
-              {updateRole.isPending ? "Guardando..." : "Confirmar"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+        <p className="text-muted-foreground text-sm">
+          Esta accion cambiara los permisos del usuario en el sistema.
+        </p>
+      </ResponsiveDialog>
     </div>
   );
 }
@@ -222,7 +220,7 @@ function UserCard({
             Cambiar rol
           </label>
           <select
-            className="h-8 w-full rounded-none border border-input bg-transparent px-2.5 py-1 text-xs outline-none transition-colors focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50"
+            className="h-9 min-h-11 w-full rounded-none border border-input bg-transparent px-2.5 py-1 text-xs outline-none transition-colors focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50"
             disabled={isCurrentUser || isUpdating}
             id={`role-${user.id}`}
             onChange={(e) => handleRoleChange(e.target.value)}
