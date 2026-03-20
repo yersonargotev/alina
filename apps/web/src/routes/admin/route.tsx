@@ -47,8 +47,8 @@ function AdminLayout() {
             return (
               <Link
                 activeOptions={link.exact ? { exact: true } : undefined}
-                activeProps={{ className: "bg-accent" }}
-                className="inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 font-medium text-sm transition-colors hover:bg-accent"
+                activeProps={{ className: "bg-accent text-accent-foreground" }}
+                className="inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 font-medium text-sm transition-colors hover:bg-accent hover:text-accent-foreground"
                 key={link.to}
                 to={link.to}
               >
