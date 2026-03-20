@@ -5,6 +5,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@pan-de-yuca/ui/components/card";
+import { CardGridSkeleton } from "@pan-de-yuca/ui/components/skeletons/card-grid-skeleton";
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { Calendar, ChevronDown } from "lucide-react";
@@ -104,16 +105,12 @@ function CajaHistorial() {
   const summary = summaryQuery.data;
 
   if (historyQuery.isLoading && allOrders.length === 0) {
-    return (
-      <div className="flex items-center justify-center p-8">
-        <p className="text-muted-foreground text-sm">Cargando historial...</p>
-      </div>
-    );
+    return <CardGridSkeleton cards={6} />;
   }
 
   return (
-    <div className="p-4">
-      <div className="mb-4 flex items-center justify-between">
+    <div className="p-3 md:p-4">
+      <div className="mb-3 flex items-center justify-between md:mb-4">
         <h1 className="font-bold text-xl">Historial</h1>
 
         {/* Date picker */}
@@ -123,7 +120,7 @@ function CajaHistorial() {
             className="size-4 text-muted-foreground"
           />
           <input
-            className="rounded-md border bg-background px-3 py-1.5 text-sm"
+            className="min-h-11 rounded-md border bg-background px-3 py-1.5 text-sm"
             onChange={(e) => handleDateChange(e.target.value)}
             type="date"
             value={selectedDate}

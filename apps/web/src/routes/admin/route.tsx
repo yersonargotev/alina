@@ -1,13 +1,27 @@
 import { Button } from "@pan-de-yuca/ui/components/button";
-import { createFileRoute, Link, Outlet } from "@tanstack/react-router";
+import {
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+  SheetTrigger,
+} from "@pan-de-yuca/ui/components/sheet";
+import {
+  createFileRoute,
+  Link,
+  Outlet,
+  useMatches,
+} from "@tanstack/react-router";
 import {
   Grid3X3,
   LayoutDashboard,
   LogOut,
+  Menu,
   Package,
   Tags,
   Users,
 } from "lucide-react";
+import { useState } from "react";
 
 import { authClient } from "@/lib/auth-client";
 import { createRoleGuard } from "@/lib/role-guard";
@@ -27,6 +41,14 @@ const NAV_LINKS = [
 
 function AdminLayout() {
   const { session } = Route.useRouteContext();
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const matches = useMatches();
+
+  const currentPageTitle =
+    matches.length > 1
+      ? (NAV_LINKS.find((link) => matches.some((m) => m.fullPath === link.to))
+          ?.label ?? "Admin")
+      : "Admin";
 
   const handleLogout = () => {
     authClient.signOut({
@@ -38,17 +60,58 @@ function AdminLayout() {
     });
   };
 
+  const navLinkClass =
+    "inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 font-medium text-sm transition-colors hover:bg-accent hover:text-accent-foreground";
+
   return (
     <div className="flex h-full flex-col">
-      <nav className="flex items-center justify-between border-b px-4 py-2">
-        <div className="flex items-center gap-2">
+      <nav className="flex items-center justify-between border-b px-3 py-2 md:px-4">
+        {/* Mobile nav */}
+        <div className="flex items-center gap-2 md:hidden">
+          <Sheet onOpenChange={setSheetOpen} open={sheetOpen}>
+            <SheetTrigger
+              render={<Button aria-label="Menú" size="icon" variant="ghost" />}
+            >
+              <Menu className="size-5" />
+            </SheetTrigger>
+            <SheetContent className="w-64" side="left">
+              <SheetHeader>
+                <SheetTitle>Admin</SheetTitle>
+              </SheetHeader>
+              <nav className="mt-4 flex flex-col gap-1">
+                {NAV_LINKS.map((link) => {
+                  const Icon = link.icon;
+                  return (
+                    <Link
+                      activeOptions={link.exact ? { exact: true } : undefined}
+                      activeProps={{
+                        className: "bg-accent text-accent-foreground",
+                      }}
+                      className="inline-flex items-center gap-2 rounded-md px-3 py-2 font-medium text-sm transition-colors hover:bg-accent hover:text-accent-foreground"
+                      key={link.to}
+                      onClick={() => setSheetOpen(false)}
+                      to={link.to}
+                    >
+                      <Icon aria-hidden="true" className="size-4" />
+                      {link.label}
+                    </Link>
+                  );
+                })}
+              </nav>
+            </SheetContent>
+          </Sheet>
+          <span className="font-semibold text-sm">{currentPageTitle}</span>
+        </div>
+
+        {/* Desktop nav */}
+        <div className="hidden items-center gap-2 md:flex">
           {NAV_LINKS.map((link) => {
             const Icon = link.icon;
             return (
               <Link
                 activeOptions={link.exact ? { exact: true } : undefined}
                 activeProps={{ className: "bg-accent text-accent-foreground" }}
-                className="inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 font-medium text-sm transition-colors hover:bg-accent hover:text-accent-foreground"
+                className={navLinkClass}
                 key={link.to}
                 to={link.to}
               >
@@ -59,8 +122,9 @@ function AdminLayout() {
           })}
         </div>
 
-        <div className="flex items-center gap-3">
-          <span className="text-muted-foreground text-sm">
+        {/* Right side — always visible */}
+        <div className="flex items-center gap-2 md:gap-3">
+          <span className="hidden text-muted-foreground text-sm sm:inline">
             {session?.user.name}
           </span>
           <Button

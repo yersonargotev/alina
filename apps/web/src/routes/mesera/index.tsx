@@ -1,5 +1,6 @@
 import { useRealtimeTable } from "@pan-de-yuca/realtime";
 import { TableGrid } from "@pan-de-yuca/ui/components/pos/table-grid";
+import { CardGridSkeleton } from "@pan-de-yuca/ui/components/skeletons/card-grid-skeleton";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 
@@ -44,11 +45,7 @@ function MeseraIndex() {
   };
 
   if (tablesQuery.isLoading) {
-    return (
-      <div className="flex items-center justify-center p-8">
-        <p className="text-muted-foreground text-sm">Cargando mesas...</p>
-      </div>
-    );
+    return <CardGridSkeleton cards={8} />;
   }
 
   if (tablesQuery.error) {
@@ -62,8 +59,8 @@ function MeseraIndex() {
   }
 
   return (
-    <div className="p-4">
-      <h1 className="mb-4 font-bold text-xl">Mesas</h1>
+    <div className="p-3 md:p-4">
+      <h1 className="mb-3 font-bold text-xl md:mb-4">Mesas</h1>
       <TableGrid onTableSelect={handleTableSelect} tables={tables} />
     </div>
   );

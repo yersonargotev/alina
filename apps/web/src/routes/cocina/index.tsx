@@ -9,12 +9,20 @@ import {
 import { useSoundNotification } from "@pan-de-yuca/ui/components/pos/sound-notification";
 import { StatusBadge } from "@pan-de-yuca/ui/components/pos/status-badge";
 import { Separator } from "@pan-de-yuca/ui/components/separator";
+import { KitchenBoardSkeleton } from "@pan-de-yuca/ui/components/skeletons/kitchen-board-skeleton";
+import {
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
+} from "@pan-de-yuca/ui/components/tabs";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { Clock, UtensilsCrossed, Volume2, VolumeOff } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
+import { createOptimisticHandlers } from "@/utils/optimistic";
 import { useTRPC } from "@/utils/trpc";
 
 export const Route = createFileRoute("/cocina/")({
@@ -146,15 +154,31 @@ function CocinaIndex() {
     previousOrderIdsRef.current = currentIds;
   }, [ordersQuery.data]);
 
+  const optimistic = createOptimisticHandlers<
+    Order[],
+    { itemId: string; status: string }
+  >({
+    queryClient,
+    queryKey: trpc.orders.getActive.queryKey(),
+    updater: (orders, { itemId, status }) =>
+      orders.map((order) => ({
+        ...order,
+        items: order.items.map((item) =>
+          item.id === itemId
+            ? { ...item, status: status as OrderItem["status"] }
+            : item
+        ),
+      })),
+  });
+
   const updateItemStatus = useMutation(
     trpc.orders.updateItemStatus.mutationOptions({
-      onSuccess: () => {
-        queryClient.invalidateQueries({
-          queryKey: trpc.orders.getActive.queryKey(),
-        });
-      },
-      onError: (error) => {
-        toast.error(`Error: ${error.message}`);
+      ...optimistic,
+      onError: (err, vars, ctx) => {
+        optimistic.onError(err, vars, ctx);
+        toast.error(
+          `Error: ${err instanceof Error ? err.message : "desconocido"}`
+        );
       },
     })
   );
@@ -168,11 +192,7 @@ function CocinaIndex() {
   };
 
   if (ordersQuery.isLoading) {
-    return (
-      <div className="flex items-center justify-center p-8">
-        <p className="text-lg text-muted-foreground">Cargando pedidos...</p>
-      </div>
-    );
+    return <KitchenBoardSkeleton />;
   }
 
   if (ordersQuery.error) {
@@ -191,95 +211,117 @@ function CocinaIndex() {
   const inProgressOrders = orders.filter((o) => o.status === "in_progress");
   const readyOrders = orders.filter((o) => o.status === "ready");
 
+  const soundButton = (
+    <Button
+      aria-label={isMuted ? "Activar sonido" : "Silenciar sonido"}
+      className="min-h-11 min-w-11"
+      onClick={toggleMute}
+      size="sm"
+      variant="ghost"
+    >
+      {isMuted ? (
+        <VolumeOff aria-hidden="true" className="size-5" />
+      ) : (
+        <Volume2 aria-hidden="true" className="size-5" />
+      )}
+    </Button>
+  );
+
+  const renderOrderList = (orderList: Order[], emptyMessage: string) =>
+    orderList.length === 0 ? (
+      <p className="py-8 text-center text-muted-foreground">{emptyMessage}</p>
+    ) : (
+      orderList.map((order) => (
+        <KitchenOrderCard
+          key={order.id}
+          onPrepare={handlePrepare}
+          onReady={handleReady}
+          order={order}
+        />
+      ))
+    );
+
   return (
-    <div className="grid h-full grid-cols-1 gap-0 lg:grid-cols-3">
-      {/* Pendientes Column */}
-      <div className="flex flex-col border-r bg-yellow-500/5" ref={pendingRef}>
-        <div className="sticky top-0 z-10 flex items-center justify-between border-b bg-yellow-500/15 px-4 py-3">
-          <h2 className="font-bold text-lg text-yellow-700 dark:text-yellow-400">
-            Pendientes ({pendingOrders.length})
-          </h2>
-          <Button
-            aria-label={isMuted ? "Activar sonido" : "Silenciar sonido"}
-            onClick={toggleMute}
-            size="sm"
-            variant="ghost"
-          >
-            {isMuted ? (
-              <VolumeOff aria-hidden="true" className="size-5" />
-            ) : (
-              <Volume2 aria-hidden="true" className="size-5" />
-            )}
-          </Button>
+    <>
+      {/* Mobile: tabbed view */}
+      <div className="flex h-full flex-col lg:hidden">
+        <div className="flex items-center justify-between border-b px-3 py-2">
+          <h2 className="font-bold text-sm">Cocina</h2>
+          {soundButton}
         </div>
-        <div className="flex-1 space-y-3 overflow-auto p-3">
-          {pendingOrders.length === 0 ? (
-            <p className="py-8 text-center text-muted-foreground">
-              No hay pedidos pendientes
-            </p>
-          ) : (
-            pendingOrders.map((order) => (
-              <KitchenOrderCard
-                key={order.id}
-                onPrepare={handlePrepare}
-                onReady={handleReady}
-                order={order}
-              />
-            ))
-          )}
-        </div>
+        <Tabs className="flex flex-1 flex-col" defaultValue="pending">
+          <TabsList className="sticky top-0 z-10 w-full">
+            <TabsTrigger value="pending">
+              Pendientes ({pendingOrders.length})
+            </TabsTrigger>
+            <TabsTrigger value="preparing">
+              Preparando ({inProgressOrders.length})
+            </TabsTrigger>
+            <TabsTrigger value="ready">
+              Listos ({readyOrders.length})
+            </TabsTrigger>
+          </TabsList>
+          <TabsContent className="flex-1 overflow-auto" value="pending">
+            <div className="space-y-3 bg-yellow-500/5 p-3" ref={pendingRef}>
+              {renderOrderList(pendingOrders, "No hay pedidos pendientes")}
+            </div>
+          </TabsContent>
+          <TabsContent className="flex-1 overflow-auto" value="preparing">
+            <div className="space-y-3 bg-blue-500/5 p-3">
+              {renderOrderList(
+                inProgressOrders,
+                "No hay pedidos en preparación"
+              )}
+            </div>
+          </TabsContent>
+          <TabsContent className="flex-1 overflow-auto" value="ready">
+            <div className="space-y-3 bg-green-500/5 p-3">
+              {renderOrderList(readyOrders, "No hay pedidos listos")}
+            </div>
+          </TabsContent>
+        </Tabs>
       </div>
 
-      {/* En Preparación Column */}
-      <div className="flex flex-col border-r bg-blue-500/5">
-        <div className="sticky top-0 z-10 border-b bg-blue-500/15 px-4 py-3">
-          <h2 className="font-bold text-blue-700 text-lg dark:text-blue-400">
-            En Preparación ({inProgressOrders.length})
-          </h2>
+      {/* Desktop: 3-column grid */}
+      <div className="hidden h-full grid-cols-3 gap-0 lg:grid">
+        {/* Pendientes Column */}
+        <div className="flex flex-col border-r bg-yellow-500/5">
+          <div className="sticky top-0 z-10 flex items-center justify-between border-b bg-yellow-500/15 px-4 py-3">
+            <h2 className="font-bold text-lg text-yellow-700 dark:text-yellow-400">
+              Pendientes ({pendingOrders.length})
+            </h2>
+            {soundButton}
+          </div>
+          <div className="flex-1 space-y-3 overflow-auto p-3">
+            {renderOrderList(pendingOrders, "No hay pedidos pendientes")}
+          </div>
         </div>
-        <div className="flex-1 space-y-3 overflow-auto p-3">
-          {inProgressOrders.length === 0 ? (
-            <p className="py-8 text-center text-muted-foreground">
-              No hay pedidos en preparación
-            </p>
-          ) : (
-            inProgressOrders.map((order) => (
-              <KitchenOrderCard
-                key={order.id}
-                onPrepare={handlePrepare}
-                onReady={handleReady}
-                order={order}
-              />
-            ))
-          )}
-        </div>
-      </div>
 
-      {/* Listos Column */}
-      <div className="flex flex-col bg-green-500/5">
-        <div className="sticky top-0 z-10 border-b bg-green-500/15 px-4 py-3">
-          <h2 className="font-bold text-green-700 text-lg dark:text-green-400">
-            Listos ({readyOrders.length})
-          </h2>
+        {/* En Preparación Column */}
+        <div className="flex flex-col border-r bg-blue-500/5">
+          <div className="sticky top-0 z-10 border-b bg-blue-500/15 px-4 py-3">
+            <h2 className="font-bold text-blue-700 text-lg dark:text-blue-400">
+              En Preparación ({inProgressOrders.length})
+            </h2>
+          </div>
+          <div className="flex-1 space-y-3 overflow-auto p-3">
+            {renderOrderList(inProgressOrders, "No hay pedidos en preparación")}
+          </div>
         </div>
-        <div className="flex-1 space-y-3 overflow-auto p-3">
-          {readyOrders.length === 0 ? (
-            <p className="py-8 text-center text-muted-foreground">
-              No hay pedidos listos
-            </p>
-          ) : (
-            readyOrders.map((order) => (
-              <KitchenOrderCard
-                key={order.id}
-                onPrepare={handlePrepare}
-                onReady={handleReady}
-                order={order}
-              />
-            ))
-          )}
+
+        {/* Listos Column */}
+        <div className="flex flex-col bg-green-500/5">
+          <div className="sticky top-0 z-10 border-b bg-green-500/15 px-4 py-3">
+            <h2 className="font-bold text-green-700 text-lg dark:text-green-400">
+              Listos ({readyOrders.length})
+            </h2>
+          </div>
+          <div className="flex-1 space-y-3 overflow-auto p-3">
+            {renderOrderList(readyOrders, "No hay pedidos listos")}
+          </div>
         </div>
       </div>
-    </div>
+    </>
   );
 }
 
@@ -344,7 +386,7 @@ function KitchenOrderCard({
 
                 {item.status === "pending" ? (
                   <Button
-                    className="min-h-10 min-w-[100px] font-semibold text-sm"
+                    className="min-h-11 min-w-[100px] font-semibold text-sm"
                     onClick={() => onPrepare(item.id)}
                     size="sm"
                   >
@@ -358,7 +400,7 @@ function KitchenOrderCard({
 
                 {item.status === "preparing" ? (
                   <Button
-                    className="min-h-10 min-w-[100px] bg-green-600 font-semibold text-sm hover:bg-green-700"
+                    className="min-h-11 min-w-[100px] bg-green-600 font-semibold text-sm hover:bg-green-700"
                     onClick={() => onReady(item.id)}
                     size="sm"
                   >

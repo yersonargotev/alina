@@ -5,11 +5,13 @@ import {
   type OrderData,
   type UserRole,
 } from "@pan-de-yuca/ui/components/pos/order-card";
+import { TableDetailSkeleton } from "@pan-de-yuca/ui/components/skeletons/table-detail-skeleton";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { ArrowLeft, Plus } from "lucide-react";
 import { toast } from "sonner";
 
+import { createOptimisticHandlers } from "@/utils/optimistic";
 import { useTRPC } from "@/utils/trpc";
 
 export const Route = createFileRoute("/mesera/mesa/$tableId")({
@@ -51,30 +53,51 @@ function MesaView() {
     });
   });
 
+  const deliverOptimistic = createOptimisticHandlers<
+    OrderData[],
+    { orderId: string }
+  >({
+    queryClient,
+    queryKey: trpc.orders.getByTable.queryKey({ tableId }),
+    updater: (orders, { orderId }) =>
+      orders.map((o) => (o.id === orderId ? { ...o, status: "delivered" } : o)),
+  });
+
   const markDelivered = useMutation(
     trpc.orders.markDelivered.mutationOptions({
+      ...deliverOptimistic,
       onSuccess: () => {
         toast.success("Pedido marcado como entregado");
-        queryClient.invalidateQueries({
-          queryKey: trpc.orders.getByTable.queryKey({ tableId }),
-        });
       },
-      onError: (error) => {
-        toast.error(`Error: ${error.message}`);
+      onError: (err, vars, ctx) => {
+        deliverOptimistic.onError(err, vars, ctx);
+        toast.error(
+          `Error: ${err instanceof Error ? err.message : "desconocido"}`
+        );
       },
     })
   );
 
+  const cancelOptimistic = createOptimisticHandlers<
+    OrderData[],
+    { orderId: string }
+  >({
+    queryClient,
+    queryKey: trpc.orders.getByTable.queryKey({ tableId }),
+    updater: (orders, { orderId }) => orders.filter((o) => o.id !== orderId),
+  });
+
   const cancelOrder = useMutation(
     trpc.orders.cancel.mutationOptions({
+      ...cancelOptimistic,
       onSuccess: () => {
         toast.success("Pedido cancelado");
-        queryClient.invalidateQueries({
-          queryKey: trpc.orders.getByTable.queryKey({ tableId }),
-        });
       },
-      onError: (error) => {
-        toast.error(`Error: ${error.message}`);
+      onError: (err, vars, ctx) => {
+        cancelOptimistic.onError(err, vars, ctx);
+        toast.error(
+          `Error: ${err instanceof Error ? err.message : "desconocido"}`
+        );
       },
     })
   );
@@ -94,19 +117,16 @@ function MesaView() {
     : "Mesa";
 
   if (ordersQuery.isLoading) {
-    return (
-      <div className="flex items-center justify-center p-8">
-        <p className="text-muted-foreground text-sm">Cargando pedidos...</p>
-      </div>
-    );
+    return <TableDetailSkeleton />;
   }
 
   return (
-    <div className="p-4">
-      <div className="mb-4 flex items-center justify-between">
+    <div className="p-3 md:p-4">
+      <div className="mb-3 flex items-center justify-between md:mb-4">
         <div className="flex items-center gap-2">
           <Button
             aria-label="Volver a mesas"
+            className="min-h-11 min-w-11"
             onClick={() => navigate({ to: "/mesera" })}
             size="sm"
             variant="ghost"
@@ -117,7 +137,7 @@ function MesaView() {
         </div>
 
         <Link search={{ tableId }} to="/mesera/nuevo-pedido">
-          <Button size="sm">
+          <Button className="min-h-11" size="sm">
             <Plus aria-hidden="true" className="mr-1 size-4" />
             Nuevo Pedido
           </Button>
@@ -129,7 +149,7 @@ function MesaView() {
           No hay pedidos activos para esta mesa
         </p>
       ) : (
-        <div className="grid gap-4 md:grid-cols-2">
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2 md:gap-4">
           {orders.map((orderData) => (
             <OrderCardItem
               key={orderData.id}

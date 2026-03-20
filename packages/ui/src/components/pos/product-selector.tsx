@@ -84,7 +84,7 @@ export function ProductSelector({
   const defaultCategory = filteredCategories[0]?.id ?? "";
 
   return (
-    <div className={cn("flex flex-col gap-3", className)}>
+    <div className={cn("@container flex flex-col gap-3", className)}>
       <div className="relative">
         <Search
           aria-hidden="true"
@@ -125,7 +125,7 @@ export function ProductSelector({
 
           {filteredCategories.map((category) => (
             <TabsContent key={category.id} value={category.id}>
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4">
+              <div className="grid @lg:grid-cols-4 @md:grid-cols-3 @sm:grid-cols-2 grid-cols-2 gap-2">
                 {category.products.map((product) => {
                   const quantity = selectedMap.get(product.id) ?? 0;
                   const isDisabled = !product.isAvailable;
@@ -166,6 +166,7 @@ export function ProductSelector({
                         <div className="flex items-center gap-1">
                           <Button
                             aria-label={`Quitar ${product.name}`}
+                            className="min-h-11 min-w-11"
                             disabled={quantity === 0}
                             onClick={() =>
                               onProductSelect(product.id, quantity - 1)
@@ -180,6 +181,7 @@ export function ProductSelector({
                           </span>
                           <Button
                             aria-label={`Agregar ${product.name}`}
+                            className="min-h-11 min-w-11"
                             onClick={() =>
                               onProductSelect(product.id, quantity + 1)
                             }

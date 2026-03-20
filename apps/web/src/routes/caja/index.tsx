@@ -9,12 +9,14 @@ import {
 } from "@pan-de-yuca/ui/components/card";
 import { StatusBadge } from "@pan-de-yuca/ui/components/pos/status-badge";
 import { Separator } from "@pan-de-yuca/ui/components/separator";
+import { CardGridSkeleton } from "@pan-de-yuca/ui/components/skeletons/card-grid-skeleton";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { Banknote, CreditCard, Send } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
+import { createMultiKeyOptimisticHandlers } from "@/utils/optimistic";
 import { useTRPC } from "@/utils/trpc";
 
 export const Route = createFileRoute("/caja/")({
@@ -97,11 +99,7 @@ function CajaIndex() {
   const readyOrders = orders.filter((o) => o.status === "ready");
 
   if (ordersQuery.isLoading) {
-    return (
-      <div className="flex items-center justify-center p-8">
-        <p className="text-muted-foreground text-sm">Cargando pedidos...</p>
-      </div>
-    );
+    return <CardGridSkeleton cards={4} />;
   }
 
   if (ordersQuery.error) {
@@ -115,8 +113,8 @@ function CajaIndex() {
   }
 
   return (
-    <div className="p-4">
-      <h1 className="mb-4 font-bold text-xl">Cobrar</h1>
+    <div className="p-3 md:p-4">
+      <h1 className="mb-3 font-bold text-xl md:mb-4">Cobrar</h1>
 
       {deliveredOrders.length === 0 && readyOrders.length === 0 ? (
         <p className="py-8 text-center text-muted-foreground text-sm">
@@ -130,7 +128,7 @@ function CajaIndex() {
           <h2 className="mb-3 font-semibold text-lg">
             Listos para cobrar ({deliveredOrders.length})
           </h2>
-          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2 md:gap-4 xl:grid-cols-3">
             {deliveredOrders.map((order) => (
               <PaymentCard key={order.id} order={order} />
             ))}
@@ -144,7 +142,7 @@ function CajaIndex() {
           <h2 className="mb-3 font-semibold text-lg text-muted-foreground">
             Pendiente de entrega ({readyOrders.length})
           </h2>
-          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2 md:gap-4 xl:grid-cols-3">
             {readyOrders.map((order) => (
               <ReadyOrderCard key={order.id} order={order} />
             ))}
@@ -171,14 +169,26 @@ function PaymentCard({ order }: { order: Order }) {
     0
   );
 
+  const paymentOptimistic = createMultiKeyOptimisticHandlers<{
+    orderId: string;
+    paymentMethod: string;
+  }>([
+    {
+      queryClient,
+      queryKey: trpc.orders.getActive.queryKey(),
+      updater: (oldData, { orderId }) =>
+        Array.isArray(oldData)
+          ? oldData.filter((o: Order) => o.id !== orderId)
+          : oldData,
+    },
+  ]);
+
   const processPayment = useMutation(
     trpc.orders.processPayment.mutationOptions({
+      ...paymentOptimistic,
       onSuccess: () => {
         setShowConfirmation(true);
         setTimeout(() => setShowConfirmation(false), 2000);
-        queryClient.invalidateQueries({
-          queryKey: trpc.orders.getActive.queryKey(),
-        });
         queryClient.invalidateQueries({
           queryKey: trpc.orders.getDailySummary.queryKey({}),
         });
@@ -187,8 +197,11 @@ function PaymentCard({ order }: { order: Order }) {
         });
         toast.success("Pago registrado exitosamente");
       },
-      onError: (error) => {
-        toast.error(`Error al cobrar: ${error.message}`);
+      onError: (err, vars, ctx) => {
+        paymentOptimistic.onError(err, vars, ctx);
+        toast.error(
+          `Error al cobrar: ${err instanceof Error ? err.message : "desconocido"}`
+        );
       },
     })
   );
@@ -260,14 +273,14 @@ function PaymentCard({ order }: { order: Order }) {
             const isSelected = selectedMethod === method.value;
             return (
               <Button
-                className="flex-1"
+                className="min-h-11 flex-1"
                 key={method.value}
                 onClick={() => setSelectedMethod(method.value)}
                 size="sm"
                 variant={isSelected ? "default" : "outline"}
               >
                 <Icon aria-hidden="true" className="mr-1 size-4" />
-                {method.label}
+                <span className="hidden sm:inline">{method.label}</span>
               </Button>
             );
           })}

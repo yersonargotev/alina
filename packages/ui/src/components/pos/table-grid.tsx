@@ -56,7 +56,7 @@ function TableCard({ table, isSelected, onSelect }: TableCardProps) {
       aria-label={getTableAriaLabel(table)}
       aria-pressed={isSelected}
       className={cn(
-        "flex flex-col items-center gap-2 rounded-lg border-2 p-4 transition-all",
+        "flex min-h-11 flex-col items-center gap-2 rounded-lg border-2 p-4 transition-all",
         "hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
         isFree
           ? "border-green-500/40 bg-green-500/10 hover:border-green-500/60 dark:bg-green-500/5"
@@ -116,7 +116,7 @@ export function TableGrid({
   return (
     <div
       className={cn(
-        "grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5",
+        "@container grid @lg:grid-cols-5 @md:grid-cols-4 @sm:grid-cols-3 grid-cols-2 gap-3",
         className
       )}
     >
