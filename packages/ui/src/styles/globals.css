@@ -73,19 +73,19 @@
 
 .dark {
   --background: oklch(0.2155 0.0254 284.0647);
-  --foreground: oklch(0.8787 0.0426 272.2767);
+  --foreground: oklch(0.95 0.02 272);
   --card: oklch(0.2429 0.0304 283.911);
-  --card-foreground: oklch(0.8787 0.0426 272.2767);
+  --card-foreground: oklch(0.95 0.02 272);
   --popover: oklch(0.4037 0.032 280.152);
-  --popover-foreground: oklch(0.8787 0.0426 272.2767);
-  --primary: oklch(0.7871 0.1187 304.7693);
-  --primary-foreground: oklch(0.2429 0.0304 283.911);
+  --popover-foreground: oklch(0.95 0.02 272);
+  --primary: oklch(0.82 0.14 304.77);
+  --primary-foreground: oklch(0.15 0.03 284);
   --secondary: oklch(0.4765 0.034 278.643);
-  --secondary-foreground: oklch(0.8787 0.0426 272.2767);
+  --secondary-foreground: oklch(0.95 0.02 272);
   --muted: oklch(0.2973 0.0294 276.2144);
-  --muted-foreground: oklch(0.751 0.0396 273.932);
-  --accent: oklch(0.8467 0.0833 210.2545);
-  --accent-foreground: oklch(0.2429 0.0304 283.911);
+  --muted-foreground: oklch(0.82 0.03 274);
+  --accent: oklch(0.75 0.12 210.25);
+  --accent-foreground: oklch(0.15 0.03 284);
   --destructive: oklch(0.7556 0.1297 2.7642);
   --destructive-foreground: oklch(0.2429 0.0304 283.911);
   --border: oklch(0.324 0.0319 281.9784);
@@ -97,11 +97,11 @@
   --chart-4: oklch(0.8237 0.1015 52.6294);
   --chart-5: oklch(0.9226 0.0238 30.4919);
   --sidebar: oklch(0.1828 0.0204 284.2039);
-  --sidebar-foreground: oklch(0.8787 0.0426 272.2767);
-  --sidebar-primary: oklch(0.7871 0.1187 304.7693);
-  --sidebar-primary-foreground: oklch(0.2429 0.0304 283.911);
-  --sidebar-accent: oklch(0.8467 0.0833 210.2545);
-  --sidebar-accent-foreground: oklch(0.2429 0.0304 283.911);
+  --sidebar-foreground: oklch(0.95 0.02 272);
+  --sidebar-primary: oklch(0.82 0.14 304.77);
+  --sidebar-primary-foreground: oklch(0.15 0.03 284);
+  --sidebar-accent: oklch(0.75 0.12 210.25);
+  --sidebar-accent-foreground: oklch(0.15 0.03 284);
   --sidebar-border: oklch(0.4037 0.032 280.152);
   --sidebar-ring: oklch(0.7871 0.1187 304.7693);
   --font-sans: Montserrat, sans-serif;
