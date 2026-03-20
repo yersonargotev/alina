@@ -17,36 +17,39 @@ import {
 import { TanStackRouterDevtools } from "@tanstack/react-router-devtools";
 import type { TRPCOptionsProxy } from "@trpc/tanstack-react-query";
 import { useEffect, useMemo } from "react";
-
+import { getBaseHead } from "@/lib/seo";
 import Header from "../components/header";
-
 import appCss from "../index.css?url";
+
 export interface RouterAppContext {
   queryClient: QueryClient;
   trpc: TRPCOptionsProxy<AppRouter>;
 }
 
 export const Route = createRootRouteWithContext<RouterAppContext>()({
-  head: () => ({
-    meta: [
-      {
-        charSet: "utf-8",
-      },
-      {
-        name: "viewport",
-        content: "width=device-width, initial-scale=1",
-      },
-      {
-        title: "My App",
-      },
-    ],
-    links: [
-      {
-        rel: "stylesheet",
-        href: appCss,
-      },
-    ],
-  }),
+  head: () => {
+    const baseHead = getBaseHead();
+
+    return {
+      meta: [
+        {
+          charSet: "utf-8",
+        },
+        {
+          name: "viewport",
+          content: "width=device-width, initial-scale=1",
+        },
+        ...baseHead.meta,
+      ],
+      links: [
+        {
+          rel: "stylesheet",
+          href: appCss,
+        },
+        ...baseHead.links,
+      ],
+    };
+  },
 
   component: RootDocument,
 });
@@ -77,7 +80,7 @@ function RootDocument() {
   );
 
   return (
-    <html className="dark" lang="en">
+    <html className="dark" lang="es">
       <head>
         <HeadContent />
       </head>

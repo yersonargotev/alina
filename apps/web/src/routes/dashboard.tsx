@@ -9,8 +9,10 @@ import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
 
 import { getUser } from "@/functions/get-user";
 import { getRoleHomePath, getRoleLabel } from "@/lib/role-navigation";
+import { getPrivatePageHead } from "@/lib/seo";
 
 export const Route = createFileRoute("/dashboard")({
+  head: () => getPrivatePageHead("Dashboard", "/dashboard"),
   beforeLoad: async () => {
     const session = await getUser();
 

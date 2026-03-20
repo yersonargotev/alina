@@ -178,7 +178,7 @@ function UserCard({
   isUpdating: boolean;
   onRoleChange: (role: RoleType) => void;
   user: {
-    createdAt: Date;
+    createdAt: Date | string;
     email: string;
     id: string;
     name: string;

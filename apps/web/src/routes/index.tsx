@@ -2,8 +2,10 @@ import { createFileRoute, redirect } from "@tanstack/react-router";
 
 import { getUser } from "@/functions/get-user";
 import { getRoleHomePath } from "@/lib/role-navigation";
+import { getRedirectPageHead } from "@/lib/seo";
 
 export const Route = createFileRoute("/")({
+  head: () => getRedirectPageHead(),
   beforeLoad: async () => {
     const session = await getUser();
 

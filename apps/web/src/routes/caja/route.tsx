@@ -19,9 +19,11 @@ import { useState } from "react";
 
 import { authClient } from "@/lib/auth-client";
 import { createRoleGuard } from "@/lib/role-guard";
+import { getPrivatePageHead } from "@/lib/seo";
 import { useTRPC } from "@/utils/trpc";
 
 export const Route = createFileRoute("/caja")({
+  head: () => getPrivatePageHead("Caja", "/caja"),
   beforeLoad: createRoleGuard(["caja", "admin"]),
   component: CajaLayout,
 });

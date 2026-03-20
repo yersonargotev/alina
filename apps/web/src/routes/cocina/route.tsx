@@ -13,8 +13,10 @@ import { useState } from "react";
 
 import { authClient } from "@/lib/auth-client";
 import { createRoleGuard } from "@/lib/role-guard";
+import { getPrivatePageHead } from "@/lib/seo";
 
 export const Route = createFileRoute("/cocina")({
+  head: () => getPrivatePageHead("Cocina", "/cocina"),
   beforeLoad: createRoleGuard(["cocina", "admin"]),
   component: CocinaLayout,
 });

@@ -9,6 +9,8 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
+import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
+import { Route as RobotsDottxtRouteImport } from './routes/robots[.]txt'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as DashboardRouteImport } from './routes/dashboard'
 import { Route as MeseraRouteRouteImport } from './routes/mesera/route'
@@ -30,6 +32,16 @@ import { Route as AdminCategoriasRouteImport } from './routes/admin/categorias'
 import { Route as MeseraMesaTableIdRouteImport } from './routes/mesera/mesa.$tableId'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 
+const SitemapDotxmlRoute = SitemapDotxmlRouteImport.update({
+  id: '/sitemap.xml',
+  path: '/sitemap.xml',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const RobotsDottxtRoute = RobotsDottxtRouteImport.update({
+  id: '/robots.txt',
+  path: '/robots.txt',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const LoginRoute = LoginRouteImport.update({
   id: '/login',
   path: '/login',
@@ -139,6 +151,8 @@ export interface FileRoutesByFullPath {
   '/mesera': typeof MeseraRouteRouteWithChildren
   '/dashboard': typeof DashboardRoute
   '/login': typeof LoginRoute
+  '/robots.txt': typeof RobotsDottxtRoute
+  '/sitemap.xml': typeof SitemapDotxmlRoute
   '/admin/categorias': typeof AdminCategoriasRoute
   '/admin/mesas': typeof AdminMesasRoute
   '/admin/productos': typeof AdminProductosRoute
@@ -157,6 +171,8 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/dashboard': typeof DashboardRoute
   '/login': typeof LoginRoute
+  '/robots.txt': typeof RobotsDottxtRoute
+  '/sitemap.xml': typeof SitemapDotxmlRoute
   '/admin/categorias': typeof AdminCategoriasRoute
   '/admin/mesas': typeof AdminMesasRoute
   '/admin/productos': typeof AdminProductosRoute
@@ -180,6 +196,8 @@ export interface FileRoutesById {
   '/mesera': typeof MeseraRouteRouteWithChildren
   '/dashboard': typeof DashboardRoute
   '/login': typeof LoginRoute
+  '/robots.txt': typeof RobotsDottxtRoute
+  '/sitemap.xml': typeof SitemapDotxmlRoute
   '/admin/categorias': typeof AdminCategoriasRoute
   '/admin/mesas': typeof AdminMesasRoute
   '/admin/productos': typeof AdminProductosRoute
@@ -204,6 +222,8 @@ export interface FileRouteTypes {
     | '/mesera'
     | '/dashboard'
     | '/login'
+    | '/robots.txt'
+    | '/sitemap.xml'
     | '/admin/categorias'
     | '/admin/mesas'
     | '/admin/productos'
@@ -222,6 +242,8 @@ export interface FileRouteTypes {
     | '/'
     | '/dashboard'
     | '/login'
+    | '/robots.txt'
+    | '/sitemap.xml'
     | '/admin/categorias'
     | '/admin/mesas'
     | '/admin/productos'
@@ -244,6 +266,8 @@ export interface FileRouteTypes {
     | '/mesera'
     | '/dashboard'
     | '/login'
+    | '/robots.txt'
+    | '/sitemap.xml'
     | '/admin/categorias'
     | '/admin/mesas'
     | '/admin/productos'
@@ -267,12 +291,28 @@ export interface RootRouteChildren {
   MeseraRouteRoute: typeof MeseraRouteRouteWithChildren
   DashboardRoute: typeof DashboardRoute
   LoginRoute: typeof LoginRoute
+  RobotsDottxtRoute: typeof RobotsDottxtRoute
+  SitemapDotxmlRoute: typeof SitemapDotxmlRoute
   TrpcSplatRoute: typeof TrpcSplatRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
 }
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
+    '/sitemap.xml': {
+      id: '/sitemap.xml'
+      path: '/sitemap.xml'
+      fullPath: '/sitemap.xml'
+      preLoaderRoute: typeof SitemapDotxmlRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/robots.txt': {
+      id: '/robots.txt'
+      path: '/robots.txt'
+      fullPath: '/robots.txt'
+      preLoaderRoute: typeof RobotsDottxtRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/login': {
       id: '/login'
       path: '/login'
@@ -486,6 +526,8 @@ const rootRouteChildren: RootRouteChildren = {
   MeseraRouteRoute: MeseraRouteRouteWithChildren,
   DashboardRoute: DashboardRoute,
   LoginRoute: LoginRoute,
+  RobotsDottxtRoute: RobotsDottxtRoute,
+  SitemapDotxmlRoute: SitemapDotxmlRoute,
   TrpcSplatRoute: TrpcSplatRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
 }

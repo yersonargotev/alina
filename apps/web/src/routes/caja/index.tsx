@@ -7,6 +7,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@pan-de-yuca/ui/components/card";
+import type { OrderStatus } from "@pan-de-yuca/ui/components/pos/status-badge";
 import { StatusBadge } from "@pan-de-yuca/ui/components/pos/status-badge";
 import { Separator } from "@pan-de-yuca/ui/components/separator";
 import { CardGridSkeleton } from "@pan-de-yuca/ui/components/skeletons/card-grid-skeleton";
@@ -48,7 +49,7 @@ interface Order {
   id: string;
   items: OrderItem[];
   notes: string | null;
-  status: string;
+  status: OrderStatus;
   table: {
     label: string | null;
     number: number;
