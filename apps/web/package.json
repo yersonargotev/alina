@@ -43,6 +43,7 @@
   },
   "devDependencies": {
     "@pan-de-yuca/config": "workspace:*",
+    "@react-grab/mcp": "^0.1.28",
     "@tanstack/react-query-devtools": "^5.91.1",
     "@tanstack/react-router-devtools": "^1.141.1",
     "@tauri-apps/cli": "^2.4.0",
@@ -52,6 +53,7 @@
     "@types/react-dom": "catalog:",
     "@vitejs/plugin-react": "^5.0.4",
     "jsdom": "^26.0.0",
+    "react-grab": "^0.1.28",
     "typescript": "^5",
     "vite": "^7.0.2",
     "web-vitals": "^5.0.3"

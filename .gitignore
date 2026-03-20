@@ -50,3 +50,6 @@ coverage
 tmp
 temp
 .vercel
+.env.vercel.production
+packages/db/supabase/.temp
+packages/db/supabase/supabase/.temp

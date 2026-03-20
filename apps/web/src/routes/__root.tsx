@@ -16,7 +16,7 @@ import {
 } from "@tanstack/react-router";
 import { TanStackRouterDevtools } from "@tanstack/react-router-devtools";
 import type { TRPCOptionsProxy } from "@trpc/tanstack-react-query";
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
 
 import Header from "../components/header";
 
@@ -52,6 +52,21 @@ export const Route = createRootRouteWithContext<RouterAppContext>()({
 });
 
 function RootDocument() {
+  useEffect(() => {
+    if (!import.meta.env.DEV) {
+      return;
+    }
+
+    const loadReactGrab = async () => {
+      await Promise.all([
+        import("react-grab"),
+        import("@react-grab/mcp/client"),
+      ]);
+    };
+
+    loadReactGrab().catch(() => undefined);
+  }, []);
+
   const realtimeProvider = useMemo(
     () =>
       new SupabaseRealtimeAdapter({
