@@ -4,11 +4,14 @@ import * as schema from "@alina/db/schema/auth";
 import { env } from "@alina/env/server";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
+import { APIError, createAuthMiddleware } from "better-auth/api";
+import { admin } from "better-auth/plugins";
 
 import {
   getBetterAuthAllowedHosts,
   getBetterAuthTrustedOrigins,
 } from "./origins";
+import { ac, roles } from "./permissions";
 
 const allowedHosts = getBetterAuthAllowedHosts(env.BETTER_AUTH_ALLOWED_HOSTS);
 const trustedOrigins = getBetterAuthTrustedOrigins(
@@ -25,6 +28,7 @@ export const auth = betterAuth({
   trustedOrigins,
   emailAndPassword: {
     enabled: true,
+    disableSignUp: true,
   },
   secret: env.BETTER_AUTH_SECRET,
   baseURL: {
@@ -48,5 +52,34 @@ export const auth = betterAuth({
       },
     },
   },
-  plugins: [],
+  hooks: {
+    before: createAuthMiddleware((ctx) => {
+      /**
+       * Prevent admins from changing their own role or banning themselves.
+       * Better Auth admin plugin does not enforce this server-side.
+       */
+      const selfMutationPaths = [
+        "/admin/set-role",
+        "/admin/ban-user",
+        "/admin/remove-user",
+      ];
+      if (!selfMutationPaths.includes(ctx.path)) {
+        return;
+      }
+      const session = ctx.context.session;
+      const targetUserId = ctx.body?.userId as string | undefined;
+      if (session?.user?.id && targetUserId === session.user.id) {
+        throw new APIError("BAD_REQUEST", {
+          message: "No puedes realizar esta acción sobre tu propia cuenta",
+        });
+      }
+    }),
+  },
+  plugins: [
+    admin({
+      ac,
+      roles,
+      defaultRole: "mesera",
+    }),
+  ],
 });

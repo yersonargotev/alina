@@ -12,13 +12,6 @@ const mockDb = {
       findFirst: mock(async () => mockQueryResults.userFirst ?? null),
     },
   },
-  update: mock(() => ({
-    set: mock(() => ({
-      where: mock(() => ({
-        returning: mock(async () => mockQueryResults.updateReturning ?? []),
-      })),
-    })),
-  })),
 };
 
 mock.module("@alina/db", () => ({ db: mockDb }));
@@ -30,6 +23,9 @@ mock.module("@alina/db/schema", () => ({
     email: "user.email",
     role: "user.role",
     createdAt: "user.createdAt",
+    banned: "user.banned",
+    banReason: "user.banReason",
+    banExpires: "user.banExpires",
   },
   storeTable: { id: "storeTable.id" },
   order: { id: "order.id" },
@@ -67,6 +63,9 @@ describe("users.list", () => {
         email: "ana@test.com",
         role: "admin",
         createdAt: new Date(),
+        banned: false,
+        banReason: null,
+        banExpires: null,
       },
       {
         id: "u2",
@@ -74,6 +73,9 @@ describe("users.list", () => {
         email: "carlos@test.com",
         role: "mesera",
         createdAt: new Date(),
+        banned: false,
+        banReason: null,
+        banExpires: null,
       },
     ];
 
@@ -86,6 +88,9 @@ describe("users.list", () => {
     expect(result[0]).toHaveProperty("email");
     expect(result[0]).toHaveProperty("role");
     expect(result[0]).toHaveProperty("createdAt");
+    expect(result[0]).toHaveProperty("banned");
+    expect(result[0]).toHaveProperty("banReason");
+    expect(result[0]).toHaveProperty("banExpires");
   });
 
   it("rejects non-admin listing users", async () => {
@@ -93,82 +98,6 @@ describe("users.list", () => {
       const caller = createCaller(role);
       try {
         await caller.users.list();
-        expect(true).toBe(false);
-      } catch (error) {
-        expect(error).toBeInstanceOf(TRPCError);
-        expect((error as TRPCError).code).toBe("FORBIDDEN");
-      }
-    }
-  });
-});
-
-describe("users.updateRole", () => {
-  it("updates role with valid role as admin", async () => {
-    mockQueryResults.userFirst = {
-      id: "u2",
-      name: "Carlos",
-      role: "mesera",
-    };
-    mockQueryResults.updateReturning = [
-      { id: "u2", name: "Carlos", role: "cocina" },
-    ];
-
-    const caller = createCaller("admin", "user-1");
-    const result = await caller.users.updateRole({
-      userId: "u2",
-      role: "cocina",
-    });
-    expect(result).toBeDefined();
-    expect(result.role).toBe("cocina");
-  });
-
-  it("rejects invalid role", async () => {
-    const caller = createCaller("admin");
-    try {
-      await caller.users.updateRole({
-        userId: "u2",
-        role: "invalid-role" as "admin",
-      });
-      expect(true).toBe(false);
-    } catch (error) {
-      expect(error).toBeInstanceOf(TRPCError);
-      expect((error as TRPCError).code).toBe("BAD_REQUEST");
-    }
-  });
-
-  it("rejects changing own role", async () => {
-    const caller = createCaller("admin", "user-1");
-    try {
-      await caller.users.updateRole({ userId: "user-1", role: "mesera" });
-      expect(true).toBe(false);
-    } catch (error) {
-      expect(error).toBeInstanceOf(TRPCError);
-      expect((error as TRPCError).code).toBe("BAD_REQUEST");
-      expect((error as TRPCError).message).toContain("propio rol");
-    }
-  });
-
-  it("rejects when user not found", async () => {
-    mockQueryResults.userFirst = null;
-
-    const caller = createCaller("admin", "user-1");
-    try {
-      await caller.users.updateRole({
-        userId: "nonexistent",
-        role: "cocina",
-      });
-      expect(true).toBe(false);
-    } catch (error) {
-      expect(error).toBeInstanceOf(TRPCError);
-      expect((error as TRPCError).code).toBe("NOT_FOUND");
-    }
-  });
-
-  it("rejects non-admin updating roles", async () => {
-    for (const role of ["mesera", "cocina", "caja"]) {
-      const caller = createCaller(role);
-      try {
-        await caller.users.updateRole({ userId: "u2", role: "admin" });
         expect(true).toBe(false);
       } catch (error) {
         expect(error).toBeInstanceOf(TRPCError);
