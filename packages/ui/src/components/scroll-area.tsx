@@ -1,5 +1,5 @@
+import { cn } from "@alina/ui/lib/utils";
 import { ScrollArea as ScrollAreaPrimitive } from "@base-ui/react/scroll-area";
-import { cn } from "@pan-de-yuca/ui/lib/utils";
 
 function ScrollArea({
   className,

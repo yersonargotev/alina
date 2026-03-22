@@ -1,4 +1,4 @@
-import { env } from "@pan-de-yuca/env/server";
+import { env } from "@alina/env/server";
 import { drizzle } from "drizzle-orm/node-postgres";
 
 // biome-ignore lint/performance/noNamespaceImport: drizzle expects a schema namespace object

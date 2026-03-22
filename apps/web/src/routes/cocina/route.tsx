@@ -1,12 +1,12 @@
-import { Button } from "@pan-de-yuca/ui/components/button";
-import { ConnectionBanner } from "@pan-de-yuca/ui/components/pos/connection-banner";
+import { Button } from "@alina/ui/components/button";
+import { ConnectionBanner } from "@alina/ui/components/pos/connection-banner";
 import {
   Sheet,
   SheetContent,
   SheetHeader,
   SheetTitle,
   SheetTrigger,
-} from "@pan-de-yuca/ui/components/sheet";
+} from "@alina/ui/components/sheet";
 import { createFileRoute, Link, Outlet } from "@tanstack/react-router";
 import { ChefHat, LogOut, Menu } from "lucide-react";
 import { useState } from "react";

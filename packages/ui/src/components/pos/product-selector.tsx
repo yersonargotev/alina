@@ -1,13 +1,13 @@
-import { Badge } from "@pan-de-yuca/ui/components/badge";
-import { Button } from "@pan-de-yuca/ui/components/button";
-import { ScrollArea } from "@pan-de-yuca/ui/components/scroll-area";
+import { Badge } from "@alina/ui/components/badge";
+import { Button } from "@alina/ui/components/button";
+import { ScrollArea } from "@alina/ui/components/scroll-area";
 import {
   Tabs,
   TabsContent,
   TabsList,
   TabsTrigger,
-} from "@pan-de-yuca/ui/components/tabs";
-import { cn } from "@pan-de-yuca/ui/lib/utils";
+} from "@alina/ui/components/tabs";
+import { cn } from "@alina/ui/lib/utils";
 import { AlertTriangle, Minus, Plus, Search } from "lucide-react";
 import { useMemo, useState } from "react";
 

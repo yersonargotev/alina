@@ -23,7 +23,7 @@
     "baseUrl": ".",
     "paths": {
       "@/*": ["./src/*"],
-      "@pan-de-yuca/ui/*": ["../../packages/ui/src/*"]
+      "@alina/ui/*": ["../../packages/ui/src/*"]
     }
   }
 }

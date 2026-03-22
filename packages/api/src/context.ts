@@ -1,4 +1,4 @@
-import { auth } from "@pan-de-yuca/auth";
+import { auth } from "@alina/auth";
 
 export interface CreateContextOptions {
   headers: Headers;

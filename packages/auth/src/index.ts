@@ -1,7 +1,7 @@
-import { db } from "@pan-de-yuca/db";
+import { db } from "@alina/db";
 // biome-ignore lint/performance/noNamespaceImport: required by better-auth drizzle adapter
-import * as schema from "@pan-de-yuca/db/schema/auth";
-import { env } from "@pan-de-yuca/env/server";
+import * as schema from "@alina/db/schema/auth";
+import { env } from "@alina/env/server";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 

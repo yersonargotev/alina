@@ -1,6 +1,6 @@
-import { useRealtimeTable } from "@pan-de-yuca/realtime";
-import { TableGrid } from "@pan-de-yuca/ui/components/pos/table-grid";
-import { CardGridSkeleton } from "@pan-de-yuca/ui/components/skeletons/card-grid-skeleton";
+import { useRealtimeTable } from "@alina/realtime";
+import { TableGrid } from "@alina/ui/components/pos/table-grid";
+import { CardGridSkeleton } from "@alina/ui/components/skeletons/card-grid-skeleton";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 

@@ -1,5 +1,5 @@
-import { Skeleton } from "@pan-de-yuca/ui/components/skeleton";
-import { cn } from "@pan-de-yuca/ui/lib/utils";
+import { Skeleton } from "@alina/ui/components/skeleton";
+import { cn } from "@alina/ui/lib/utils";
 
 interface TableDetailSkeletonProps {
   className?: string;

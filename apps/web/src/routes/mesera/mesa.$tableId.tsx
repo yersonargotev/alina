@@ -1,11 +1,11 @@
-import { useRealtimeTable } from "@pan-de-yuca/realtime";
-import { Button } from "@pan-de-yuca/ui/components/button";
+import { useRealtimeTable } from "@alina/realtime";
+import { Button } from "@alina/ui/components/button";
 import {
   OrderCard,
   type OrderData,
   type UserRole,
-} from "@pan-de-yuca/ui/components/pos/order-card";
-import { TableDetailSkeleton } from "@pan-de-yuca/ui/components/skeletons/table-detail-skeleton";
+} from "@alina/ui/components/pos/order-card";
+import { TableDetailSkeleton } from "@alina/ui/components/skeletons/table-detail-skeleton";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { ArrowLeft, Plus } from "lucide-react";

@@ -1,5 +1,5 @@
 {
-  "name": "@pan-de-yuca/api",
+  "name": "@alina/api",
   "type": "module",
   "exports": {
     ".": {
@@ -11,9 +11,9 @@
   },
   "scripts": {},
   "dependencies": {
-    "@pan-de-yuca/auth": "workspace:*",
-    "@pan-de-yuca/db": "workspace:*",
-    "@pan-de-yuca/env": "workspace:*",
+    "@alina/auth": "workspace:*",
+    "@alina/db": "workspace:*",
+    "@alina/env": "workspace:*",
     "@trpc/client": "catalog:",
     "@trpc/server": "catalog:",
     "dotenv": "catalog:",
@@ -21,7 +21,7 @@
     "zod": "catalog:"
   },
   "devDependencies": {
-    "@pan-de-yuca/config": "workspace:*",
+    "@alina/config": "workspace:*",
     "typescript": "^5"
   }
 }

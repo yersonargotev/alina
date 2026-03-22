@@ -1,5 +1,5 @@
-import { db } from "@pan-de-yuca/db";
-import { user } from "@pan-de-yuca/db/schema";
+import { db } from "@alina/db";
+import { user } from "@alina/db/schema";
 import { TRPCError } from "@trpc/server";
 import { eq } from "drizzle-orm";
 import { z } from "zod";

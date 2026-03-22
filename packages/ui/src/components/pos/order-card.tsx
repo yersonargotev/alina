@@ -1,13 +1,13 @@
-import { Button } from "@pan-de-yuca/ui/components/button";
+import { Button } from "@alina/ui/components/button";
 import {
   Card,
   CardContent,
   CardFooter,
   CardHeader,
   CardTitle,
-} from "@pan-de-yuca/ui/components/card";
-import { Separator } from "@pan-de-yuca/ui/components/separator";
-import { cn } from "@pan-de-yuca/ui/lib/utils";
+} from "@alina/ui/components/card";
+import { Separator } from "@alina/ui/components/separator";
+import { cn } from "@alina/ui/lib/utils";
 import { Clock } from "lucide-react";
 
 import { type ItemStatus, type OrderStatus, StatusBadge } from "./status-badge";

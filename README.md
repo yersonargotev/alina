@@ -1,6 +1,6 @@
-# pan-de-yuca
+# Alina
 
-`pan-de-yuca` is the repository and project name. The public-facing product and brand is `Alina`.
+`alina` is the repository, workspace, and package scope. The public-facing product and brand is `Alina`.
 
 Alina is a TypeScript monorepo for point-of-sale operations, combining a web app, API, auth, shared UI, and database packages.
 
@@ -45,7 +45,7 @@ bun run dev
 The web app requires `VITE_SITE_URL` for SSR/runtime validation and to generate canonical URLs, `robots.txt`, and `sitemap.xml` correctly.
 
 - Local/dev example: set `VITE_SITE_URL` in `apps/web/.env`
-- Vercel: `VITE_SITE_URL` must be defined in project environment variables, for example `https://pan-de-yuca.vercel.app`
+- Vercel: `VITE_SITE_URL` must be defined in project environment variables, for example `https://alinareposteria.vercel.app`
 - The value must be a full public URL
 
 Current SEO behavior:
@@ -72,7 +72,7 @@ npx shadcn@latest add accordion dialog popover sheet table -c packages/ui
 Example import:
 
 ```tsx
-import { Button } from "@pan-de-yuca/ui/components/button";
+import { Button } from "@alina/ui/components/button";
 ```
 
 For app-specific blocks, run the shadcn CLI from `apps/web`.
@@ -97,7 +97,7 @@ Desktop/Tauri commands are run from `apps/web`:
 ## Project Structure
 
 ```text
-pan-de-yuca/
+alina/
 |- apps/
 |  |- web/      # Alina web application
 |  `- server/   # Hono + tRPC backend

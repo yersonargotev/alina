@@ -13,8 +13,8 @@
   "iconLibrary": "lucide",
   "aliases": {
     "components": "@/components",
-    "utils": "@pan-de-yuca/ui/lib/utils",
-    "ui": "@pan-de-yuca/ui/components",
+    "utils": "@alina/ui/lib/utils",
+    "ui": "@alina/ui/components",
     "lib": "@/lib",
     "hooks": "@/hooks"
   },

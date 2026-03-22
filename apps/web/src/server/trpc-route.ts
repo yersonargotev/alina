@@ -1,5 +1,5 @@
-import { createContext } from "@pan-de-yuca/api/context";
-import { appRouter } from "@pan-de-yuca/api/routers/index";
+import { createContext } from "@alina/api/context";
+import { appRouter } from "@alina/api/routers/index";
 import { fetchRequestHandler } from "@trpc/server/adapters/fetch";
 
 export const handleTrpcRequest = (request: Request) => {

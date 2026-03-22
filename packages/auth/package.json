@@ -1,5 +1,5 @@
 {
-  "name": "@pan-de-yuca/auth",
+  "name": "@alina/auth",
   "type": "module",
   "exports": {
     ".": {
@@ -11,14 +11,14 @@
   },
   "scripts": {},
   "dependencies": {
-    "@pan-de-yuca/db": "workspace:*",
-    "@pan-de-yuca/env": "workspace:*",
+    "@alina/db": "workspace:*",
+    "@alina/env": "workspace:*",
     "better-auth": "catalog:",
     "dotenv": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {
-    "@pan-de-yuca/config": "workspace:*",
+    "@alina/config": "workspace:*",
     "typescript": "^5"
   }
 }

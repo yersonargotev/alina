@@ -12,11 +12,11 @@
   },
   "iconLibrary": "lucide",
   "aliases": {
-    "components": "@pan-de-yuca/ui/components",
-    "utils": "@pan-de-yuca/ui/lib/utils",
-    "hooks": "@pan-de-yuca/ui/hooks",
-    "lib": "@pan-de-yuca/ui/lib",
-    "ui": "@pan-de-yuca/ui/components"
+    "components": "@alina/ui/components",
+    "utils": "@alina/ui/lib/utils",
+    "hooks": "@alina/ui/hooks",
+    "lib": "@alina/ui/lib",
+    "ui": "@alina/ui/components"
   },
   "menuColor": "default",
   "menuAccent": "subtle",

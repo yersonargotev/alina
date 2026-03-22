@@ -1,4 +1,4 @@
-import { useRealtimeStatus } from "@pan-de-yuca/realtime";
+import { useRealtimeStatus } from "@alina/realtime";
 import { AlertTriangle, RefreshCw, WifiOff } from "lucide-react";
 
 /**

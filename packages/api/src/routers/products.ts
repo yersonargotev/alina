@@ -1,10 +1,5 @@
-import { db } from "@pan-de-yuca/db";
-import {
-  category,
-  modifier,
-  modifierGroup,
-  product,
-} from "@pan-de-yuca/db/schema";
+import { db } from "@alina/db";
+import { category, modifier, modifierGroup, product } from "@alina/db/schema";
 import { TRPCError } from "@trpc/server";
 import { and, eq, type SQL } from "drizzle-orm";
 import { z } from "zod";

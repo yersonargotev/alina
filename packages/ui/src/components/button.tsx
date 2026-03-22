@@ -1,7 +1,7 @@
 "use client";
 
+import { cn } from "@alina/ui/lib/utils";
 import { Button as ButtonPrimitive } from "@base-ui/react/button";
-import { cn } from "@pan-de-yuca/ui/lib/utils";
 import { cva, type VariantProps } from "class-variance-authority";
 
 const buttonVariants = cva(

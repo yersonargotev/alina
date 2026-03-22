@@ -1,5 +1,5 @@
 {
-  "name": "@pan-de-yuca/db",
+  "name": "@alina/db",
   "type": "module",
   "exports": {
     ".": {
@@ -19,14 +19,14 @@
     "db:migrate": "drizzle-kit migrate"
   },
   "dependencies": {
-    "@pan-de-yuca/env": "workspace:*",
+    "@alina/env": "workspace:*",
     "dotenv": "catalog:",
     "drizzle-orm": "^0.45.1",
     "pg": "^8.17.1",
     "zod": "catalog:"
   },
   "devDependencies": {
-    "@pan-de-yuca/config": "workspace:*",
+    "@alina/config": "workspace:*",
     "@types/pg": "^8.16.0",
     "drizzle-kit": "^0.31.8",
     "typescript": "^5"

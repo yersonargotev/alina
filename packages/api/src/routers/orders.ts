@@ -1,4 +1,4 @@
-import { db } from "@pan-de-yuca/db";
+import { db } from "@alina/db";
 import {
   modifierGroup,
   order,
@@ -6,7 +6,7 @@ import {
   orderItemModifier,
   product,
   storeTable,
-} from "@pan-de-yuca/db/schema";
+} from "@alina/db/schema";
 import { TRPCError } from "@trpc/server";
 import { and, eq, gte, lt, notInArray, sql } from "drizzle-orm";
 import { z } from "zod";

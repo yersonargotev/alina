@@ -1,5 +1,5 @@
 {
-  "name": "@pan-de-yuca/env",
+  "name": "@alina/env",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -13,7 +13,7 @@
     "zod": "catalog:"
   },
   "devDependencies": {
-    "@pan-de-yuca/config": "workspace:*",
+    "@alina/config": "workspace:*",
     "@types/bun": "catalog:",
     "typescript": "^5"
   }

@@ -1,5 +1,5 @@
+import { cn } from "@alina/ui/lib/utils";
 import { Tabs as TabsPrimitive } from "@base-ui/react/tabs";
-import { cn } from "@pan-de-yuca/ui/lib/utils";
 import { cva, type VariantProps } from "class-variance-authority";
 
 function Tabs({

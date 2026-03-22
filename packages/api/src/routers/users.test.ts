@@ -21,9 +21,9 @@ const mockDb = {
   })),
 };
 
-mock.module("@pan-de-yuca/db", () => ({ db: mockDb }));
+mock.module("@alina/db", () => ({ db: mockDb }));
 
-mock.module("@pan-de-yuca/db/schema", () => ({
+mock.module("@alina/db/schema", () => ({
   user: {
     id: "user.id",
     name: "user.name",

@@ -1,29 +1,29 @@
-import { useRealtimeTable } from "@pan-de-yuca/realtime";
-import { Button } from "@pan-de-yuca/ui/components/button";
+import { useRealtimeTable } from "@alina/realtime";
+import { Button } from "@alina/ui/components/button";
 import {
   Card,
   CardContent,
   CardHeader,
   CardTitle,
-} from "@pan-de-yuca/ui/components/card";
+} from "@alina/ui/components/card";
 import {
   ModifierPickerSheet,
   type ModifierSelection,
-} from "@pan-de-yuca/ui/components/pos/modifier-picker-sheet";
+} from "@alina/ui/components/pos/modifier-picker-sheet";
 import {
   type ProductData,
   ProductSelector,
   type SelectedItem,
-} from "@pan-de-yuca/ui/components/pos/product-selector";
-import { TableGrid } from "@pan-de-yuca/ui/components/pos/table-grid";
-import { Separator } from "@pan-de-yuca/ui/components/separator";
+} from "@alina/ui/components/pos/product-selector";
+import { TableGrid } from "@alina/ui/components/pos/table-grid";
+import { Separator } from "@alina/ui/components/separator";
 import {
   Sheet,
   SheetContent,
   SheetHeader,
   SheetTitle,
-} from "@pan-de-yuca/ui/components/sheet";
-import { OrderFormSkeleton } from "@pan-de-yuca/ui/components/skeletons/order-form-skeleton";
+} from "@alina/ui/components/sheet";
+import { OrderFormSkeleton } from "@alina/ui/components/skeletons/order-form-skeleton";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { ArrowLeft, ShoppingCart, Trash2 } from "lucide-react";

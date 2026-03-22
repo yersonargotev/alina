@@ -1,5 +1,5 @@
 {
-  "name": "pan-de-yuca",
+  "name": "alina",
   "private": true,
   "workspaces": {
     "packages": [
@@ -29,22 +29,22 @@
     "build": "turbo build",
     "check-types": "turbo check-types",
     "dev:web": "turbo -F web dev",
-    "db:push": "turbo -F @pan-de-yuca/db db:push",
-    "db:studio": "turbo -F @pan-de-yuca/db db:studio",
-    "db:generate": "turbo -F @pan-de-yuca/db db:generate",
-    "db:migrate": "turbo -F @pan-de-yuca/db db:migrate",
+    "db:push": "turbo -F @alina/db db:push",
+    "db:studio": "turbo -F @alina/db db:studio",
+    "db:generate": "turbo -F @alina/db db:generate",
+    "db:migrate": "turbo -F @alina/db db:migrate",
     "check": "ultracite check",
     "fix": "ultracite fix",
     "prepare": "husky"
   },
   "dependencies": {
-    "@pan-de-yuca/env": "workspace:*",
+    "@alina/env": "workspace:*",
     "dotenv": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {
     "@biomejs/biome": "2.4.7",
-    "@pan-de-yuca/config": "workspace:*",
+    "@alina/config": "workspace:*",
     "@types/bun": "catalog:",
     "husky": "latest",
     "lint-staged": "latest",

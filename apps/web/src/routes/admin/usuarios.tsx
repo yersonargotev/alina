@@ -1,13 +1,13 @@
-import { Badge } from "@pan-de-yuca/ui/components/badge";
-import { Button } from "@pan-de-yuca/ui/components/button";
+import { Badge } from "@alina/ui/components/badge";
+import { Button } from "@alina/ui/components/button";
 import {
   Card,
   CardContent,
   CardHeader,
   CardTitle,
-} from "@pan-de-yuca/ui/components/card";
-import { ResponsiveDialog } from "@pan-de-yuca/ui/components/responsive-dialog";
-import { CardGridSkeleton } from "@pan-de-yuca/ui/components/skeletons/card-grid-skeleton";
+} from "@alina/ui/components/card";
+import { ResponsiveDialog } from "@alina/ui/components/responsive-dialog";
+import { CardGridSkeleton } from "@alina/ui/components/skeletons/card-grid-skeleton";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";

@@ -1,21 +1,21 @@
-import { useRealtimeTable } from "@pan-de-yuca/realtime";
-import { Button } from "@pan-de-yuca/ui/components/button";
+import { useRealtimeTable } from "@alina/realtime";
+import { Button } from "@alina/ui/components/button";
 import {
   Card,
   CardContent,
   CardHeader,
   CardTitle,
-} from "@pan-de-yuca/ui/components/card";
-import { useSoundNotification } from "@pan-de-yuca/ui/components/pos/sound-notification";
-import { StatusBadge } from "@pan-de-yuca/ui/components/pos/status-badge";
-import { Separator } from "@pan-de-yuca/ui/components/separator";
-import { KitchenBoardSkeleton } from "@pan-de-yuca/ui/components/skeletons/kitchen-board-skeleton";
+} from "@alina/ui/components/card";
+import { useSoundNotification } from "@alina/ui/components/pos/sound-notification";
+import { StatusBadge } from "@alina/ui/components/pos/status-badge";
+import { Separator } from "@alina/ui/components/separator";
+import { KitchenBoardSkeleton } from "@alina/ui/components/skeletons/kitchen-board-skeleton";
 import {
   Tabs,
   TabsContent,
   TabsList,
   TabsTrigger,
-} from "@pan-de-yuca/ui/components/tabs";
+} from "@alina/ui/components/tabs";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { Clock, UtensilsCrossed, Volume2, VolumeOff } from "lucide-react";

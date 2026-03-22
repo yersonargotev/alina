@@ -4,7 +4,7 @@ const authHandler = mock((request: Request) => {
   return new Response(`auth:${request.method}`, { status: 200 });
 });
 
-mock.module("@pan-de-yuca/auth", () => ({
+mock.module("@alina/auth", () => ({
   auth: {
     handler: authHandler,
   },

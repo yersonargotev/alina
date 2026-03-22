@@ -1,6 +1,6 @@
-import { Button } from "@pan-de-yuca/ui/components/button";
-import { Input } from "@pan-de-yuca/ui/components/input";
-import { Label } from "@pan-de-yuca/ui/components/label";
+import { Button } from "@alina/ui/components/button";
+import { Input } from "@alina/ui/components/input";
+import { Label } from "@alina/ui/components/label";
 import { useForm } from "@tanstack/react-form";
 import { useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";

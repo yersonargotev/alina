@@ -1,5 +1,5 @@
-import { db } from "@pan-de-yuca/db";
-import { order, storeTable } from "@pan-de-yuca/db/schema";
+import { db } from "@alina/db";
+import { order, storeTable } from "@alina/db/schema";
 import { TRPCError } from "@trpc/server";
 import { eq, notInArray } from "drizzle-orm";
 import { z } from "zod";

@@ -1,11 +1,11 @@
-import { Button } from "@pan-de-yuca/ui/components/button";
+import { Button } from "@alina/ui/components/button";
 import {
   Card,
   CardContent,
   CardHeader,
   CardTitle,
-} from "@pan-de-yuca/ui/components/card";
-import { CardGridSkeleton } from "@pan-de-yuca/ui/components/skeletons/card-grid-skeleton";
+} from "@alina/ui/components/card";
+import { CardGridSkeleton } from "@alina/ui/components/skeletons/card-grid-skeleton";
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { Calendar, ChevronDown } from "lucide-react";

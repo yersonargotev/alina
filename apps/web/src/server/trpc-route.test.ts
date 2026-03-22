@@ -14,11 +14,11 @@ interface FetchHandlerOptions {
   req: Request;
 }
 
-mock.module("@pan-de-yuca/api/context", () => ({
+mock.module("@alina/api/context", () => ({
   createContext,
 }));
 
-mock.module("@pan-de-yuca/api/routers/index", () => ({
+mock.module("@alina/api/routers/index", () => ({
   appRouter: { router: true },
 }));
 

@@ -4,7 +4,7 @@ import { TRPCError } from "@trpc/server";
 /**
  * Orders router tests.
  *
- * We mock @pan-de-yuca/db at the module level to avoid hitting a real database.
+ * We mock @alina/db at the module level to avoid hitting a real database.
  * Each test configures the mock return values for the specific db calls it needs.
  */
 
@@ -101,12 +101,12 @@ const mockDb = {
 };
 
 // Mock the db module
-mock.module("@pan-de-yuca/db", () => ({
+mock.module("@alina/db", () => ({
   db: mockDb,
 }));
 
 // Mock the schema module (need table references for eq/notInArray etc.)
-mock.module("@pan-de-yuca/db/schema", () => ({
+mock.module("@alina/db/schema", () => ({
   order: {
     id: "order.id",
     tableId: "order.tableId",

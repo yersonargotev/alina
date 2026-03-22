@@ -1,4 +1,4 @@
-import { Button } from "@pan-de-yuca/ui/components/button";
+import { Button } from "@alina/ui/components/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -7,8 +7,8 @@ import {
   DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from "@pan-de-yuca/ui/components/dropdown-menu";
-import { Skeleton } from "@pan-de-yuca/ui/components/skeleton";
+} from "@alina/ui/components/dropdown-menu";
+import { Skeleton } from "@alina/ui/components/skeleton";
 import { Link, useNavigate } from "@tanstack/react-router";
 
 import { authClient } from "@/lib/auth-client";

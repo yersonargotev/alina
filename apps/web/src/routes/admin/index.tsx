@@ -3,8 +3,8 @@ import {
   CardContent,
   CardHeader,
   CardTitle,
-} from "@pan-de-yuca/ui/components/card";
-import { CardGridSkeleton } from "@pan-de-yuca/ui/components/skeletons/card-grid-skeleton";
+} from "@alina/ui/components/card";
+import { CardGridSkeleton } from "@alina/ui/components/skeletons/card-grid-skeleton";
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { Grid3X3, Package, Tags } from "lucide-react";

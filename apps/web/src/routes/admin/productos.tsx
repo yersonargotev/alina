@@ -1,16 +1,16 @@
-import { Badge } from "@pan-de-yuca/ui/components/badge";
-import { Button } from "@pan-de-yuca/ui/components/button";
+import { Badge } from "@alina/ui/components/badge";
+import { Button } from "@alina/ui/components/button";
 import {
   Card,
   CardContent,
   CardHeader,
   CardTitle,
-} from "@pan-de-yuca/ui/components/card";
-import { Input } from "@pan-de-yuca/ui/components/input";
-import { Label } from "@pan-de-yuca/ui/components/label";
-import { ResponsiveDialog } from "@pan-de-yuca/ui/components/responsive-dialog";
-import { Separator } from "@pan-de-yuca/ui/components/separator";
-import { CardGridSkeleton } from "@pan-de-yuca/ui/components/skeletons/card-grid-skeleton";
+} from "@alina/ui/components/card";
+import { Input } from "@alina/ui/components/input";
+import { Label } from "@alina/ui/components/label";
+import { ResponsiveDialog } from "@alina/ui/components/responsive-dialog";
+import { Separator } from "@alina/ui/components/separator";
+import { CardGridSkeleton } from "@alina/ui/components/skeletons/card-grid-skeleton";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import {

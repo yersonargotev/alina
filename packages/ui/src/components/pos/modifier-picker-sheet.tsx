@@ -1,14 +1,14 @@
-import { Badge } from "@pan-de-yuca/ui/components/badge";
-import { Button } from "@pan-de-yuca/ui/components/button";
-import { Checkbox } from "@pan-de-yuca/ui/components/checkbox";
+import { Badge } from "@alina/ui/components/badge";
+import { Button } from "@alina/ui/components/button";
+import { Checkbox } from "@alina/ui/components/checkbox";
 import {
   Sheet,
   SheetContent,
   SheetFooter,
   SheetHeader,
   SheetTitle,
-} from "@pan-de-yuca/ui/components/sheet";
-import { cn } from "@pan-de-yuca/ui/lib/utils";
+} from "@alina/ui/components/sheet";
+import { cn } from "@alina/ui/lib/utils";
 import { useCallback, useMemo, useState } from "react";
 
 interface ModifierOption {

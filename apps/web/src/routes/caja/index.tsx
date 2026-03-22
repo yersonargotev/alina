@@ -1,16 +1,16 @@
-import { useRealtimeTable } from "@pan-de-yuca/realtime";
-import { Button } from "@pan-de-yuca/ui/components/button";
+import { useRealtimeTable } from "@alina/realtime";
+import { Button } from "@alina/ui/components/button";
 import {
   Card,
   CardContent,
   CardFooter,
   CardHeader,
   CardTitle,
-} from "@pan-de-yuca/ui/components/card";
-import type { OrderStatus } from "@pan-de-yuca/ui/components/pos/status-badge";
-import { StatusBadge } from "@pan-de-yuca/ui/components/pos/status-badge";
-import { Separator } from "@pan-de-yuca/ui/components/separator";
-import { CardGridSkeleton } from "@pan-de-yuca/ui/components/skeletons/card-grid-skeleton";
+} from "@alina/ui/components/card";
+import type { OrderStatus } from "@alina/ui/components/pos/status-badge";
+import { StatusBadge } from "@alina/ui/components/pos/status-badge";
+import { Separator } from "@alina/ui/components/separator";
+import { CardGridSkeleton } from "@alina/ui/components/skeletons/card-grid-skeleton";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { Banknote, CreditCard, Send } from "lucide-react";

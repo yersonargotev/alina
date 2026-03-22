@@ -1,5 +1,5 @@
-import { Badge } from "@pan-de-yuca/ui/components/badge";
-import { cn } from "@pan-de-yuca/ui/lib/utils";
+import { Badge } from "@alina/ui/components/badge";
+import { cn } from "@alina/ui/lib/utils";
 
 type OrderStatus =
   | "pending"

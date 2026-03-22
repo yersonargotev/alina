@@ -1,4 +1,4 @@
-import type { AppRouter } from "@pan-de-yuca/api/routers/index";
+import type { AppRouter } from "@alina/api/routers/index";
 
 import "./index.css";
 import {

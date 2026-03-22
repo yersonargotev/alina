@@ -1,11 +1,11 @@
-import type { AppRouter } from "@pan-de-yuca/api/routers/index";
-import { env } from "@pan-de-yuca/env/web";
+import type { AppRouter } from "@alina/api/routers/index";
+import { env } from "@alina/env/web";
 import {
   RealtimeProviderComponent,
   SupabaseRealtimeAdapter,
-} from "@pan-de-yuca/realtime";
-import { ConnectionBanner } from "@pan-de-yuca/ui/components/pos/connection-banner";
-import { Toaster } from "@pan-de-yuca/ui/components/sonner";
+} from "@alina/realtime";
+import { ConnectionBanner } from "@alina/ui/components/pos/connection-banner";
+import { Toaster } from "@alina/ui/components/sonner";
 import type { QueryClient } from "@tanstack/react-query";
 import { ReactQueryDevtools } from "@tanstack/react-query-devtools";
 import {

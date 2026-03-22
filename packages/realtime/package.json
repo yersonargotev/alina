@@ -1,5 +1,5 @@
 {
-  "name": "@pan-de-yuca/realtime",
+  "name": "@alina/realtime",
   "type": "module",
   "exports": {
     ".": {
@@ -15,7 +15,7 @@
     "react": "catalog:"
   },
   "devDependencies": {
-    "@pan-de-yuca/config": "workspace:*",
+    "@alina/config": "workspace:*",
     "@types/react": "catalog:",
     "typescript": "^5"
   }

@@ -3,15 +3,15 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "pan-de-yuca",
+      "name": "alina",
       "dependencies": {
-        "@pan-de-yuca/env": "workspace:*",
+        "@alina/env": "workspace:*",
         "dotenv": "catalog:",
         "zod": "catalog:",
       },
       "devDependencies": {
         "@biomejs/biome": "2.4.7",
-        "@pan-de-yuca/config": "workspace:*",
+        "@alina/config": "workspace:*",
         "@types/bun": "catalog:",
         "husky": "latest",
         "lint-staged": "latest",
@@ -23,12 +23,12 @@
     "apps/web": {
       "name": "web",
       "dependencies": {
-        "@pan-de-yuca/api": "workspace:*",
-        "@pan-de-yuca/auth": "workspace:*",
-        "@pan-de-yuca/db": "workspace:*",
-        "@pan-de-yuca/env": "workspace:*",
-        "@pan-de-yuca/realtime": "workspace:*",
-        "@pan-de-yuca/ui": "workspace:*",
+        "@alina/api": "workspace:*",
+        "@alina/auth": "workspace:*",
+        "@alina/db": "workspace:*",
+        "@alina/env": "workspace:*",
+        "@alina/realtime": "workspace:*",
+        "@alina/ui": "workspace:*",
         "@tailwindcss/vite": "^4.1.18",
         "@tanstack/react-form": "^1.28.0",
         "@tanstack/react-query": "^5.80.6",
@@ -54,7 +54,7 @@
         "zod": "catalog:",
       },
       "devDependencies": {
-        "@pan-de-yuca/config": "workspace:*",
+        "@alina/config": "workspace:*",
         "@react-grab/mcp": "^0.1.28",
         "@tanstack/react-query-devtools": "^5.91.1",
         "@tanstack/react-router-devtools": "^1.141.1",
@@ -72,11 +72,11 @@
       },
     },
     "packages/api": {
-      "name": "@pan-de-yuca/api",
+      "name": "@alina/api",
       "dependencies": {
-        "@pan-de-yuca/auth": "workspace:*",
-        "@pan-de-yuca/db": "workspace:*",
-        "@pan-de-yuca/env": "workspace:*",
+        "@alina/auth": "workspace:*",
+        "@alina/db": "workspace:*",
+        "@alina/env": "workspace:*",
         "@trpc/client": "catalog:",
         "@trpc/server": "catalog:",
         "dotenv": "catalog:",
@@ -84,46 +84,46 @@
         "zod": "catalog:",
       },
       "devDependencies": {
-        "@pan-de-yuca/config": "workspace:*",
+        "@alina/config": "workspace:*",
         "typescript": "^5",
       },
     },
     "packages/auth": {
-      "name": "@pan-de-yuca/auth",
+      "name": "@alina/auth",
       "dependencies": {
-        "@pan-de-yuca/db": "workspace:*",
-        "@pan-de-yuca/env": "workspace:*",
+        "@alina/db": "workspace:*",
+        "@alina/env": "workspace:*",
         "better-auth": "catalog:",
         "dotenv": "catalog:",
         "zod": "catalog:",
       },
       "devDependencies": {
-        "@pan-de-yuca/config": "workspace:*",
+        "@alina/config": "workspace:*",
         "typescript": "^5",
       },
     },
     "packages/config": {
-      "name": "@pan-de-yuca/config",
+      "name": "@alina/config",
       "version": "0.0.0",
     },
     "packages/db": {
-      "name": "@pan-de-yuca/db",
+      "name": "@alina/db",
       "dependencies": {
-        "@pan-de-yuca/env": "workspace:*",
+        "@alina/env": "workspace:*",
         "dotenv": "catalog:",
         "drizzle-orm": "^0.45.1",
         "pg": "^8.17.1",
         "zod": "catalog:",
       },
       "devDependencies": {
-        "@pan-de-yuca/config": "workspace:*",
+        "@alina/config": "workspace:*",
         "@types/pg": "^8.16.0",
         "drizzle-kit": "^0.31.8",
         "typescript": "^5",
       },
     },
     "packages/env": {
-      "name": "@pan-de-yuca/env",
+      "name": "@alina/env",
       "version": "0.0.0",
       "dependencies": {
         "@t3-oss/env-core": "^0.13.1",
@@ -131,29 +131,29 @@
         "zod": "catalog:",
       },
       "devDependencies": {
-        "@pan-de-yuca/config": "workspace:*",
+        "@alina/config": "workspace:*",
         "@types/bun": "catalog:",
         "typescript": "^5",
       },
     },
     "packages/realtime": {
-      "name": "@pan-de-yuca/realtime",
+      "name": "@alina/realtime",
       "dependencies": {
         "@supabase/supabase-js": "^2.49.8",
         "react": "catalog:",
       },
       "devDependencies": {
-        "@pan-de-yuca/config": "workspace:*",
+        "@alina/config": "workspace:*",
         "@types/react": "catalog:",
         "typescript": "^5",
       },
     },
     "packages/ui": {
-      "name": "@pan-de-yuca/ui",
+      "name": "@alina/ui",
       "version": "0.0.0",
       "dependencies": {
         "@base-ui/react": "^1.0.0",
-        "@pan-de-yuca/realtime": "workspace:*",
+        "@alina/realtime": "workspace:*",
         "class-variance-authority": "^0.7.1",
         "clsx": "^2.1.1",
         "lucide-react": "catalog:",
@@ -166,7 +166,7 @@
         "tw-animate-css": "^1.3.4",
       },
       "devDependencies": {
-        "@pan-de-yuca/config": "workspace:*",
+        "@alina/config": "workspace:*",
         "@types/react": "catalog:",
         "@types/react-dom": "catalog:",
         "tailwindcss": "catalog:",
@@ -463,19 +463,19 @@
 
     "@oxc-project/types": ["@oxc-project/types@0.115.0", "", {}, "sha512-4n91DKnebUS4yjUHl2g3/b2T+IUdCfmoZGhmwsovZCDaJSs+QkVAM+0AqqTxHSsHfeiMuueT75cZaZcT/m0pSw=="],
 
-    "@pan-de-yuca/api": ["@pan-de-yuca/api@workspace:packages/api"],
+    "@alina/api": ["@alina/api@workspace:packages/api"],
 
-    "@pan-de-yuca/auth": ["@pan-de-yuca/auth@workspace:packages/auth"],
+    "@alina/auth": ["@alina/auth@workspace:packages/auth"],
 
-    "@pan-de-yuca/config": ["@pan-de-yuca/config@workspace:packages/config"],
+    "@alina/config": ["@alina/config@workspace:packages/config"],
 
-    "@pan-de-yuca/db": ["@pan-de-yuca/db@workspace:packages/db"],
+    "@alina/db": ["@alina/db@workspace:packages/db"],
 
-    "@pan-de-yuca/env": ["@pan-de-yuca/env@workspace:packages/env"],
+    "@alina/env": ["@alina/env@workspace:packages/env"],
 
-    "@pan-de-yuca/realtime": ["@pan-de-yuca/realtime@workspace:packages/realtime"],
+    "@alina/realtime": ["@alina/realtime@workspace:packages/realtime"],
 
-    "@pan-de-yuca/ui": ["@pan-de-yuca/ui@workspace:packages/ui"],
+    "@alina/ui": ["@alina/ui@workspace:packages/ui"],
 
     "@prisma/client": ["@prisma/client@7.5.0", "", { "dependencies": { "@prisma/client-runtime-utils": "7.5.0" }, "peerDependencies": { "prisma": "*", "typescript": ">=5.4.0" }, "optionalPeers": ["prisma", "typescript"] }, "sha512-h4hF9ctp+kSRs7ENHGsFQmHAgHcfkOCxbYt6Ti9Xi8x7D+kP4tTi9x51UKmiTH/OqdyJAO+8V+r+JA5AWdav7w=="],
 

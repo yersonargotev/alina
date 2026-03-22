@@ -5,7 +5,7 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from "@pan-de-yuca/ui/components/dialog";
+} from "@alina/ui/components/dialog";
 import {
   Sheet,
   SheetContent,
@@ -13,8 +13,8 @@ import {
   SheetFooter,
   SheetHeader,
   SheetTitle,
-} from "@pan-de-yuca/ui/components/sheet";
-import { useMediaQuery } from "@pan-de-yuca/ui/hooks/use-media-query";
+} from "@alina/ui/components/sheet";
+import { useMediaQuery } from "@alina/ui/hooks/use-media-query";
 import type * as React from "react";
 
 interface ResponsiveDialogProps {

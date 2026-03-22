@@ -1,4 +1,4 @@
-import { env } from "@pan-de-yuca/env/web";
+import { env } from "@alina/env/web";
 
 const BRAND_NAME = "Alina";
 const DEFAULT_TITLE = `${BRAND_NAME} | Pedidos, caja y cocina en un solo lugar`;

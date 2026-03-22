@@ -1,11 +1,11 @@
-import { Button } from "@pan-de-yuca/ui/components/button";
+import { Button } from "@alina/ui/components/button";
 import {
   Sheet,
   SheetContent,
   SheetHeader,
   SheetTitle,
   SheetTrigger,
-} from "@pan-de-yuca/ui/components/sheet";
+} from "@alina/ui/components/sheet";
 import {
   createFileRoute,
   Link,

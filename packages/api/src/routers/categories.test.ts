@@ -36,9 +36,9 @@ const mockDb = {
   }),
 };
 
-mock.module("@pan-de-yuca/db", () => ({ db: mockDb }));
+mock.module("@alina/db", () => ({ db: mockDb }));
 
-mock.module("@pan-de-yuca/db/schema", () => ({
+mock.module("@alina/db/schema", () => ({
   category: {
     id: "category.id",
     sortOrder: "category.sortOrder",

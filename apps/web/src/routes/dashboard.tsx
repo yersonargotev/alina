@@ -1,10 +1,10 @@
-import { Button } from "@pan-de-yuca/ui/components/button";
+import { Button } from "@alina/ui/components/button";
 import {
   Card,
   CardContent,
   CardHeader,
   CardTitle,
-} from "@pan-de-yuca/ui/components/card";
+} from "@alina/ui/components/card";
 import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
 
 import { getUser } from "@/functions/get-user";

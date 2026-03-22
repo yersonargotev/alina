@@ -1,11 +1,11 @@
 {
-  "extends": "@pan-de-yuca/config/tsconfig.base.json",
+  "extends": "@alina/config/tsconfig.base.json",
   "compilerOptions": {
     "baseUrl": ".",
     "jsx": "react-jsx",
     "lib": ["ESNext", "DOM", "DOM.Iterable"],
     "paths": {
-      "@pan-de-yuca/ui/*": ["./src/*"]
+      "@alina/ui/*": ["./src/*"]
     },
     "strictNullChecks": true
   },

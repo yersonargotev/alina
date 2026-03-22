@@ -1,5 +1,5 @@
 {
-  "extends": "@pan-de-yuca/config/tsconfig.base.json",
+  "extends": "@alina/config/tsconfig.base.json",
   "compilerOptions": {
     "strictNullChecks": true
   }

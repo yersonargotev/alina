@@ -1,4 +1,4 @@
-import { cn } from "@pan-de-yuca/ui/lib/utils";
+import { cn } from "@alina/ui/lib/utils";
 import { Users } from "lucide-react";
 
 interface TableData {
