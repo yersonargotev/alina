@@ -7,6 +7,11 @@ import {
   CardTitle,
 } from "@pan-de-yuca/ui/components/card";
 import {
+  ModifierPickerSheet,
+  type ModifierSelection,
+} from "@pan-de-yuca/ui/components/pos/modifier-picker-sheet";
+import {
+  type ProductData,
   ProductSelector,
   type SelectedItem,
 } from "@pan-de-yuca/ui/components/pos/product-selector";
@@ -43,6 +48,15 @@ export const Route = createFileRoute("/mesera/nuevo-pedido")({
  */
 const formatPrice = (cents: number): string => (cents / 100).toFixed(2);
 
+/** An order line item, potentially with modifier selections. */
+interface OrderLineItem {
+  /** Unique key for React rendering (productId for simple, generated for modified) */
+  key: string;
+  modifiers: ModifierSelection[];
+  productId: string;
+  quantity: number;
+}
+
 function NuevoPedido() {
   const { tableId: initialTableId } = Route.useSearch();
   const trpc = useTRPC();
@@ -52,8 +66,15 @@ function NuevoPedido() {
   const [selectedTableId, setSelectedTableId] = useState<string | undefined>(
     initialTableId
   );
-  const [selectedItems, setSelectedItems] = useState<SelectedItem[]>([]);
+  /** Items without modifiers use SelectedItem (productId+quantity).
+   *  Items with modifiers are tracked in orderLineItems. */
+  const [simpleItems, setSimpleItems] = useState<SelectedItem[]>([]);
+  const [modifiedItems, setModifiedItems] = useState<OrderLineItem[]>([]);
   const [orderNotes, setOrderNotes] = useState("");
+
+  // Modifier picker state
+  const [pickerProduct, setPickerProduct] = useState<ProductData | null>(null);
+  const [pickerOpen, setPickerOpen] = useState(false);
 
   // Fetch tables
   const tablesQuery = useQuery(trpc.tables.getWithActiveOrders.queryOptions());
@@ -88,6 +109,22 @@ function NuevoPedido() {
           price: p.price,
           image: p.image,
           isAvailable: p.isAvailable,
+          stockCount: p.stockCount,
+          lowStockThreshold: p.lowStockThreshold,
+          modifierGroups: (p.modifierGroups ?? [])
+            .filter((g) => g.isActive)
+            .map((g) => ({
+              id: g.id,
+              name: g.name,
+              minSelect: g.minSelect,
+              maxSelect: g.maxSelect,
+              modifiers: g.modifiers.map((m) => ({
+                id: m.id,
+                name: m.name,
+                priceDelta: m.priceDelta,
+                isAvailable: m.isAvailable,
+              })),
+            })),
         })),
     }));
   }, [categoriesQuery.data, productsQuery.data]);
@@ -111,9 +148,10 @@ function NuevoPedido() {
     [tablesQuery.data]
   );
 
+  // Simple product select (no modifiers)
   const handleProductSelect = useCallback(
     (productId: string, quantity: number) => {
-      setSelectedItems((prev) => {
+      setSimpleItems((prev) => {
         if (quantity <= 0) {
           return prev.filter((item) => item.productId !== productId);
         }
@@ -131,16 +169,65 @@ function NuevoPedido() {
     []
   );
 
+  // Open modifier picker for a product
+  const handleModifierProduct = useCallback((product: ProductData) => {
+    setPickerProduct(product);
+    setPickerOpen(true);
+  }, []);
+
+  // Handle modifier picker confirm
+  const handleModifierConfirm = useCallback(
+    (selections: ModifierSelection[]) => {
+      if (!pickerProduct) {
+        return;
+      }
+
+      const lineItem: OrderLineItem = {
+        key: `${pickerProduct.id}-${Date.now()}`,
+        productId: pickerProduct.id,
+        quantity: 1,
+        modifiers: selections,
+      };
+
+      setModifiedItems((prev) => [...prev, lineItem]);
+      setPickerProduct(null);
+    },
+    [pickerProduct]
+  );
+
+  // Remove a modified item
+  const handleRemoveModifiedItem = useCallback((key: string) => {
+    setModifiedItems((prev) => prev.filter((item) => item.key !== key));
+  }, []);
+
+  // Compute total including modifier deltas
   const totalAmount = useMemo(() => {
     let total = 0;
-    for (const item of selectedItems) {
+
+    // Simple items (no modifiers)
+    for (const item of simpleItems) {
       const product = productMap.get(item.productId);
       if (product) {
         total += product.price * item.quantity;
       }
     }
+
+    // Modified items
+    for (const item of modifiedItems) {
+      const product = productMap.get(item.productId);
+      if (product) {
+        let unitPrice = product.price;
+        for (const mod of item.modifiers) {
+          unitPrice += mod.priceDelta;
+        }
+        total += unitPrice * item.quantity;
+      }
+    }
+
     return total;
-  }, [selectedItems, productMap]);
+  }, [simpleItems, modifiedItems, productMap]);
+
+  const allItems = [...simpleItems, ...modifiedItems];
 
   const createOrder = useMutation(
     trpc.orders.create.mutationOptions({
@@ -169,17 +256,28 @@ function NuevoPedido() {
       return;
     }
 
-    if (selectedItems.length === 0) {
+    if (allItems.length === 0) {
       toast.error("Agregue al menos un producto");
       return;
     }
 
-    createOrder.mutate({
-      tableId: selectedTableId,
-      items: selectedItems.map((item) => ({
+    const items = [
+      // Simple items (no modifiers)
+      ...simpleItems.map((item) => ({
         productId: item.productId,
         quantity: item.quantity,
       })),
+      // Modified items (with modifiers)
+      ...modifiedItems.map((item) => ({
+        productId: item.productId,
+        quantity: item.quantity,
+        modifiers: item.modifiers.map((m) => ({ modifierId: m.modifierId })),
+      })),
+    ];
+
+    createOrder.mutate({
+      tableId: selectedTableId,
+      items,
       notes: orderNotes || undefined,
     });
   };
@@ -191,7 +289,9 @@ function NuevoPedido() {
 
   const [showSummary, setShowSummary] = useState(false);
 
-  const itemCount = selectedItems.reduce((sum, item) => sum + item.quantity, 0);
+  const itemCount =
+    simpleItems.reduce((sum, item) => sum + item.quantity, 0) +
+    modifiedItems.reduce((sum, item) => sum + item.quantity, 0);
 
   if (isLoading) {
     return <OrderFormSkeleton />;
@@ -199,13 +299,14 @@ function NuevoPedido() {
 
   const orderSummaryContent = (
     <>
-      {selectedItems.length === 0 ? (
+      {allItems.length === 0 ? (
         <p className="py-4 text-center text-muted-foreground text-sm">
           Agregue productos al pedido
         </p>
       ) : (
         <ul className="space-y-2">
-          {selectedItems.map((item) => {
+          {/* Simple items */}
+          {simpleItems.map((item) => {
             const product = productMap.get(item.productId);
             if (!product) {
               return null;
@@ -242,10 +343,67 @@ function NuevoPedido() {
               </li>
             );
           })}
+
+          {/* Modified items */}
+          {modifiedItems.map((item) => {
+            const product = productMap.get(item.productId);
+            if (!product) {
+              return null;
+            }
+
+            let unitPrice = product.price;
+            for (const mod of item.modifiers) {
+              unitPrice += mod.priceDelta;
+            }
+
+            return (
+              <li className="text-sm" key={item.key}>
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <span className="font-medium text-muted-foreground">
+                      {item.quantity}x
+                    </span>
+                    <span>{product.name}</span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="text-muted-foreground">
+                      ${formatPrice(unitPrice * item.quantity)}
+                    </span>
+                    <Button
+                      aria-label={`Quitar ${product.name} personalizado`}
+                      className="min-h-11 min-w-11"
+                      onClick={() => handleRemoveModifiedItem(item.key)}
+                      size="sm"
+                      variant="ghost"
+                    >
+                      <Trash2
+                        aria-hidden="true"
+                        className="size-3 text-destructive"
+                      />
+                    </Button>
+                  </div>
+                </div>
+                {item.modifiers.length > 0 && (
+                  <div className="mt-0.5 ml-7 flex flex-wrap gap-1">
+                    {item.modifiers.map((mod) => (
+                      <span
+                        className="rounded bg-muted px-1.5 py-0.5 text-muted-foreground text-xs"
+                        key={mod.modifierId}
+                      >
+                        {mod.name}
+                        {mod.priceDelta > 0 &&
+                          ` +$${formatPrice(mod.priceDelta)}`}
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </li>
+            );
+          })}
         </ul>
       )}
 
-      {selectedItems.length > 0 && (
+      {allItems.length > 0 && (
         <>
           <Separator className="my-3" />
           <div className="flex justify-between font-semibold">
@@ -271,7 +429,7 @@ function NuevoPedido() {
 
       <Button
         className="mt-4 w-full"
-        disabled={selectedItems.length === 0 || createOrder.isPending}
+        disabled={allItems.length === 0 || createOrder.isPending}
         onClick={handleCreateOrder}
         size="lg"
       >
@@ -334,8 +492,9 @@ function NuevoPedido() {
               </h2>
               <ProductSelector
                 categories={categoriesWithProducts}
+                onModifierProduct={handleModifierProduct}
                 onProductSelect={handleProductSelect}
-                selectedItems={selectedItems}
+                selectedItems={simpleItems}
               />
             </div>
           )}
@@ -359,7 +518,7 @@ function NuevoPedido() {
       </div>
 
       {/* Mobile: sticky bottom summary bar */}
-      {selectedTableId && selectedItems.length > 0 && (
+      {selectedTableId && allItems.length > 0 && (
         <div className="fixed inset-x-0 bottom-0 z-20 border-t bg-card p-3 md:hidden">
           <Button
             className="min-h-11 w-full"
@@ -384,6 +543,21 @@ function NuevoPedido() {
           <div className="mt-4">{orderSummaryContent}</div>
         </SheetContent>
       </Sheet>
+
+      {/* Modifier picker sheet */}
+      {pickerProduct && (
+        <ModifierPickerSheet
+          groups={pickerProduct.modifierGroups}
+          onConfirm={handleModifierConfirm}
+          onOpenChange={setPickerOpen}
+          open={pickerOpen}
+          product={{
+            id: pickerProduct.id,
+            name: pickerProduct.name,
+            price: pickerProduct.price,
+          }}
+        />
+      )}
     </div>
   );
 }

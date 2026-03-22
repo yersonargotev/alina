@@ -3,7 +3,7 @@ import { index, integer, pgTable, text, timestamp } from "drizzle-orm/pg-core";
 
 import { user } from "./auth";
 import { orderItemStatusEnum, orderStatusEnum } from "./enums";
-import { product, storeTable } from "./pos";
+import { modifier, product, storeTable } from "./pos";
 
 export const order = pgTable(
   "order",
@@ -59,6 +59,25 @@ export const orderItem = pgTable(
   ]
 );
 
+export const orderItemModifier = pgTable(
+  "order_item_modifier",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    orderItemId: text("order_item_id")
+      .notNull()
+      .references(() => orderItem.id, { onDelete: "cascade" }),
+    modifierId: text("modifier_id").references(() => modifier.id, {
+      onDelete: "set null",
+    }),
+    name: text("name").notNull(),
+    priceDelta: integer("price_delta").notNull(),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+  },
+  (table) => [index("orderItemModifier_orderItemId_idx").on(table.orderItemId)]
+);
+
 export const orderRelations = relations(order, ({ one, many }) => ({
   table: one(storeTable, {
     fields: [order.tableId],
@@ -77,7 +96,7 @@ export const orderRelations = relations(order, ({ one, many }) => ({
   items: many(orderItem),
 }));
 
-export const orderItemRelations = relations(orderItem, ({ one }) => ({
+export const orderItemRelations = relations(orderItem, ({ one, many }) => ({
   order: one(order, {
     fields: [orderItem.orderId],
     references: [order.id],
@@ -86,7 +105,22 @@ export const orderItemRelations = relations(orderItem, ({ one }) => ({
     fields: [orderItem.productId],
     references: [product.id],
   }),
+  modifiers: many(orderItemModifier),
 }));
+
+export const orderItemModifierRelations = relations(
+  orderItemModifier,
+  ({ one }) => ({
+    orderItem: one(orderItem, {
+      fields: [orderItemModifier.orderItemId],
+      references: [orderItem.id],
+    }),
+    modifier: one(modifier, {
+      fields: [orderItemModifier.modifierId],
+      references: [modifier.id],
+    }),
+  })
+);
 
 export const storeTableRelations = relations(storeTable, ({ many }) => ({
   orders: many(order),

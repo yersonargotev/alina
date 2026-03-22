@@ -1,5 +1,10 @@
 import { db } from "@pan-de-yuca/db";
-import { category, product } from "@pan-de-yuca/db/schema";
+import {
+  category,
+  modifier,
+  modifierGroup,
+  product,
+} from "@pan-de-yuca/db/schema";
 import { TRPCError } from "@trpc/server";
 import { and, eq, type SQL } from "drizzle-orm";
 import { z } from "zod";
@@ -31,7 +36,13 @@ export const productsRouter = router({
 
       return await db.query.product.findMany({
         where: conditions.length > 0 ? and(...conditions) : undefined,
-        with: { category: true },
+        with: {
+          category: true,
+          modifierGroups: {
+            with: { modifiers: true },
+            orderBy: (mg, { asc }) => [asc(mg.sortOrder)],
+          },
+        },
         orderBy: (p, { asc }) => [asc(p.sortOrder)],
       });
     }),
@@ -146,5 +157,269 @@ export const productsRouter = router({
         .returning();
 
       return updated;
+    }),
+
+  /** Update product stock (admin only) */
+  updateStock: adminProcedure
+    .input(
+      z.object({
+        id: z.string().uuid(),
+        stockCount: z.number().int().min(0),
+        lowStockThreshold: z.number().int().min(0).optional(),
+      })
+    )
+    .mutation(async ({ input }) => {
+      const existing = await db.query.product.findFirst({
+        where: eq(product.id, input.id),
+      });
+
+      if (!existing) {
+        throw new TRPCError({
+          code: "NOT_FOUND",
+          message: "Producto no encontrado",
+        });
+      }
+
+      const updates: Record<string, unknown> = {
+        stockCount: input.stockCount,
+      };
+
+      if (input.lowStockThreshold !== undefined) {
+        updates.lowStockThreshold = input.lowStockThreshold;
+      }
+
+      // Auto-set isAvailable based on stock
+      if (input.stockCount === 0) {
+        updates.isAvailable = false;
+      } else if (existing.stockCount === 0 && !existing.isAvailable) {
+        updates.isAvailable = true;
+      }
+
+      const [updated] = await db
+        .update(product)
+        .set(updates)
+        .where(eq(product.id, input.id))
+        .returning();
+
+      return updated;
+    }),
+
+  /** Create a modifier group (admin only) */
+  createModifierGroup: adminProcedure
+    .input(
+      z.object({
+        productId: z.string().uuid(),
+        name: z.string().min(1).max(100),
+        minSelect: z.number().int().min(0).default(0),
+        maxSelect: z.number().int().min(1).default(1),
+        sortOrder: z.number().int().min(0).optional(),
+      })
+    )
+    .mutation(async ({ input }) => {
+      const prod = await db.query.product.findFirst({
+        where: eq(product.id, input.productId),
+      });
+
+      if (!prod) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "El producto especificado no existe",
+        });
+      }
+
+      const [created] = await db
+        .insert(modifierGroup)
+        .values({
+          productId: input.productId,
+          name: input.name,
+          minSelect: input.minSelect,
+          maxSelect: input.maxSelect,
+          sortOrder: input.sortOrder ?? 0,
+        })
+        .returning();
+
+      return { ...created, modifiers: [] };
+    }),
+
+  /** Update a modifier group (admin only) */
+  updateModifierGroup: adminProcedure
+    .input(
+      z.object({
+        id: z.string().uuid(),
+        name: z.string().min(1).max(100).optional(),
+        minSelect: z.number().int().min(0).optional(),
+        maxSelect: z.number().int().min(1).optional(),
+        isActive: z.boolean().optional(),
+        sortOrder: z.number().int().min(0).optional(),
+      })
+    )
+    .mutation(async ({ input }) => {
+      const { id, ...fields } = input;
+
+      const existing = await db.query.modifierGroup.findFirst({
+        where: eq(modifierGroup.id, id),
+      });
+
+      if (!existing) {
+        throw new TRPCError({
+          code: "NOT_FOUND",
+          message: "Grupo de modificadores no encontrado",
+        });
+      }
+
+      const [updated] = await db
+        .update(modifierGroup)
+        .set(fields)
+        .where(eq(modifierGroup.id, id))
+        .returning();
+
+      return updated;
+    }),
+
+  /** Delete a modifier group (admin only) — cascades to modifiers */
+  deleteModifierGroup: adminProcedure
+    .input(z.object({ id: z.string().uuid() }))
+    .mutation(async ({ input }) => {
+      const existing = await db.query.modifierGroup.findFirst({
+        where: eq(modifierGroup.id, input.id),
+      });
+
+      if (!existing) {
+        throw new TRPCError({
+          code: "NOT_FOUND",
+          message: "Grupo de modificadores no encontrado",
+        });
+      }
+
+      await db.delete(modifierGroup).where(eq(modifierGroup.id, input.id));
+    }),
+
+  /** Create a modifier (admin only) */
+  createModifier: adminProcedure
+    .input(
+      z.object({
+        groupId: z.string().uuid(),
+        name: z.string().min(1).max(100),
+        priceDelta: z.number().int().default(0),
+        sortOrder: z.number().int().min(0).optional(),
+      })
+    )
+    .mutation(async ({ input }) => {
+      const group = await db.query.modifierGroup.findFirst({
+        where: eq(modifierGroup.id, input.groupId),
+      });
+
+      if (!group) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "El grupo de modificadores especificado no existe",
+        });
+      }
+
+      const [created] = await db
+        .insert(modifier)
+        .values({
+          groupId: input.groupId,
+          name: input.name,
+          priceDelta: input.priceDelta,
+          sortOrder: input.sortOrder ?? 0,
+        })
+        .returning();
+
+      return created;
+    }),
+
+  /** Update a modifier (admin only) */
+  updateModifier: adminProcedure
+    .input(
+      z.object({
+        id: z.string().uuid(),
+        name: z.string().min(1).max(100).optional(),
+        priceDelta: z.number().int().optional(),
+        isAvailable: z.boolean().optional(),
+        sortOrder: z.number().int().min(0).optional(),
+      })
+    )
+    .mutation(async ({ input }) => {
+      const { id, ...fields } = input;
+
+      const existing = await db.query.modifier.findFirst({
+        where: eq(modifier.id, id),
+      });
+
+      if (!existing) {
+        throw new TRPCError({
+          code: "NOT_FOUND",
+          message: "Modificador no encontrado",
+        });
+      }
+
+      const [updated] = await db
+        .update(modifier)
+        .set(fields)
+        .where(eq(modifier.id, id))
+        .returning();
+
+      return updated;
+    }),
+
+  /** Reorder modifier groups (admin only) */
+  reorderModifierGroups: adminProcedure
+    .input(
+      z.array(
+        z.object({
+          id: z.string().uuid(),
+          sortOrder: z.number().int().min(0),
+        })
+      )
+    )
+    .mutation(async ({ input }) => {
+      await db.transaction(async (tx) => {
+        for (const item of input) {
+          await tx
+            .update(modifierGroup)
+            .set({ sortOrder: item.sortOrder })
+            .where(eq(modifierGroup.id, item.id));
+        }
+      });
+    }),
+
+  /** Reorder modifiers (admin only) */
+  reorderModifiers: adminProcedure
+    .input(
+      z.array(
+        z.object({
+          id: z.string().uuid(),
+          sortOrder: z.number().int().min(0),
+        })
+      )
+    )
+    .mutation(async ({ input }) => {
+      await db.transaction(async (tx) => {
+        for (const item of input) {
+          await tx
+            .update(modifier)
+            .set({ sortOrder: item.sortOrder })
+            .where(eq(modifier.id, item.id));
+        }
+      });
+    }),
+
+  /** Delete a modifier (admin only) */
+  deleteModifier: adminProcedure
+    .input(z.object({ id: z.string().uuid() }))
+    .mutation(async ({ input }) => {
+      const existing = await db.query.modifier.findFirst({
+        where: eq(modifier.id, input.id),
+      });
+
+      if (!existing) {
+        throw new TRPCError({
+          code: "NOT_FOUND",
+          message: "Modificador no encontrado",
+        });
+      }
+
+      await db.delete(modifier).where(eq(modifier.id, input.id));
     }),
 });

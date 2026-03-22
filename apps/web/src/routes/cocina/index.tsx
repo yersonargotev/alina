@@ -68,8 +68,15 @@ const getElapsedColor = (createdAt: Date | string): string => {
   return "text-muted-foreground";
 };
 
+interface OrderItemModifier {
+  id: string;
+  name: string;
+  priceDelta: number;
+}
+
 interface OrderItem {
   id: string;
+  modifiers: OrderItemModifier[];
   notes: string | null;
   product: {
     name: string;
@@ -373,6 +380,21 @@ function KitchenOrderCard({
                   <span className="font-semibold text-base">
                     {item.product.name}
                   </span>
+                  {item.modifiers.length > 0 ? (
+                    <div className="mt-0.5 flex flex-wrap gap-1">
+                      {item.modifiers.map((mod) => (
+                        <span
+                          className="inline-flex items-center rounded-sm bg-muted px-1.5 py-0.5 font-medium text-muted-foreground text-xs"
+                          key={mod.id}
+                        >
+                          {mod.name}
+                          {mod.priceDelta === 0
+                            ? null
+                            : ` +$${(mod.priceDelta / 100).toFixed(2)}`}
+                        </span>
+                      ))}
+                    </div>
+                  ) : null}
                   {item.notes ? (
                     <p className="text-muted-foreground text-sm italic">
                       {item.notes}

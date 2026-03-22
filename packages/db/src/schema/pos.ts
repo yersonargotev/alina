@@ -39,6 +39,8 @@ export const product = pgTable(
     isAvailable: boolean("is_available").default(true).notNull(),
     sortOrder: integer("sort_order").default(0).notNull(),
     createdAt: timestamp("created_at").defaultNow().notNull(),
+    stockCount: integer("stock_count"),
+    lowStockThreshold: integer("low_stock_threshold"),
     updatedAt: timestamp("updated_at")
       .defaultNow()
       .$onUpdate(() => new Date())
@@ -58,14 +60,74 @@ export const storeTable = pgTable("store_table", {
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 
+export const modifierGroup = pgTable(
+  "modifier_group",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    productId: text("product_id")
+      .notNull()
+      .references(() => product.id),
+    name: text("name").notNull(),
+    minSelect: integer("min_select").default(0).notNull(),
+    maxSelect: integer("max_select").default(1).notNull(),
+    sortOrder: integer("sort_order").default(0).notNull(),
+    isActive: boolean("is_active").default(true).notNull(),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+    updatedAt: timestamp("updated_at")
+      .defaultNow()
+      .$onUpdate(() => new Date())
+      .notNull(),
+  },
+  (table) => [index("modifierGroup_productId_idx").on(table.productId)]
+);
+
+export const modifier = pgTable(
+  "modifier",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    groupId: text("group_id")
+      .notNull()
+      .references(() => modifierGroup.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    priceDelta: integer("price_delta").default(0).notNull(),
+    isAvailable: boolean("is_available").default(true).notNull(),
+    sortOrder: integer("sort_order").default(0).notNull(),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+  },
+  (table) => [index("modifier_groupId_idx").on(table.groupId)]
+);
+
 export const categoryRelations = relations(category, ({ many }) => ({
   products: many(product),
 }));
 
-export const productRelations = relations(product, ({ one }) => ({
+export const productRelations = relations(product, ({ one, many }) => ({
   category: one(category, {
     fields: [product.categoryId],
     references: [category.id],
+  }),
+  modifierGroups: many(modifierGroup),
+}));
+
+export const modifierGroupRelations = relations(
+  modifierGroup,
+  ({ one, many }) => ({
+    product: one(product, {
+      fields: [modifierGroup.productId],
+      references: [product.id],
+    }),
+    modifiers: many(modifier),
+  })
+);
+
+export const modifierRelations = relations(modifier, ({ one }) => ({
+  group: one(modifierGroup, {
+    fields: [modifier.groupId],
+    references: [modifierGroup.id],
   }),
 }));
 

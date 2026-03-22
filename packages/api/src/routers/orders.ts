@@ -1,5 +1,12 @@
 import { db } from "@pan-de-yuca/db";
-import { order, orderItem, product, storeTable } from "@pan-de-yuca/db/schema";
+import {
+  modifierGroup,
+  order,
+  orderItem,
+  orderItemModifier,
+  product,
+  storeTable,
+} from "@pan-de-yuca/db/schema";
 import { TRPCError } from "@trpc/server";
 import { and, eq, gte, lt, notInArray, sql } from "drizzle-orm";
 import { z } from "zod";
@@ -16,6 +23,236 @@ import {
   meseraProcedure,
 } from "../middleware/rbac";
 
+/** Shared zod schema for order item input with optional modifiers */
+const orderItemInput = z.object({
+  productId: z.string().uuid(),
+  quantity: z.number().int().min(1),
+  notes: z.string().optional(),
+  modifiers: z.array(z.object({ modifierId: z.string().uuid() })).optional(),
+});
+
+type ModifierGroupWithModifiers = Awaited<
+  ReturnType<
+    typeof db.query.modifierGroup.findMany<{ with: { modifiers: true } }>
+  >
+>[number];
+
+type ModifierRow = ModifierGroupWithModifiers["modifiers"][number];
+
+/** Fetch modifier groups + modifiers and build lookup maps for a set of product IDs. */
+async function fetchModifierLookups(productIds: string[]) {
+  const groups = await db.query.modifierGroup.findMany({
+    where: sql`${modifierGroup.productId} IN (${sql.join(
+      productIds.map((id) => sql`${id}`),
+      sql`, `
+    )})`,
+    with: { modifiers: true },
+  });
+
+  const groupsByProduct = new Map<string, ModifierGroupWithModifiers[]>();
+  for (const g of groups) {
+    const existing = groupsByProduct.get(g.productId) ?? [];
+    existing.push(g);
+    groupsByProduct.set(g.productId, existing);
+  }
+
+  const modifierMap = new Map<string, ModifierRow>();
+  for (const g of groups) {
+    for (const m of g.modifiers) {
+      modifierMap.set(m.id, m);
+    }
+  }
+
+  return { groups, groupsByProduct, modifierMap };
+}
+
+/** Validate that each selected modifier exists, belongs to the product, and is available. */
+function validateSelectedModifiers(
+  selectedIds: string[],
+  productId: string,
+  productName: string,
+  modifierMap: Map<string, ModifierRow>,
+  groups: ModifierGroupWithModifiers[]
+) {
+  for (const modId of selectedIds) {
+    const mod = modifierMap.get(modId);
+    if (!mod) {
+      throw new TRPCError({
+        code: "BAD_REQUEST",
+        message: `Modificador ${modId} no encontrado`,
+      });
+    }
+    const parentGroup = groups.find((g) => g.id === mod.groupId);
+    if (!parentGroup || parentGroup.productId !== productId) {
+      throw new TRPCError({
+        code: "BAD_REQUEST",
+        message: `Modificador '${mod.name}' no pertenece al producto '${productName}'`,
+      });
+    }
+    if (!mod.isAvailable) {
+      throw new TRPCError({
+        code: "BAD_REQUEST",
+        message: `Modificador '${mod.name}' no está disponible`,
+      });
+    }
+  }
+}
+
+/** Validate min/max selection constraints per active group. */
+function validateGroupConstraints(
+  selectedIds: string[],
+  productGroups: ModifierGroupWithModifiers[],
+  modifierMap: Map<string, ModifierRow>
+) {
+  for (const group of productGroups) {
+    if (!group.isActive) {
+      continue;
+    }
+    const count = selectedIds.filter((id) => {
+      const mod = modifierMap.get(id);
+      return mod && mod.groupId === group.id;
+    }).length;
+
+    if (count < group.minSelect) {
+      throw new TRPCError({
+        code: "BAD_REQUEST",
+        message: `Grupo '${group.name}' requiere al menos ${group.minSelect} selección(es)`,
+      });
+    }
+
+    if (count > group.maxSelect) {
+      throw new TRPCError({
+        code: "BAD_REQUEST",
+        message: `Grupo '${group.name}' permite máximo ${group.maxSelect} selección(es)`,
+      });
+    }
+  }
+}
+
+/**
+ * Validate modifiers for a list of items against their product's modifier groups.
+ * Returns computed unit prices (product.price + sum of modifier deltas).
+ */
+async function validateModifiersAndComputePrices(
+  items: Array<{
+    productId: string;
+    modifiers?: Array<{ modifierId: string }>;
+  }>,
+  productMap: Map<string, typeof product.$inferSelect>
+) {
+  const productIds = [...new Set(items.map((i) => i.productId))];
+  const { groups, groupsByProduct, modifierMap } =
+    await fetchModifierLookups(productIds);
+
+  const itemPrices: number[] = [];
+  for (const item of items) {
+    const p = productMap.get(item.productId);
+    if (!p) {
+      continue;
+    }
+
+    const productGroups = groupsByProduct.get(item.productId) ?? [];
+    const selectedIds = (item.modifiers ?? []).map((m) => m.modifierId);
+
+    validateSelectedModifiers(
+      selectedIds,
+      item.productId,
+      p.name,
+      modifierMap,
+      groups
+    );
+    validateGroupConstraints(selectedIds, productGroups, modifierMap);
+
+    const modifierTotal = selectedIds.reduce((sum, modId) => {
+      const mod = modifierMap.get(modId);
+      return sum + (mod?.priceDelta ?? 0);
+    }, 0);
+
+    itemPrices.push(p.price + modifierTotal);
+  }
+
+  return { itemPrices, modifierMap };
+}
+
+/**
+ * Insert orderItemModifier snapshot rows and decrement stock within a transaction.
+ */
+async function insertModifiersAndDecrementStock(
+  tx: Parameters<Parameters<typeof db.transaction>[0]>[0],
+  inputItems: Array<{
+    productId: string;
+    quantity: number;
+    modifiers?: Array<{ modifierId: string }>;
+  }>,
+  orderItems: Array<{ id: string }>,
+  modifierMap: Map<string, { id: string; name: string; priceDelta: number }>,
+  productMap: Map<string, typeof product.$inferSelect>
+) {
+  // Insert order item modifiers (snapshot name + priceDelta)
+  const modifierInserts: Array<{
+    orderItemId: string;
+    modifierId: string;
+    name: string;
+    priceDelta: number;
+  }> = [];
+
+  for (let i = 0; i < inputItems.length; i++) {
+    const item = inputItems[i];
+    const oItem = orderItems[i];
+    for (const sel of item.modifiers ?? []) {
+      const mod = modifierMap.get(sel.modifierId);
+      if (mod) {
+        modifierInserts.push({
+          orderItemId: oItem.id,
+          modifierId: mod.id,
+          name: mod.name,
+          priceDelta: mod.priceDelta,
+        });
+      }
+    }
+  }
+
+  if (modifierInserts.length > 0) {
+    await tx.insert(orderItemModifier).values(modifierInserts);
+  }
+
+  // Decrement stock for each product (skip if stockCount is null = unlimited)
+  for (const item of inputItems) {
+    const p = productMap.get(item.productId);
+    if (!p || p.stockCount === null) {
+      continue;
+    }
+
+    const result = await tx
+      .update(product)
+      .set({
+        stockCount: sql`${product.stockCount} - ${item.quantity}`,
+      })
+      .where(
+        and(
+          eq(product.id, item.productId),
+          gte(product.stockCount, item.quantity)
+        )
+      )
+      .returning({ id: product.id, stockCount: product.stockCount });
+
+    if (result.length === 0) {
+      throw new TRPCError({
+        code: "BAD_REQUEST",
+        message: `Producto '${p.name}' no tiene suficiente stock`,
+      });
+    }
+
+    // Auto-set isAvailable = false when stock reaches 0
+    if (result[0].stockCount === 0) {
+      await tx
+        .update(product)
+        .set({ isAvailable: false })
+        .where(eq(product.id, item.productId));
+    }
+  }
+}
+
 export const ordersRouter = router({
   // ─── Queries ─────────────────────────────────────────────────
 
@@ -25,7 +262,7 @@ export const ordersRouter = router({
       where: notInArray(order.status, ["paid", "cancelled"]),
       with: {
         items: {
-          with: { product: true },
+          with: { product: true, modifiers: true },
         },
         table: true,
         waitress: true,
@@ -45,7 +282,7 @@ export const ordersRouter = router({
         ),
         with: {
           items: {
-            with: { product: true },
+            with: { product: true, modifiers: true },
           },
           table: true,
           waitress: true,
@@ -62,7 +299,7 @@ export const ordersRouter = router({
         where: eq(order.id, input.id),
         with: {
           items: {
-            with: { product: true },
+            with: { product: true, modifiers: true },
           },
           table: true,
           waitress: true,
@@ -113,7 +350,7 @@ export const ordersRouter = router({
         where: and(...conditions),
         with: {
           items: {
-            with: { product: true },
+            with: { product: true, modifiers: true },
           },
           table: true,
           waitress: true,
@@ -183,15 +420,7 @@ export const ordersRouter = router({
     .input(
       z.object({
         tableId: z.string().uuid(),
-        items: z
-          .array(
-            z.object({
-              productId: z.string().uuid(),
-              quantity: z.number().int().min(1),
-              notes: z.string().optional(),
-            })
-          )
-          .min(1),
+        items: z.array(orderItemInput).min(1),
         notes: z.string().optional(),
       })
     )
@@ -240,6 +469,10 @@ export const ordersRouter = router({
         }
       }
 
+      // Validate modifiers and compute unit prices
+      const { itemPrices, modifierMap } =
+        await validateModifiersAndComputePrices(input.items, productMap);
+
       // Create order and items in a transaction
       return await db.transaction(async (tx) => {
         const [newOrder] = await tx
@@ -254,15 +487,24 @@ export const ordersRouter = router({
         const orderItems = await tx
           .insert(orderItem)
           .values(
-            input.items.map((item) => ({
+            input.items.map((item, idx) => ({
               orderId: newOrder.id,
               productId: item.productId,
               quantity: item.quantity,
-              unitPrice: productMap.get(item.productId)?.price ?? 0,
+              unitPrice: itemPrices[idx],
               notes: item.notes,
             }))
           )
           .returning();
+
+        // Insert modifier snapshots and decrement stock
+        await insertModifiersAndDecrementStock(
+          tx,
+          input.items,
+          orderItems,
+          modifierMap,
+          productMap
+        );
 
         return { ...newOrder, items: orderItems };
       });
@@ -273,15 +515,7 @@ export const ordersRouter = router({
     .input(
       z.object({
         orderId: z.string().uuid(),
-        items: z
-          .array(
-            z.object({
-              productId: z.string().uuid(),
-              quantity: z.number().int().min(1),
-              notes: z.string().optional(),
-            })
-          )
-          .min(1),
+        items: z.array(orderItemInput).min(1),
       })
     )
     .mutation(async ({ input }) => {
@@ -332,20 +566,35 @@ export const ordersRouter = router({
         }
       }
 
-      const newItems = await db
-        .insert(orderItem)
-        .values(
-          input.items.map((item) => ({
-            orderId: input.orderId,
-            productId: item.productId,
-            quantity: item.quantity,
-            unitPrice: productMap.get(item.productId)?.price ?? 0,
-            notes: item.notes,
-          }))
-        )
-        .returning();
+      // Validate modifiers and compute unit prices
+      const { itemPrices, modifierMap } =
+        await validateModifiersAndComputePrices(input.items, productMap);
 
-      return newItems;
+      return await db.transaction(async (tx) => {
+        const newItems = await tx
+          .insert(orderItem)
+          .values(
+            input.items.map((item, idx) => ({
+              orderId: input.orderId,
+              productId: item.productId,
+              quantity: item.quantity,
+              unitPrice: itemPrices[idx],
+              notes: item.notes,
+            }))
+          )
+          .returning();
+
+        // Insert modifier snapshots and decrement stock
+        await insertModifiersAndDecrementStock(
+          tx,
+          input.items,
+          newItems,
+          modifierMap,
+          productMap
+        );
+
+        return newItems;
+      });
     }),
 
   /** Remove an item from a pending order */

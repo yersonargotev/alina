@@ -60,6 +60,9 @@ const mockDb = {
     product: {
       findMany: mock(async () => mockQueryResults.productMany ?? []),
     },
+    modifierGroup: {
+      findMany: mock(async () => mockQueryResults.modifierGroupMany ?? []),
+    },
     orderItem: {
       findFirst: mock(async () => mockQueryResults.orderItemFirst ?? null),
       findMany: mock(async () => mockQueryResults.orderItemMany ?? []),
@@ -129,6 +132,14 @@ mock.module("@pan-de-yuca/db/schema", () => ({
   category: {
     id: "category.id",
   },
+  modifierGroup: {
+    id: "modifierGroup.id",
+    productId: "modifierGroup.productId",
+  },
+  orderItemModifier: {
+    id: "orderItemModifier.id",
+    orderItemId: "orderItemModifier.orderItemId",
+  },
 }));
 
 // Import after mocking
@@ -162,7 +173,13 @@ describe("orders.create", () => {
   it("creates an order with valid data as mesera", async () => {
     mockQueryResults.tableFirst = { id: UUID, isActive: true };
     mockQueryResults.productMany = [
-      { id: UUID2, name: "Torta", price: 15_000, isAvailable: true },
+      {
+        id: UUID2,
+        name: "Torta",
+        price: 15_000,
+        isAvailable: true,
+        stockCount: null,
+      },
     ];
     mockQueryResults.insertReturning = [
       { id: UUID3, tableId: UUID, status: "pending", waitressId: "user-1" },
@@ -180,7 +197,13 @@ describe("orders.create", () => {
   it("creates an order as admin", async () => {
     mockQueryResults.tableFirst = { id: UUID, isActive: true };
     mockQueryResults.productMany = [
-      { id: UUID2, name: "Torta", price: 15_000, isAvailable: true },
+      {
+        id: UUID2,
+        name: "Torta",
+        price: 15_000,
+        isAvailable: true,
+        stockCount: null,
+      },
     ];
     mockQueryResults.insertReturning = [
       { id: UUID3, tableId: UUID, status: "pending", waitressId: "user-1" },

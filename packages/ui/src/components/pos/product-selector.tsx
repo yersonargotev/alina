@@ -8,15 +8,20 @@ import {
   TabsTrigger,
 } from "@pan-de-yuca/ui/components/tabs";
 import { cn } from "@pan-de-yuca/ui/lib/utils";
-import { Minus, Plus, Search } from "lucide-react";
+import { AlertTriangle, Minus, Plus, Search } from "lucide-react";
 import { useMemo, useState } from "react";
+
+import type { ModifierGroupData } from "./modifier-picker-sheet";
 
 interface ProductData {
   id: string;
   image: string | null;
   isAvailable: boolean;
+  lowStockThreshold: number | null;
+  modifierGroups: ModifierGroupData[];
   name: string;
   price: number;
+  stockCount: number | null;
 }
 
 interface CategoryData {
@@ -34,6 +39,7 @@ interface SelectedItem {
 interface ProductSelectorProps {
   categories: CategoryData[];
   className?: string;
+  onModifierProduct?: (product: ProductData) => void;
   onProductSelect: (productId: string, quantity: number) => void;
   selectedItems: SelectedItem[];
 }
@@ -45,6 +51,104 @@ const formatPrice = (cents: number): string => {
   return (cents / 100).toFixed(2);
 };
 
+/** Renders the action area for a product card (disabled, modifier, or quantity). */
+function ProductCardActions({
+  product,
+  quantity,
+  isOutOfStock,
+  hasModifiers,
+  onModifierProduct,
+  onProductSelect,
+}: {
+  hasModifiers: boolean;
+  isOutOfStock: boolean;
+  onModifierProduct?: (product: ProductData) => void;
+  onProductSelect: (productId: string, quantity: number) => void;
+  product: ProductData;
+  quantity: number;
+}) {
+  const isDisabled = !product.isAvailable || isOutOfStock;
+
+  if (isDisabled) {
+    return (
+      <span className="text-destructive text-xs">
+        {isOutOfStock ? "Agotado" : "No disponible"}
+      </span>
+    );
+  }
+
+  if (hasModifiers) {
+    return (
+      <Button
+        aria-label={`Personalizar ${product.name}`}
+        className="min-h-11 w-full"
+        onClick={() => onModifierProduct?.(product)}
+        size="sm"
+        variant="outline"
+      >
+        <Plus aria-hidden="true" className="mr-1 size-3" />
+        Personalizar
+      </Button>
+    );
+  }
+
+  return (
+    <div className="flex items-center gap-1">
+      <Button
+        aria-label={`Quitar ${product.name}`}
+        className="min-h-11 min-w-11"
+        disabled={quantity === 0}
+        onClick={() => onProductSelect(product.id, quantity - 1)}
+        size="sm"
+        variant="outline"
+      >
+        <Minus aria-hidden="true" className="size-3" />
+      </Button>
+      <span className="min-w-[2ch] text-center font-medium text-sm">
+        {quantity}
+      </span>
+      <Button
+        aria-label={`Agregar ${product.name}`}
+        className="min-h-11 min-w-11"
+        onClick={() => onProductSelect(product.id, quantity + 1)}
+        size="sm"
+        variant="outline"
+      >
+        <Plus aria-hidden="true" className="size-3" />
+      </Button>
+    </div>
+  );
+}
+
+/** Renders stock badge for a product. */
+function StockBadge({ product }: { product: ProductData }) {
+  const isOutOfStock = product.stockCount !== null && product.stockCount <= 0;
+  const isLowStock =
+    product.stockCount !== null &&
+    product.lowStockThreshold !== null &&
+    product.stockCount > 0 &&
+    product.stockCount <= product.lowStockThreshold;
+
+  if (isLowStock) {
+    return (
+      <Badge className="gap-0.5 text-[10px]" variant="destructive">
+        <AlertTriangle aria-hidden="true" className="size-2.5" />
+        {product.stockCount}
+      </Badge>
+    );
+  }
+
+  if (product.stockCount !== null && !isOutOfStock) {
+    return (
+      <Badge className="text-[10px]" variant="secondary">
+        {product.stockCount}
+      </Badge>
+    );
+  }
+
+  return null;
+}
+
 /**
  * Product grid selector with category tabs, search filtering,
  * and quantity controls. Used by mesera to build orders.
@@ -52,6 +156,7 @@ const formatPrice = (cents: number): string => {
 export function ProductSelector({
   categories,
   onProductSelect,
+  onModifierProduct,
   selectedItems,
   className,
 }: ProductSelectorProps) {
@@ -128,7 +233,10 @@ export function ProductSelector({
               <div className="grid @lg:grid-cols-4 @md:grid-cols-3 @sm:grid-cols-2 grid-cols-2 gap-2">
                 {category.products.map((product) => {
                   const quantity = selectedMap.get(product.id) ?? 0;
-                  const isDisabled = !product.isAvailable;
+                  const isOutOfStock =
+                    product.stockCount !== null && product.stockCount <= 0;
+                  const isDisabled = !product.isAvailable || isOutOfStock;
+                  const hasModifiers = product.modifierGroups.length > 0;
 
                   return (
                     <div
@@ -147,51 +255,28 @@ export function ProductSelector({
                         <span className="line-clamp-2 font-medium text-sm leading-tight">
                           {product.name}
                         </span>
-                        {quantity > 0 ? (
-                          <Badge className="shrink-0" variant="default">
-                            {quantity}
-                          </Badge>
-                        ) : null}
+                        <div className="flex shrink-0 items-center gap-1">
+                          <StockBadge product={product} />
+                          {quantity > 0 ? (
+                            <Badge className="shrink-0" variant="default">
+                              {quantity}
+                            </Badge>
+                          ) : null}
+                        </div>
                       </div>
 
                       <span className="font-semibold text-muted-foreground text-xs">
                         ${formatPrice(product.price)}
                       </span>
 
-                      {isDisabled ? (
-                        <span className="text-destructive text-xs">
-                          No disponible
-                        </span>
-                      ) : (
-                        <div className="flex items-center gap-1">
-                          <Button
-                            aria-label={`Quitar ${product.name}`}
-                            className="min-h-11 min-w-11"
-                            disabled={quantity === 0}
-                            onClick={() =>
-                              onProductSelect(product.id, quantity - 1)
-                            }
-                            size="sm"
-                            variant="outline"
-                          >
-                            <Minus aria-hidden="true" className="size-3" />
-                          </Button>
-                          <span className="min-w-[2ch] text-center font-medium text-sm">
-                            {quantity}
-                          </span>
-                          <Button
-                            aria-label={`Agregar ${product.name}`}
-                            className="min-h-11 min-w-11"
-                            onClick={() =>
-                              onProductSelect(product.id, quantity + 1)
-                            }
-                            size="sm"
-                            variant="outline"
-                          >
-                            <Plus aria-hidden="true" className="size-3" />
-                          </Button>
-                        </div>
-                      )}
+                      <ProductCardActions
+                        hasModifiers={hasModifiers}
+                        isOutOfStock={isOutOfStock}
+                        onModifierProduct={onModifierProduct}
+                        onProductSelect={onProductSelect}
+                        product={product}
+                        quantity={quantity}
+                      />
                     </div>
                   );
                 })}
