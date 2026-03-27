@@ -18,9 +18,12 @@ interface SupabaseRealtimeConfig {
   url: string;
 }
 
-interface TableChannelEntry<T = Record<string, unknown>> {
+interface TableChannelEntry {
   channel: RealtimeChannel;
-  listeners: Map<string, (payload: DbChangePayload<T>) => void>;
+  listeners: Map<
+    string,
+    (payload: DbChangePayload<Record<string, unknown>>) => void
+  >;
 }
 
 interface BroadcastChannelEntry {
@@ -82,9 +85,7 @@ export class SupabaseRealtimeAdapter implements RealtimeProvider {
     const event = config.event ?? "*";
     const channelName = `table-${schema}-${config.table}-${event}-${config.filter ?? "all"}`;
 
-    let entry = this.tableChannels.get(channelName) as
-      | TableChannelEntry<T>
-      | undefined;
+    let entry = this.tableChannels.get(channelName);
 
     if (!entry) {
       const channel = this.client
@@ -98,21 +99,20 @@ export class SupabaseRealtimeAdapter implements RealtimeProvider {
             filter: config.filter,
           } as Record<string, string>,
           (payload: Record<string, unknown>) => {
-            const currentEntry = this.tableChannels.get(channelName) as
-              | TableChannelEntry<T>
-              | undefined;
+            const currentEntry = this.tableChannels.get(channelName);
 
             if (!currentEntry) {
               return;
             }
 
-            const normalizedPayload: DbChangePayload<T> = {
-              eventType: (payload.eventType as DbEventType) ?? "*",
-              table: config.table,
-              new: (payload.new as T) ?? null,
-              old: (payload.old as Partial<T>) ?? null,
-              timestamp: new Date().toISOString(),
-            };
+            const normalizedPayload: DbChangePayload<Record<string, unknown>> =
+              {
+                eventType: (payload.eventType as DbEventType) ?? "*",
+                table: config.table,
+                new: (payload.new as Record<string, unknown>) ?? null,
+                old: (payload.old as Partial<Record<string, unknown>>) ?? null,
+                timestamp: new Date().toISOString(),
+              };
 
             for (const listener of currentEntry.listeners.values()) {
               listener(normalizedPayload);
@@ -131,7 +131,10 @@ export class SupabaseRealtimeAdapter implements RealtimeProvider {
 
       entry = {
         channel,
-        listeners: new Map<string, (payload: DbChangePayload<T>) => void>(),
+        listeners: new Map<
+          string,
+          (payload: DbChangePayload<Record<string, unknown>>) => void
+        >(),
       };
 
       this.channels.set(channelName, channel);
@@ -154,7 +157,9 @@ export class SupabaseRealtimeAdapter implements RealtimeProvider {
       },
     };
 
-    entry.listeners.set(sub.id, callback);
+    entry.listeners.set(sub.id, (payload) => {
+      callback(payload as DbChangePayload<T>);
+    });
     this.subscriptions.set(sub.id, sub);
     return sub;
   }
