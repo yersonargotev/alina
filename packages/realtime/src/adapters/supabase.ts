@@ -18,9 +18,22 @@ interface SupabaseRealtimeConfig {
   url: string;
 }
 
+interface TableChannelEntry<T = Record<string, unknown>> {
+  channel: RealtimeChannel;
+  listeners: Map<string, (payload: DbChangePayload<T>) => void>;
+}
+
+interface BroadcastChannelEntry {
+  channel: RealtimeChannel;
+  listenersByEvent: Map<string, Map<string, (payload: unknown) => void>>;
+}
+
 export class SupabaseRealtimeAdapter implements RealtimeProvider {
   private readonly client: SupabaseClient;
   private readonly channels: Map<string, RealtimeChannel> = new Map();
+  private readonly tableChannels: Map<string, TableChannelEntry> = new Map();
+  private readonly broadcastChannels: Map<string, BroadcastChannelEntry> =
+    new Map();
   private readonly subscriptions: Map<string, Subscription> = new Map();
   private readonly statusListeners: Set<(status: ConnectionStatus) => void> =
     new Set();
@@ -69,47 +82,79 @@ export class SupabaseRealtimeAdapter implements RealtimeProvider {
     const event = config.event ?? "*";
     const channelName = `table-${schema}-${config.table}-${event}-${config.filter ?? "all"}`;
 
-    const channel = this.client
-      .channel(channelName)
-      .on(
-        "postgres_changes" as "system",
-        {
-          event,
-          schema,
-          table: config.table,
-          filter: config.filter,
-        } as Record<string, string>,
-        (payload: Record<string, unknown>) => {
-          callback({
-            eventType: (payload.eventType as DbEventType) ?? "*",
+    let entry = this.tableChannels.get(channelName) as
+      | TableChannelEntry<T>
+      | undefined;
+
+    if (!entry) {
+      const channel = this.client
+        .channel(channelName)
+        .on(
+          "postgres_changes" as "system",
+          {
+            event,
+            schema,
             table: config.table,
-            new: (payload.new as T) ?? null,
-            old: (payload.old as Partial<T>) ?? null,
-            timestamp: new Date().toISOString(),
-          });
-        }
-      )
-      .subscribe((channelStatus) => {
-        if (channelStatus === "SUBSCRIBED") {
-          this.setStatus("connected");
-        } else if (channelStatus === "CHANNEL_ERROR") {
-          this.setStatus("error");
-        } else if (channelStatus === "TIMED_OUT") {
-          this.setStatus("reconnecting");
-        }
-      });
+            filter: config.filter,
+          } as Record<string, string>,
+          (payload: Record<string, unknown>) => {
+            const currentEntry = this.tableChannels.get(channelName) as
+              | TableChannelEntry<T>
+              | undefined;
+
+            if (!currentEntry) {
+              return;
+            }
+
+            const normalizedPayload: DbChangePayload<T> = {
+              eventType: (payload.eventType as DbEventType) ?? "*",
+              table: config.table,
+              new: (payload.new as T) ?? null,
+              old: (payload.old as Partial<T>) ?? null,
+              timestamp: new Date().toISOString(),
+            };
+
+            for (const listener of currentEntry.listeners.values()) {
+              listener(normalizedPayload);
+            }
+          }
+        )
+        .subscribe((channelStatus) => {
+          if (channelStatus === "SUBSCRIBED") {
+            this.setStatus("connected");
+          } else if (channelStatus === "CHANNEL_ERROR") {
+            this.setStatus("error");
+          } else if (channelStatus === "TIMED_OUT") {
+            this.setStatus("reconnecting");
+          }
+        });
+
+      entry = {
+        channel,
+        listeners: new Map<string, (payload: DbChangePayload<T>) => void>(),
+      };
+
+      this.channels.set(channelName, channel);
+      this.tableChannels.set(channelName, entry);
+    }
 
     const sub: Subscription = {
       id: crypto.randomUUID(),
       channel: channelName,
       unsubscribe: () => {
-        channel.unsubscribe();
-        this.channels.delete(channelName);
+        const currentEntry = this.tableChannels.get(channelName);
+        currentEntry?.listeners.delete(sub.id);
         this.subscriptions.delete(sub.id);
+
+        if (currentEntry && currentEntry.listeners.size === 0) {
+          currentEntry.channel.unsubscribe();
+          this.channels.delete(channelName);
+          this.tableChannels.delete(channelName);
+        }
       },
     };
 
-    this.channels.set(channelName, channel);
+    entry.listeners.set(sub.id, callback);
     this.subscriptions.set(sub.id, sub);
     return sub;
   }
@@ -120,30 +165,61 @@ export class SupabaseRealtimeAdapter implements RealtimeProvider {
     callback: (payload: unknown) => void
   ): Subscription {
     const channelName = `broadcast-${channel}`;
+    let entry = this.broadcastChannels.get(channelName);
 
-    const existingChannel = this.channels.get(channelName);
-    const realtimeChannel = existingChannel ?? this.client.channel(channelName);
-
-    realtimeChannel
-      .on("broadcast", { event }, (payload: Record<string, unknown>) => {
-        callback(payload.payload);
-      })
-      .subscribe();
-
-    if (!existingChannel) {
+    if (!entry) {
+      const realtimeChannel = this.client.channel(channelName);
+      entry = {
+        channel: realtimeChannel,
+        listenersByEvent: new Map(),
+      };
       this.channels.set(channelName, realtimeChannel);
+      this.broadcastChannels.set(channelName, entry);
+    }
+
+    if (!entry.listenersByEvent.has(event)) {
+      entry.listenersByEvent.set(event, new Map());
+      entry.channel.on(
+        "broadcast",
+        { event },
+        (payload: Record<string, unknown>) => {
+          const currentEntry = this.broadcastChannels.get(channelName);
+          const listeners = currentEntry?.listenersByEvent.get(event);
+
+          if (!listeners) {
+            return;
+          }
+
+          for (const listener of listeners.values()) {
+            listener(payload.payload);
+          }
+        }
+      );
+      entry.channel.subscribe();
     }
 
     const sub: Subscription = {
       id: crypto.randomUUID(),
       channel: channelName,
       unsubscribe: () => {
-        realtimeChannel.unsubscribe();
-        this.channels.delete(channelName);
+        const currentEntry = this.broadcastChannels.get(channelName);
+        const listeners = currentEntry?.listenersByEvent.get(event);
+        listeners?.delete(sub.id);
         this.subscriptions.delete(sub.id);
+
+        if (listeners && listeners.size === 0) {
+          currentEntry?.listenersByEvent.delete(event);
+        }
+
+        if (currentEntry && currentEntry.listenersByEvent.size === 0) {
+          currentEntry.channel.unsubscribe();
+          this.channels.delete(channelName);
+          this.broadcastChannels.delete(channelName);
+        }
       },
     };
 
+    entry.listenersByEvent.get(event)?.set(sub.id, callback);
     this.subscriptions.set(sub.id, sub);
     return sub;
   }
