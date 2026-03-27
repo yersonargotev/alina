@@ -1,5 +1,4 @@
 import { Button } from "@alina/ui/components/button";
-import { ConnectionBanner } from "@alina/ui/components/pos/connection-banner";
 import {
   Sheet,
   SheetContent,
@@ -43,7 +42,6 @@ function CocinaLayout() {
 
   return (
     <div className="flex h-full flex-col bg-background">
-      <ConnectionBanner />
       <NotificationProvider userId={session.user.id} userRole="cocina" />
 
       <nav className="flex items-center justify-between border-b bg-card px-3 py-2 md:px-4 md:py-3">

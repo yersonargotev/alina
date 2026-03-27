@@ -7,7 +7,7 @@ import {
 import { ScrollArea } from "@alina/ui/components/scroll-area";
 import { Separator } from "@alina/ui/components/separator";
 import { Bell, Check, CheckCheck } from "lucide-react";
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 
 import { useNotifications } from "@/utils/use-notifications";
 
@@ -42,6 +42,11 @@ function formatRelativeTime(date: Date | string): string {
 export function NotificationBell() {
   const { notifications, unreadCount, isLoading, markRead, markAllRead } =
     useNotifications();
+  const [isClient, setIsClient] = useState(false);
+
+  useEffect(() => {
+    setIsClient(true);
+  }, []);
 
   let content: ReactNode;
 
@@ -73,7 +78,7 @@ export function NotificationBell() {
                 {n.message}
               </p>
               <p className="mt-1 text-[11px] text-muted-foreground">
-                {formatRelativeTime(n.createdAt)}
+                {isClient ? formatRelativeTime(n.createdAt) : ""}
               </p>
             </div>
 

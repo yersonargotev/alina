@@ -1,5 +1,4 @@
 import { Button } from "@alina/ui/components/button";
-import { ConnectionBanner } from "@alina/ui/components/pos/connection-banner";
 import {
   Sheet,
   SheetContent,
@@ -72,7 +71,6 @@ function CajaLayout() {
 
   return (
     <div className="flex h-full flex-col">
-      <ConnectionBanner />
       <NotificationProvider userId={session.user.id} userRole="caja" />
 
       <nav className="flex items-center justify-between border-b px-3 py-2 md:px-4">
