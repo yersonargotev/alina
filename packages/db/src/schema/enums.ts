@@ -21,3 +21,13 @@ export const orderItemStatusEnum = pgEnum("order_item_status", [
   "preparing",
   "ready",
 ]);
+
+export const notificationEventEnum = pgEnum("notification_event", [
+  "order_created",
+  "items_added",
+  "order_cancelled",
+  "order_in_progress",
+  "order_ready",
+  "order_delivered",
+  "order_paid",
+]);

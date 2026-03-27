@@ -27,6 +27,7 @@ import { Route as MeseraNuevoPedidoRouteImport } from './routes/mesera/nuevo-ped
 import { Route as CajaHistorialRouteImport } from './routes/caja/historial'
 import { Route as AdminUsuariosRouteImport } from './routes/admin/usuarios'
 import { Route as AdminProductosRouteImport } from './routes/admin/productos'
+import { Route as AdminNotificacionesRouteImport } from './routes/admin/notificaciones'
 import { Route as AdminMesasRouteImport } from './routes/admin/mesas'
 import { Route as AdminCategoriasRouteImport } from './routes/admin/categorias'
 import { Route as MeseraMesaTableIdRouteImport } from './routes/mesera/mesa.$tableId'
@@ -122,6 +123,11 @@ const AdminProductosRoute = AdminProductosRouteImport.update({
   path: '/productos',
   getParentRoute: () => AdminRouteRoute,
 } as any)
+const AdminNotificacionesRoute = AdminNotificacionesRouteImport.update({
+  id: '/notificaciones',
+  path: '/notificaciones',
+  getParentRoute: () => AdminRouteRoute,
+} as any)
 const AdminMesasRoute = AdminMesasRouteImport.update({
   id: '/mesas',
   path: '/mesas',
@@ -155,6 +161,7 @@ export interface FileRoutesByFullPath {
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/admin/categorias': typeof AdminCategoriasRoute
   '/admin/mesas': typeof AdminMesasRoute
+  '/admin/notificaciones': typeof AdminNotificacionesRoute
   '/admin/productos': typeof AdminProductosRoute
   '/admin/usuarios': typeof AdminUsuariosRoute
   '/caja/historial': typeof CajaHistorialRoute
@@ -175,6 +182,7 @@ export interface FileRoutesByTo {
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/admin/categorias': typeof AdminCategoriasRoute
   '/admin/mesas': typeof AdminMesasRoute
+  '/admin/notificaciones': typeof AdminNotificacionesRoute
   '/admin/productos': typeof AdminProductosRoute
   '/admin/usuarios': typeof AdminUsuariosRoute
   '/caja/historial': typeof CajaHistorialRoute
@@ -200,6 +208,7 @@ export interface FileRoutesById {
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/admin/categorias': typeof AdminCategoriasRoute
   '/admin/mesas': typeof AdminMesasRoute
+  '/admin/notificaciones': typeof AdminNotificacionesRoute
   '/admin/productos': typeof AdminProductosRoute
   '/admin/usuarios': typeof AdminUsuariosRoute
   '/caja/historial': typeof CajaHistorialRoute
@@ -226,6 +235,7 @@ export interface FileRouteTypes {
     | '/sitemap.xml'
     | '/admin/categorias'
     | '/admin/mesas'
+    | '/admin/notificaciones'
     | '/admin/productos'
     | '/admin/usuarios'
     | '/caja/historial'
@@ -246,6 +256,7 @@ export interface FileRouteTypes {
     | '/sitemap.xml'
     | '/admin/categorias'
     | '/admin/mesas'
+    | '/admin/notificaciones'
     | '/admin/productos'
     | '/admin/usuarios'
     | '/caja/historial'
@@ -270,6 +281,7 @@ export interface FileRouteTypes {
     | '/sitemap.xml'
     | '/admin/categorias'
     | '/admin/mesas'
+    | '/admin/notificaciones'
     | '/admin/productos'
     | '/admin/usuarios'
     | '/caja/historial'
@@ -425,6 +437,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminProductosRouteImport
       parentRoute: typeof AdminRouteRoute
     }
+    '/admin/notificaciones': {
+      id: '/admin/notificaciones'
+      path: '/notificaciones'
+      fullPath: '/admin/notificaciones'
+      preLoaderRoute: typeof AdminNotificacionesRouteImport
+      parentRoute: typeof AdminRouteRoute
+    }
     '/admin/mesas': {
       id: '/admin/mesas'
       path: '/mesas'
@@ -459,6 +478,7 @@ declare module '@tanstack/react-router' {
 interface AdminRouteRouteChildren {
   AdminCategoriasRoute: typeof AdminCategoriasRoute
   AdminMesasRoute: typeof AdminMesasRoute
+  AdminNotificacionesRoute: typeof AdminNotificacionesRoute
   AdminProductosRoute: typeof AdminProductosRoute
   AdminUsuariosRoute: typeof AdminUsuariosRoute
   AdminIndexRoute: typeof AdminIndexRoute
@@ -467,6 +487,7 @@ interface AdminRouteRouteChildren {
 const AdminRouteRouteChildren: AdminRouteRouteChildren = {
   AdminCategoriasRoute: AdminCategoriasRoute,
   AdminMesasRoute: AdminMesasRoute,
+  AdminNotificacionesRoute: AdminNotificacionesRoute,
   AdminProductosRoute: AdminProductosRoute,
   AdminUsuariosRoute: AdminUsuariosRoute,
   AdminIndexRoute: AdminIndexRoute,

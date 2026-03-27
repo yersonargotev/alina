@@ -11,6 +11,8 @@ import { createFileRoute, Link, Outlet } from "@tanstack/react-router";
 import { ChefHat, LogOut, Menu } from "lucide-react";
 import { useState } from "react";
 
+import { NotificationBell } from "@/components/notification-bell";
+import { NotificationProvider } from "@/components/notification-provider";
 import { authClient } from "@/lib/auth-client";
 import { createRoleGuard } from "@/lib/role-guard";
 import { getPrivatePageHead } from "@/lib/seo";
@@ -42,6 +44,7 @@ function CocinaLayout() {
   return (
     <div className="flex h-full flex-col bg-background">
       <ConnectionBanner />
+      <NotificationProvider userId={session.user.id} userRole="cocina" />
 
       <nav className="flex items-center justify-between border-b bg-card px-3 py-2 md:px-4 md:py-3">
         {/* Mobile nav */}
@@ -100,6 +103,7 @@ function CocinaLayout() {
 
         {/* Right side — always visible */}
         <div className="flex items-center gap-2 md:gap-3">
+          <NotificationBell />
           <span className="hidden text-muted-foreground text-sm sm:inline">
             {session?.user.name}
           </span>

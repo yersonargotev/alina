@@ -17,6 +17,8 @@ import {
 import { History, LogOut, Menu, Receipt } from "lucide-react";
 import { useState } from "react";
 
+import { NotificationBell } from "@/components/notification-bell";
+import { NotificationProvider } from "@/components/notification-provider";
 import { authClient } from "@/lib/auth-client";
 import { createRoleGuard } from "@/lib/role-guard";
 import { getPrivatePageHead } from "@/lib/seo";
@@ -71,6 +73,7 @@ function CajaLayout() {
   return (
     <div className="flex h-full flex-col">
       <ConnectionBanner />
+      <NotificationProvider userId={session.user.id} userRole="caja" />
 
       <nav className="flex items-center justify-between border-b px-3 py-2 md:px-4">
         {/* Mobile nav */}
@@ -129,6 +132,7 @@ function CajaLayout() {
 
         {/* Right side — always visible, responsive */}
         <div className="flex items-center gap-2 md:gap-4">
+          <NotificationBell />
           <div className="rounded-md bg-emerald-500/10 px-2 py-1 text-emerald-700 md:px-3 dark:text-emerald-400">
             <span className="font-medium text-xs md:text-sm">
               Hoy: {formatPrice(dailyTotal)}

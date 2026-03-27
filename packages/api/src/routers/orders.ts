@@ -12,6 +12,7 @@ import { and, eq, gte, lt, notInArray, sql } from "drizzle-orm";
 import { z } from "zod";
 
 import { protectedProcedure, router } from "../index";
+import { emitNotification } from "../lib/notification-service";
 import {
   validateItemTransition,
   validateOrderTransition,
@@ -253,6 +254,21 @@ async function insertModifiersAndDecrementStock(
   }
 }
 
+function getTableLabel(table?: {
+  label?: string | null;
+  number?: number | null;
+}) {
+  if (table?.label) {
+    return table.label;
+  }
+
+  if (table?.number !== undefined && table.number !== null) {
+    return `Mesa ${table.number}`;
+  }
+
+  return "Mesa";
+}
+
 export const ordersRouter = router({
   // ─── Queries ─────────────────────────────────────────────────
 
@@ -474,7 +490,7 @@ export const ordersRouter = router({
         await validateModifiersAndComputePrices(input.items, productMap);
 
       // Create order and items in a transaction
-      return await db.transaction(async (tx) => {
+      const result = await db.transaction(async (tx) => {
         const [newOrder] = await tx
           .insert(order)
           .values({
@@ -508,6 +524,19 @@ export const ordersRouter = router({
 
         return { ...newOrder, items: orderItems };
       });
+
+      // Fire-and-forget: notify cocina + admin about new order
+      emitNotification({
+        event: "order_created",
+        orderId: result.id,
+        actorUserId: ctx.session.user.id,
+        orderContext: {
+          tableLabel: getTableLabel(table),
+          waitressId: ctx.session.user.id,
+        },
+      }).catch(console.error);
+
+      return result;
     }),
 
   /** Add items to a pending order */
@@ -518,7 +547,7 @@ export const ordersRouter = router({
         items: z.array(orderItemInput).min(1),
       })
     )
-    .mutation(async ({ input }) => {
+    .mutation(async ({ ctx, input }) => {
       const existingOrder = await db.query.order.findFirst({
         where: eq(order.id, input.orderId),
       });
@@ -570,8 +599,8 @@ export const ordersRouter = router({
       const { itemPrices, modifierMap } =
         await validateModifiersAndComputePrices(input.items, productMap);
 
-      return await db.transaction(async (tx) => {
-        const newItems = await tx
+      const newItems = await db.transaction(async (tx) => {
+        const items = await tx
           .insert(orderItem)
           .values(
             input.items.map((item, idx) => ({
@@ -588,13 +617,34 @@ export const ordersRouter = router({
         await insertModifiersAndDecrementStock(
           tx,
           input.items,
-          newItems,
+          items,
           modifierMap,
           productMap
         );
 
-        return newItems;
+        return items;
       });
+
+      // Fire-and-forget: notify cocina + admin about items added
+      // Load table context for notification message
+      const orderWithTable = await db.query.order.findFirst({
+        where: eq(order.id, input.orderId),
+        with: { table: true },
+      });
+
+      if (orderWithTable) {
+        emitNotification({
+          event: "items_added",
+          orderId: input.orderId,
+          actorUserId: ctx.session.user.id,
+          orderContext: {
+            tableLabel: getTableLabel(orderWithTable.table),
+            waitressId: orderWithTable.waitressId,
+          },
+        }).catch(console.error);
+      }
+
+      return newItems;
     }),
 
   /** Remove an item from a pending order */
@@ -647,7 +697,11 @@ export const ordersRouter = router({
       })
     )
     .mutation(async ({ ctx, input }) => {
-      return await db.transaction(async (tx) => {
+      let orderTransitioned: "in_progress" | "ready" | null = null;
+      let orderId = "";
+      let waitressId = "";
+
+      const updatedItem = await db.transaction(async (tx) => {
         const item = await tx.query.orderItem.findFirst({
           where: eq(orderItem.id, input.itemId),
           with: { order: true },
@@ -660,11 +714,14 @@ export const ordersRouter = router({
           });
         }
 
+        orderId = item.orderId;
+        waitressId = item.order.waitressId;
+
         // Validate item transition
         validateItemTransition(item.status, input.status, ctx.userRole);
 
         // Update item status
-        const [updatedItem] = await tx
+        const [updated] = await tx
           .update(orderItem)
           .set({ status: input.status })
           .where(eq(orderItem.id, input.itemId))
@@ -676,6 +733,7 @@ export const ordersRouter = router({
             .update(order)
             .set({ status: "in_progress" })
             .where(eq(order.id, item.orderId));
+          orderTransitioned = "in_progress";
         }
 
         // Auto-transition: if all items are ready, move order to ready
@@ -693,11 +751,37 @@ export const ordersRouter = router({
               .update(order)
               .set({ status: "ready" })
               .where(eq(order.id, item.orderId));
+            orderTransitioned = "ready";
           }
         }
 
-        return updatedItem;
+        return updated;
       });
+
+      // Fire-and-forget: notify about order transitions
+      if (orderTransitioned && orderId) {
+        const orderWithTable = await db.query.order.findFirst({
+          where: eq(order.id, orderId),
+          with: { table: true },
+        });
+
+        if (orderWithTable) {
+          emitNotification({
+            event:
+              orderTransitioned === "in_progress"
+                ? "order_in_progress"
+                : "order_ready",
+            orderId,
+            actorUserId: ctx.session.user.id,
+            orderContext: {
+              tableLabel: getTableLabel(orderWithTable.table),
+              waitressId,
+            },
+          }).catch(console.error);
+        }
+      }
+
+      return updatedItem;
     }),
 
   /** Mark order as delivered (mesera) */
@@ -706,6 +790,7 @@ export const ordersRouter = router({
     .mutation(async ({ ctx, input }) => {
       const existingOrder = await db.query.order.findFirst({
         where: eq(order.id, input.orderId),
+        with: { table: true },
       });
 
       if (!existingOrder) {
@@ -723,6 +808,17 @@ export const ordersRouter = router({
         .where(eq(order.id, input.orderId))
         .returning();
 
+      // Fire-and-forget: notify caja + admin about delivery
+      emitNotification({
+        event: "order_delivered",
+        orderId: input.orderId,
+        actorUserId: ctx.session.user.id,
+        orderContext: {
+          tableLabel: getTableLabel(existingOrder.table),
+          waitressId: existingOrder.waitressId,
+        },
+      }).catch(console.error);
+
       return updated;
     }),
 
@@ -735,7 +831,7 @@ export const ordersRouter = router({
       })
     )
     .mutation(async ({ ctx, input }) => {
-      return await db.transaction(async (tx) => {
+      const updated = await db.transaction(async (tx) => {
         const existingOrder = await tx.query.order.findFirst({
           where: eq(order.id, input.orderId),
           with: { items: true },
@@ -756,7 +852,7 @@ export const ordersRouter = router({
           0
         );
 
-        const [updated] = await tx
+        const [result] = await tx
           .update(order)
           .set({
             status: "paid",
@@ -766,8 +862,28 @@ export const ordersRouter = router({
           .where(eq(order.id, input.orderId))
           .returning();
 
-        return updated;
+        return result;
       });
+
+      // Fire-and-forget: notify mesera + admin about payment
+      const orderWithTable = await db.query.order.findFirst({
+        where: eq(order.id, input.orderId),
+        with: { table: true },
+      });
+
+      if (orderWithTable) {
+        emitNotification({
+          event: "order_paid",
+          orderId: input.orderId,
+          actorUserId: ctx.session.user.id,
+          orderContext: {
+            tableLabel: getTableLabel(orderWithTable.table),
+            waitressId: orderWithTable.waitressId,
+          },
+        }).catch(console.error);
+      }
+
+      return updated;
     }),
 
   /** Cancel an order */
@@ -776,6 +892,7 @@ export const ordersRouter = router({
     .mutation(async ({ ctx, input }) => {
       const existingOrder = await db.query.order.findFirst({
         where: eq(order.id, input.orderId),
+        with: { table: true },
       });
 
       if (!existingOrder) {
@@ -798,6 +915,17 @@ export const ordersRouter = router({
         .set({ status: "cancelled" })
         .where(eq(order.id, input.orderId))
         .returning();
+
+      // Fire-and-forget: notify cocina + admin about cancellation
+      emitNotification({
+        event: "order_cancelled",
+        orderId: input.orderId,
+        actorUserId: ctx.session.user.id,
+        orderContext: {
+          tableLabel: getTableLabel(existingOrder.table),
+          waitressId: existingOrder.waitressId,
+        },
+      }).catch(console.error);
 
       return updated;
     }),

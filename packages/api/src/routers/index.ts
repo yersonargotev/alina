@@ -1,5 +1,7 @@
 import { protectedProcedure, publicProcedure, router } from "../index";
 import { categoriesRouter } from "./categories";
+import { notificationConfigRouter } from "./notification-config";
+import { notificationsRouter } from "./notifications";
 import { ordersRouter } from "./orders";
 import { productsRouter } from "./products";
 import { tablesRouter } from "./tables";
@@ -20,5 +22,7 @@ export const appRouter = router({
   categories: categoriesRouter,
   tables: tablesRouter,
   users: usersRouter,
+  notificationConfig: notificationConfigRouter,
+  notifications: notificationsRouter,
 });
 export type AppRouter = typeof appRouter;

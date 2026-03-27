@@ -13,6 +13,7 @@ import {
   useMatches,
 } from "@tanstack/react-router";
 import {
+  Bell,
   Grid3X3,
   LayoutDashboard,
   LogOut,
@@ -23,6 +24,8 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 
+import { NotificationBell } from "@/components/notification-bell";
+import { NotificationProvider } from "@/components/notification-provider";
 import { authClient } from "@/lib/auth-client";
 import { createRoleGuard } from "@/lib/role-guard";
 import { getPrivatePageHead } from "@/lib/seo";
@@ -38,6 +41,12 @@ const NAV_LINKS = [
   { to: "/admin/productos", label: "Productos", icon: Package, exact: false },
   { to: "/admin/categorias", label: "Categorias", icon: Tags, exact: false },
   { to: "/admin/mesas", label: "Mesas", icon: Grid3X3, exact: false },
+  {
+    to: "/admin/notificaciones",
+    label: "Notificaciones",
+    icon: Bell,
+    exact: false,
+  },
   { to: "/admin/usuarios", label: "Usuarios", icon: Users, exact: false },
 ] as const;
 
@@ -67,6 +76,7 @@ function AdminLayout() {
 
   return (
     <div className="flex h-full flex-col">
+      <NotificationProvider userId={session.user.id} userRole="admin" />
       <nav className="flex items-center justify-between border-b px-3 py-2 md:px-4">
         {/* Mobile nav */}
         <div className="flex items-center gap-2 md:hidden">
@@ -126,6 +136,7 @@ function AdminLayout() {
 
         {/* Right side — always visible */}
         <div className="flex items-center gap-2 md:gap-3">
+          <NotificationBell />
           <span className="hidden text-muted-foreground text-sm sm:inline">
             {session?.user.name}
           </span>

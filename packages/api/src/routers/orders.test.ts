@@ -107,6 +107,13 @@ mock.module("@alina/db", () => ({
 
 // Mock the schema module (need table references for eq/notInArray etc.)
 mock.module("@alina/db/schema", () => ({
+  notification: {
+    id: "notification.id",
+  },
+  notificationConfig: {
+    event: "notificationConfig.event",
+    role: "notificationConfig.role",
+  },
   order: {
     id: "order.id",
     tableId: "order.tableId",
@@ -139,6 +146,10 @@ mock.module("@alina/db/schema", () => ({
   orderItemModifier: {
     id: "orderItemModifier.id",
     orderItemId: "orderItemModifier.orderItemId",
+  },
+  user: {
+    id: "user.id",
+    role: "user.role",
   },
 }));
 

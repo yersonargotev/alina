@@ -6,7 +6,6 @@ import {
   CardHeader,
   CardTitle,
 } from "@alina/ui/components/card";
-import { useSoundNotification } from "@alina/ui/components/pos/sound-notification";
 import { StatusBadge } from "@alina/ui/components/pos/status-badge";
 import { Separator } from "@alina/ui/components/separator";
 import { KitchenBoardSkeleton } from "@alina/ui/components/skeletons/kitchen-board-skeleton";
@@ -18,7 +17,7 @@ import {
 } from "@alina/ui/components/tabs";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { Clock, UtensilsCrossed, Volume2, VolumeOff } from "lucide-react";
+import { Clock, UtensilsCrossed } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
@@ -104,7 +103,6 @@ interface Order {
 function CocinaIndex() {
   const trpc = useTRPC();
   const queryClient = useQueryClient();
-  const { isMuted, playNewOrder, toggleMute } = useSoundNotification();
   const pendingRef = useRef<HTMLDivElement>(null);
   const previousOrderIdsRef = useRef<Set<string>>(new Set());
   const [, setTick] = useState(0);
@@ -120,15 +118,10 @@ function CocinaIndex() {
   }, []);
 
   // Realtime subscriptions
-  useRealtimeTable({ table: "order" }, (payload) => {
+  useRealtimeTable({ table: "order" }, () => {
     queryClient.invalidateQueries({
       queryKey: trpc.orders.getActive.queryKey(),
     });
-
-    // Play sound on new order
-    if (payload.eventType === "INSERT") {
-      playNewOrder();
-    }
   });
 
   useRealtimeTable({ table: "order_item" }, () => {
@@ -218,22 +211,6 @@ function CocinaIndex() {
   const inProgressOrders = orders.filter((o) => o.status === "in_progress");
   const readyOrders = orders.filter((o) => o.status === "ready");
 
-  const soundButton = (
-    <Button
-      aria-label={isMuted ? "Activar sonido" : "Silenciar sonido"}
-      className="min-h-11 min-w-11"
-      onClick={toggleMute}
-      size="sm"
-      variant="ghost"
-    >
-      {isMuted ? (
-        <VolumeOff aria-hidden="true" className="size-5" />
-      ) : (
-        <Volume2 aria-hidden="true" className="size-5" />
-      )}
-    </Button>
-  );
-
   const renderOrderList = (orderList: Order[], emptyMessage: string) =>
     orderList.length === 0 ? (
       <p className="py-8 text-center text-muted-foreground">{emptyMessage}</p>
@@ -252,9 +229,8 @@ function CocinaIndex() {
     <>
       {/* Mobile: tabbed view */}
       <div className="flex h-full flex-col lg:hidden">
-        <div className="flex items-center justify-between border-b px-3 py-2">
+        <div className="flex items-center border-b px-3 py-2">
           <h2 className="font-bold text-sm">Cocina</h2>
-          {soundButton}
         </div>
         <Tabs className="flex flex-1 flex-col" defaultValue="pending">
           <TabsList className="sticky top-0 z-10 w-full">
@@ -293,11 +269,10 @@ function CocinaIndex() {
       <div className="hidden h-full grid-cols-3 gap-0 lg:grid">
         {/* Pendientes Column */}
         <div className="flex flex-col border-r bg-yellow-500/5">
-          <div className="sticky top-0 z-10 flex items-center justify-between border-b bg-yellow-500/15 px-4 py-3">
+          <div className="sticky top-0 z-10 border-b bg-yellow-500/15 px-4 py-3">
             <h2 className="font-bold text-lg text-yellow-700 dark:text-yellow-400">
               Pendientes ({pendingOrders.length})
             </h2>
-            {soundButton}
           </div>
           <div className="flex-1 space-y-3 overflow-auto p-3">
             {renderOrderList(pendingOrders, "No hay pedidos pendientes")}

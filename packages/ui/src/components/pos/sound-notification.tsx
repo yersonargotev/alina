@@ -1,11 +1,9 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useRef } from "react";
 
 interface SoundNotificationHook {
-  isMuted: boolean;
   playAlert: () => void;
   playItemReady: () => void;
   playNewOrder: () => void;
-  toggleMute: () => void;
 }
 
 /**
@@ -60,11 +58,10 @@ const playSequence = (
  * Hook that provides sound notification functions using Web Audio API.
  * Generates tones without external sound files.
  *
- * Returns `playNewOrder()`, `playItemReady()`, `playAlert()` functions
- * and a `toggleMute()` function with `isMuted` state.
+ * Returns only `playNewOrder()`, `playItemReady()`, `playAlert()`.
+ * Sound gating is handled by the caller (NotificationProvider reads admin config).
  */
 export const useSoundNotification = (): SoundNotificationHook => {
-  const [isMuted, setIsMuted] = useState(false);
   const audioContextRef = useRef<AudioContext | null>(null);
 
   const getAudioContext = useCallback((): AudioContext => {
@@ -80,53 +77,35 @@ export const useSoundNotification = (): SoundNotificationHook => {
   }, []);
 
   const playNewOrder = useCallback(() => {
-    if (isMuted) {
-      return;
-    }
-
     const ctx = getAudioContext();
     playSequence(ctx, [
       { frequency: 523.25, duration: 0.15, delay: 0 },
       { frequency: 659.25, duration: 0.15, delay: 0.15 },
       { frequency: 783.99, duration: 0.25, delay: 0.3 },
     ]);
-  }, [isMuted, getAudioContext]);
+  }, [getAudioContext]);
 
   const playItemReady = useCallback(() => {
-    if (isMuted) {
-      return;
-    }
-
     const ctx = getAudioContext();
     playSequence(ctx, [
       { frequency: 880, duration: 0.1, delay: 0 },
       { frequency: 880, duration: 0.15, delay: 0.15 },
     ]);
-  }, [isMuted, getAudioContext]);
+  }, [getAudioContext]);
 
   const playAlert = useCallback(() => {
-    if (isMuted) {
-      return;
-    }
-
     const ctx = getAudioContext();
     playSequence(ctx, [
       { frequency: 440, duration: 0.2, delay: 0, type: "square" },
       { frequency: 440, duration: 0.2, delay: 0.3, type: "square" },
       { frequency: 440, duration: 0.2, delay: 0.6, type: "square" },
     ]);
-  }, [isMuted, getAudioContext]);
-
-  const toggleMute = useCallback(() => {
-    setIsMuted((prev) => !prev);
-  }, []);
+  }, [getAudioContext]);
 
   return {
-    isMuted,
     playAlert,
     playItemReady,
     playNewOrder,
-    toggleMute,
   };
 };
 
