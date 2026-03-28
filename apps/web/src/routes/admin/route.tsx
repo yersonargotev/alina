@@ -14,6 +14,7 @@ import {
 } from "@tanstack/react-router";
 import {
   Bell,
+  ClipboardList,
   Grid3X3,
   LayoutDashboard,
   LogOut,
@@ -42,6 +43,7 @@ const NAV_LINKS = [
   { to: "/admin/productos", label: "Productos", icon: Package, exact: false },
   { to: "/admin/categorias", label: "Categorias", icon: Tags, exact: false },
   { to: "/admin/mesas", label: "Mesas", icon: Grid3X3, exact: false },
+  { to: "/admin/ordenes", label: "Órdenes", icon: ClipboardList, exact: false },
   {
     to: "/admin/notificaciones",
     label: "Notificaciones",

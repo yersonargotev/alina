@@ -27,6 +27,7 @@ import { Route as MeseraNuevoPedidoRouteImport } from './routes/mesera/nuevo-ped
 import { Route as CajaHistorialRouteImport } from './routes/caja/historial'
 import { Route as AdminUsuariosRouteImport } from './routes/admin/usuarios'
 import { Route as AdminProductosRouteImport } from './routes/admin/productos'
+import { Route as AdminOrdenesRouteImport } from './routes/admin/ordenes'
 import { Route as AdminNotificacionesRouteImport } from './routes/admin/notificaciones'
 import { Route as AdminMesasRouteImport } from './routes/admin/mesas'
 import { Route as AdminCategoriasRouteImport } from './routes/admin/categorias'
@@ -123,6 +124,11 @@ const AdminProductosRoute = AdminProductosRouteImport.update({
   path: '/productos',
   getParentRoute: () => AdminRouteRoute,
 } as any)
+const AdminOrdenesRoute = AdminOrdenesRouteImport.update({
+  id: '/ordenes',
+  path: '/ordenes',
+  getParentRoute: () => AdminRouteRoute,
+} as any)
 const AdminNotificacionesRoute = AdminNotificacionesRouteImport.update({
   id: '/notificaciones',
   path: '/notificaciones',
@@ -162,6 +168,7 @@ export interface FileRoutesByFullPath {
   '/admin/categorias': typeof AdminCategoriasRoute
   '/admin/mesas': typeof AdminMesasRoute
   '/admin/notificaciones': typeof AdminNotificacionesRoute
+  '/admin/ordenes': typeof AdminOrdenesRoute
   '/admin/productos': typeof AdminProductosRoute
   '/admin/usuarios': typeof AdminUsuariosRoute
   '/caja/historial': typeof CajaHistorialRoute
@@ -183,6 +190,7 @@ export interface FileRoutesByTo {
   '/admin/categorias': typeof AdminCategoriasRoute
   '/admin/mesas': typeof AdminMesasRoute
   '/admin/notificaciones': typeof AdminNotificacionesRoute
+  '/admin/ordenes': typeof AdminOrdenesRoute
   '/admin/productos': typeof AdminProductosRoute
   '/admin/usuarios': typeof AdminUsuariosRoute
   '/caja/historial': typeof CajaHistorialRoute
@@ -209,6 +217,7 @@ export interface FileRoutesById {
   '/admin/categorias': typeof AdminCategoriasRoute
   '/admin/mesas': typeof AdminMesasRoute
   '/admin/notificaciones': typeof AdminNotificacionesRoute
+  '/admin/ordenes': typeof AdminOrdenesRoute
   '/admin/productos': typeof AdminProductosRoute
   '/admin/usuarios': typeof AdminUsuariosRoute
   '/caja/historial': typeof CajaHistorialRoute
@@ -236,6 +245,7 @@ export interface FileRouteTypes {
     | '/admin/categorias'
     | '/admin/mesas'
     | '/admin/notificaciones'
+    | '/admin/ordenes'
     | '/admin/productos'
     | '/admin/usuarios'
     | '/caja/historial'
@@ -257,6 +267,7 @@ export interface FileRouteTypes {
     | '/admin/categorias'
     | '/admin/mesas'
     | '/admin/notificaciones'
+    | '/admin/ordenes'
     | '/admin/productos'
     | '/admin/usuarios'
     | '/caja/historial'
@@ -282,6 +293,7 @@ export interface FileRouteTypes {
     | '/admin/categorias'
     | '/admin/mesas'
     | '/admin/notificaciones'
+    | '/admin/ordenes'
     | '/admin/productos'
     | '/admin/usuarios'
     | '/caja/historial'
@@ -437,6 +449,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminProductosRouteImport
       parentRoute: typeof AdminRouteRoute
     }
+    '/admin/ordenes': {
+      id: '/admin/ordenes'
+      path: '/ordenes'
+      fullPath: '/admin/ordenes'
+      preLoaderRoute: typeof AdminOrdenesRouteImport
+      parentRoute: typeof AdminRouteRoute
+    }
     '/admin/notificaciones': {
       id: '/admin/notificaciones'
       path: '/notificaciones'
@@ -479,6 +498,7 @@ interface AdminRouteRouteChildren {
   AdminCategoriasRoute: typeof AdminCategoriasRoute
   AdminMesasRoute: typeof AdminMesasRoute
   AdminNotificacionesRoute: typeof AdminNotificacionesRoute
+  AdminOrdenesRoute: typeof AdminOrdenesRoute
   AdminProductosRoute: typeof AdminProductosRoute
   AdminUsuariosRoute: typeof AdminUsuariosRoute
   AdminIndexRoute: typeof AdminIndexRoute
@@ -488,6 +508,7 @@ const AdminRouteRouteChildren: AdminRouteRouteChildren = {
   AdminCategoriasRoute: AdminCategoriasRoute,
   AdminMesasRoute: AdminMesasRoute,
   AdminNotificacionesRoute: AdminNotificacionesRoute,
+  AdminOrdenesRoute: AdminOrdenesRoute,
   AdminProductosRoute: AdminProductosRoute,
   AdminUsuariosRoute: AdminUsuariosRoute,
   AdminIndexRoute: AdminIndexRoute,

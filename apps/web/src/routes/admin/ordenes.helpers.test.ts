@@ -1,0 +1,134 @@
+import { describe, expect, it, mock } from "bun:test";
+
+import {
+  type AdminLiveOrder,
+  filterAdminOrders,
+  getOrderTableLabel,
+  groupAdminOrders,
+  registerAdminOrdersRealtimeSubscriptions,
+} from "./ordenes.helpers";
+
+const ORDERS: AdminLiveOrder[] = [
+  {
+    id: "order-1",
+    createdAt: new Date("2026-03-28T10:00:00.000Z"),
+    notes: null,
+    status: "pending",
+    table: { number: 12, label: "Terraza 12" },
+    waitress: { name: "Ana" },
+    items: [
+      {
+        id: "item-1",
+        notes: null,
+        product: { name: "Café" },
+        quantity: 2,
+        status: "pending",
+        unitPrice: 450,
+      },
+    ],
+  },
+  {
+    id: "order-2",
+    createdAt: new Date("2026-03-28T10:05:00.000Z"),
+    notes: "Sin cebolla",
+    status: "ready",
+    table: { number: 4, label: null },
+    waitress: { name: "Laura" },
+    items: [
+      {
+        id: "item-2",
+        notes: null,
+        product: { name: "Hamburguesa" },
+        quantity: 1,
+        status: "ready",
+        unitPrice: 2200,
+      },
+    ],
+  },
+];
+
+describe("admin orders helpers", () => {
+  it("filters orders by table label or number", () => {
+    expect(
+      filterAdminOrders(ORDERS, { table: "terraza", waitress: "" })
+    ).toHaveLength(1);
+    expect(
+      filterAdminOrders(ORDERS, { table: "4", waitress: "" })
+    ).toHaveLength(1);
+  });
+
+  it("filters orders by waitress name", () => {
+    const result = filterAdminOrders(ORDERS, {
+      table: "",
+      waitress: "lau",
+    });
+
+    expect(result).toHaveLength(1);
+    expect(result[0]?.waitress.name).toBe("Laura");
+  });
+
+  it("returns no matches when filters do not match any order", () => {
+    const result = filterAdminOrders(ORDERS, {
+      table: "vip",
+      waitress: "maría",
+    });
+
+    expect(result).toHaveLength(0);
+  });
+
+  it("groups orders by active status and keeps empty groups", () => {
+    const groups = groupAdminOrders(ORDERS);
+
+    expect(groups.map((group) => group.status)).toEqual([
+      "pending",
+      "in_progress",
+      "ready",
+      "delivered",
+    ]);
+    expect(
+      groups.find((group) => group.status === "pending")?.orders
+    ).toHaveLength(1);
+    expect(
+      groups.find((group) => group.status === "in_progress")?.orders
+    ).toHaveLength(0);
+    expect(
+      groups.find((group) => group.status === "ready")?.orders
+    ).toHaveLength(1);
+  });
+
+  it("registers realtime subscriptions for orders and order items", () => {
+    const subscribe = mock((_config, _callback) => {
+      // noop for subscription mock
+    });
+    const onInvalidate = mock(() => {
+      // noop for invalidation mock
+    });
+
+    registerAdminOrdersRealtimeSubscriptions(subscribe, onInvalidate);
+
+    expect(subscribe).toHaveBeenCalledTimes(2);
+    expect(subscribe.mock.calls[0]?.[0]).toEqual({ table: "order" });
+    expect(subscribe.mock.calls[1]?.[0]).toEqual({ table: "order_item" });
+
+    const firstCallback = subscribe.mock.calls[0]?.[1] as
+      | (() => void)
+      | undefined;
+    const secondCallback = subscribe.mock.calls[1]?.[1] as
+      | (() => void)
+      | undefined;
+
+    firstCallback?.();
+    secondCallback?.();
+
+    expect(onInvalidate).toHaveBeenCalledTimes(2);
+  });
+
+  it("builds a fallback table label when custom label is missing", () => {
+    const orderWithoutLabel = ORDERS[1];
+
+    expect(orderWithoutLabel).toBeDefined();
+    expect(getOrderTableLabel(orderWithoutLabel as AdminLiveOrder)).toBe(
+      "Mesa 4"
+    );
+  });
+});

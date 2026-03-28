@@ -8,7 +8,7 @@ import { CardGridSkeleton } from "@alina/ui/components/skeletons/card-grid-skele
 import { formatPrice } from "@alina/ui/lib/utils";
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { Grid3X3, Package, Tags } from "lucide-react";
+import { ClipboardList, Grid3X3, Package, Tags } from "lucide-react";
 
 import { useTRPC } from "@/utils/trpc";
 
@@ -20,6 +20,7 @@ const QUICK_LINKS = [
   { to: "/admin/productos", label: "Productos", icon: Package },
   { to: "/admin/categorias", label: "Categorias", icon: Tags },
   { to: "/admin/mesas", label: "Mesas", icon: Grid3X3 },
+  { to: "/admin/ordenes", label: "Órdenes", icon: ClipboardList },
 ] as const;
 
 function AdminDashboard() {
