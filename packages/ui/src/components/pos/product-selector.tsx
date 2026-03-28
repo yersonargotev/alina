@@ -7,7 +7,7 @@ import {
   TabsList,
   TabsTrigger,
 } from "@alina/ui/components/tabs";
-import { cn } from "@alina/ui/lib/utils";
+import { cn, formatPrice } from "@alina/ui/lib/utils";
 import { AlertTriangle, Minus, Plus, Search } from "lucide-react";
 import { useMemo, useState } from "react";
 
@@ -43,13 +43,6 @@ interface ProductSelectorProps {
   onProductSelect: (productId: string, quantity: number) => void;
   selectedItems: SelectedItem[];
 }
-
-/**
- * Formats a price from cents to display format (e.g., 1550 -> "15.50").
- */
-const formatPrice = (cents: number): string => {
-  return (cents / 100).toFixed(2);
-};
 
 /** Renders the action area for a product card (disabled, modifier, or quantity). */
 function ProductCardActions({

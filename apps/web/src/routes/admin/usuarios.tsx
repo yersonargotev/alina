@@ -17,6 +17,13 @@ import {
 import { Input } from "@alina/ui/components/input";
 import { Label } from "@alina/ui/components/label";
 import { ResponsiveDialog } from "@alina/ui/components/responsive-dialog";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@alina/ui/components/select";
 import { CardGridSkeleton } from "@alina/ui/components/skeletons/card-grid-skeleton";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
@@ -422,27 +429,36 @@ function UserCard({
           <label className="font-medium text-xs" htmlFor={`role-${user.id}`}>
             Cambiar rol
           </label>
-          <select
-            className="h-9 min-h-11 w-full rounded-none border border-input bg-transparent px-2.5 py-1 text-xs outline-none transition-colors focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50"
+          <Select
             disabled={isCurrentUser}
-            id={`role-${user.id}`}
-            onChange={(e) => {
-              const newRole = e.target.value as AppRole;
-              if (newRole !== user.role) {
-                onAction({ type: "changeRole", user, newRole });
+            onValueChange={(newRole) => {
+              if (newRole && newRole !== user.role) {
+                onAction({
+                  type: "changeRole",
+                  user,
+                  newRole: newRole as AppRole,
+                });
               }
             }}
-            title={
-              isCurrentUser ? "No puedes cambiar tu propio rol" : undefined
-            }
             value={user.role}
           >
-            {ROLES.map((role) => (
-              <option key={role} value={role}>
-                {ROLE_LABELS[role]}
-              </option>
-            ))}
-          </select>
+            <SelectTrigger
+              className="w-full"
+              id={`role-${user.id}`}
+              title={
+                isCurrentUser ? "No puedes cambiar tu propio rol" : undefined
+              }
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {ROLES.map((role) => (
+                <SelectItem key={role} value={role}>
+                  {ROLE_LABELS[role]}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
           {isCurrentUser ? (
             <p className="text-muted-foreground text-xs italic">
               No puedes cambiar tu propio rol
@@ -549,18 +565,25 @@ function CreateUserDialog({
         </div>
         <div className="space-y-2">
           <Label htmlFor="create-role">Rol</Label>
-          <select
-            className="h-9 min-h-11 w-full rounded-none border border-input bg-transparent px-2.5 py-1 text-sm outline-none transition-colors focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring/50"
-            id="create-role"
-            onChange={(e) => setRole(e.target.value as AppRole)}
+          <Select
+            onValueChange={(value) => {
+              if (value) {
+                setRole(value as AppRole);
+              }
+            }}
             value={role}
           >
-            {ROLES.map((r) => (
-              <option key={r} value={r}>
-                {ROLE_LABELS[r]}
-              </option>
-            ))}
-          </select>
+            <SelectTrigger className="w-full" id="create-role">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {ROLES.map((r) => (
+                <SelectItem key={r} value={r}>
+                  {ROLE_LABELS[r]}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </div>
       </div>
     </ResponsiveDialog>
@@ -876,18 +899,25 @@ function BanUserDialog({
         </div>
         <div className="space-y-2">
           <Label htmlFor="ban-duration">Duración</Label>
-          <select
-            className="h-9 min-h-11 w-full rounded-none border border-input bg-transparent px-2.5 py-1 text-sm outline-none transition-colors focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring/50"
-            id="ban-duration"
-            onChange={(e) => setDuration(Number(e.target.value))}
-            value={duration}
+          <Select
+            onValueChange={(value) => {
+              if (value) {
+                setDuration(Number(value));
+              }
+            }}
+            value={String(duration)}
           >
-            {BAN_DURATION_PRESETS.map((preset) => (
-              <option key={preset.value} value={preset.value}>
-                {preset.label}
-              </option>
-            ))}
-          </select>
+            <SelectTrigger className="w-full" id="ban-duration">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {BAN_DURATION_PRESETS.map((preset) => (
+                <SelectItem key={preset.value} value={String(preset.value)}>
+                  {preset.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </div>
       </div>
     </ResponsiveDialog>

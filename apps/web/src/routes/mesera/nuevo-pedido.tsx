@@ -24,6 +24,7 @@ import {
   SheetTitle,
 } from "@alina/ui/components/sheet";
 import { OrderFormSkeleton } from "@alina/ui/components/skeletons/order-form-skeleton";
+import { formatPrice } from "@alina/ui/lib/utils";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { ArrowLeft, ShoppingCart, Trash2 } from "lucide-react";
@@ -42,11 +43,6 @@ export const Route = createFileRoute("/mesera/nuevo-pedido")({
     tableId: typeof search.tableId === "string" ? search.tableId : undefined,
   }),
 });
-
-/**
- * Formats a price from cents to display format (e.g., 1550 -> "15.50").
- */
-const formatPrice = (cents: number): string => (cents / 100).toFixed(2);
 
 /** An order line item, potentially with modifier selections. */
 interface OrderLineItem {

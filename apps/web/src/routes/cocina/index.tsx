@@ -15,6 +15,7 @@ import {
   TabsList,
   TabsTrigger,
 } from "@alina/ui/components/tabs";
+import { getElapsedTime } from "@alina/ui/lib/utils";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { Clock, UtensilsCrossed } from "lucide-react";
@@ -27,28 +28,6 @@ import { useTRPC } from "@/utils/trpc";
 export const Route = createFileRoute("/cocina/")({
   component: CocinaIndex,
 });
-
-/**
- * Calculates elapsed time since creation and returns a display string.
- */
-const getElapsedTime = (createdAt: Date | string): string => {
-  const created =
-    typeof createdAt === "string" ? new Date(createdAt) : createdAt;
-  const now = new Date();
-  const diffMs = now.getTime() - created.getTime();
-  const diffMin = Math.floor(diffMs / 60_000);
-
-  if (diffMin < 1) {
-    return "Ahora";
-  }
-  if (diffMin < 60) {
-    return `${diffMin} min`;
-  }
-
-  const diffHours = Math.floor(diffMin / 60);
-  const remainingMin = diffMin % 60;
-  return `${diffHours}h ${remainingMin}m`;
-};
 
 /**
  * Returns a color class based on elapsed minutes for urgency indication.

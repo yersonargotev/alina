@@ -7,7 +7,7 @@ import {
   CardTitle,
 } from "@alina/ui/components/card";
 import { Separator } from "@alina/ui/components/separator";
-import { cn } from "@alina/ui/lib/utils";
+import { cn, formatPrice, getElapsedTime } from "@alina/ui/lib/utils";
 import { Clock } from "lucide-react";
 
 import { type ItemStatus, type OrderStatus, StatusBadge } from "./status-badge";
@@ -52,35 +52,6 @@ interface OrderCardProps {
   order: OrderData;
   role: UserRole;
 }
-
-/**
- * Formats a price from cents to display format (e.g., 1550 -> "15.50").
- */
-const formatPrice = (cents: number): string => {
-  return (cents / 100).toFixed(2);
-};
-
-/**
- * Calculates the elapsed time since the order was created.
- */
-const getElapsedTime = (createdAt: Date | string): string => {
-  const created =
-    typeof createdAt === "string" ? new Date(createdAt) : createdAt;
-  const now = new Date();
-  const diffMs = now.getTime() - created.getTime();
-  const diffMin = Math.floor(diffMs / 60_000);
-
-  if (diffMin < 1) {
-    return "Ahora";
-  }
-  if (diffMin < 60) {
-    return `${diffMin} min`;
-  }
-
-  const diffHours = Math.floor(diffMin / 60);
-  const remainingMin = diffMin % 60;
-  return `${diffHours}h ${remainingMin}m`;
-};
 
 /**
  * Returns available actions based on order status and user role.

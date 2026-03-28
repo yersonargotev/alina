@@ -17,6 +17,7 @@ import { useState } from "react";
 
 import { NotificationBell } from "@/components/notification-bell";
 import { NotificationProvider } from "@/components/notification-provider";
+import { ThemeToggle } from "@/components/theme-toggle";
 import { authClient } from "@/lib/auth-client";
 import { createRoleGuard } from "@/lib/role-guard";
 import { getPrivatePageHead } from "@/lib/seo";
@@ -125,6 +126,7 @@ function MeseraLayout() {
           <span className="hidden text-muted-foreground text-sm sm:inline">
             {session?.user.name}
           </span>
+          <ThemeToggle />
           <Button
             aria-label="Cerrar sesión"
             onClick={handleLogout}

@@ -1,0 +1,170 @@
+import { db } from "@alina/db";
+import { order } from "@alina/db/schema";
+import { TRPCError } from "@trpc/server";
+import { and, eq, gte, lt, notInArray } from "drizzle-orm";
+import { z } from "zod";
+
+import { anyRoleProcedure, cajaProcedure } from "../../middleware/rbac";
+
+export const ordersQueries = {
+  /** Active orders (not paid or cancelled) */
+  getActive: anyRoleProcedure.query(async () => {
+    return await db.query.order.findMany({
+      where: notInArray(order.status, ["paid", "cancelled"]),
+      with: {
+        items: {
+          with: { product: true, modifiers: true },
+        },
+        table: true,
+        waitress: true,
+      },
+      orderBy: (o, { desc }) => [desc(o.createdAt)],
+    });
+  }),
+
+  /** Orders by table */
+  getByTable: anyRoleProcedure
+    .input(z.object({ tableId: z.string().uuid() }))
+    .query(async ({ input }) => {
+      return await db.query.order.findMany({
+        where: and(
+          eq(order.tableId, input.tableId),
+          notInArray(order.status, ["paid", "cancelled"])
+        ),
+        with: {
+          items: {
+            with: { product: true, modifiers: true },
+          },
+          table: true,
+          waitress: true,
+        },
+        orderBy: (o, { desc }) => [desc(o.createdAt)],
+      });
+    }),
+
+  /** Get single order by id */
+  getById: anyRoleProcedure
+    .input(z.object({ id: z.string().uuid() }))
+    .query(async ({ input }) => {
+      const found = await db.query.order.findFirst({
+        where: eq(order.id, input.id),
+        with: {
+          items: {
+            with: { product: true, modifiers: true },
+          },
+          table: true,
+          waitress: true,
+          cashier: true,
+        },
+      });
+
+      if (!found) {
+        throw new TRPCError({
+          code: "NOT_FOUND",
+          message: "Orden no encontrada",
+        });
+      }
+
+      return found;
+    }),
+
+  /** Order history (paid orders) for caja/admin */
+  getHistory: cajaProcedure
+    .input(
+      z.object({
+        date: z.string().date().optional(),
+        cursor: z.string().uuid().optional(),
+        limit: z.number().int().min(1).max(100).default(20),
+      })
+    )
+    .query(async ({ input }) => {
+      const conditions = [eq(order.status, "paid")];
+
+      if (input.date) {
+        const dayStart = new Date(`${input.date}T00:00:00`);
+        const dayEnd = new Date(`${input.date}T23:59:59.999`);
+        conditions.push(gte(order.createdAt, dayStart));
+        conditions.push(lt(order.createdAt, dayEnd));
+      }
+
+      if (input.cursor) {
+        const cursorOrder = await db.query.order.findFirst({
+          where: eq(order.id, input.cursor),
+        });
+
+        if (cursorOrder) {
+          conditions.push(lt(order.createdAt, cursorOrder.createdAt));
+        }
+      }
+
+      const items = await db.query.order.findMany({
+        where: and(...conditions),
+        with: {
+          items: {
+            with: { product: true, modifiers: true },
+          },
+          table: true,
+          waitress: true,
+          cashier: true,
+        },
+        orderBy: (o, { desc }) => [desc(o.createdAt)],
+        limit: input.limit + 1,
+      });
+
+      const hasMore = items.length > input.limit;
+      const results = hasMore ? items.slice(0, input.limit) : items;
+
+      return {
+        items: results,
+        nextCursor: hasMore ? results.at(-1)?.id : undefined,
+      };
+    }),
+
+  /** Daily summary for caja/admin */
+  getDailySummary: cajaProcedure
+    .input(z.object({ date: z.string().date().optional() }))
+    .query(async ({ input }) => {
+      const targetDate = input.date ?? new Date().toISOString().split("T")[0];
+      const dayStart = new Date(`${targetDate}T00:00:00`);
+      const dayEnd = new Date(`${targetDate}T23:59:59.999`);
+
+      const paidOrders = await db.query.order.findMany({
+        where: and(
+          eq(order.status, "paid"),
+          gte(order.createdAt, dayStart),
+          lt(order.createdAt, dayEnd)
+        ),
+        with: {
+          items: true,
+        },
+      });
+
+      let totalSales = 0;
+      const byPaymentMethod: Record<string, number> = {
+        efectivo: 0,
+        tarjeta: 0,
+        transferencia: 0,
+      };
+
+      for (const o of paidOrders) {
+        const orderTotal =
+          o.totalAmount ??
+          o.items.reduce(
+            (sum, item) => sum + item.unitPrice * item.quantity,
+            0
+          );
+        totalSales += orderTotal;
+
+        if (o.paymentMethod && o.paymentMethod in byPaymentMethod) {
+          byPaymentMethod[o.paymentMethod] += 1;
+        }
+      }
+
+      return {
+        date: targetDate,
+        totalSales,
+        orderCount: paidOrders.length,
+        byPaymentMethod,
+      };
+    }),
+};

@@ -16,9 +16,9 @@ import {
 } from "@tanstack/react-router";
 import { TanStackRouterDevtools } from "@tanstack/react-router-devtools";
 import type { TRPCOptionsProxy } from "@trpc/tanstack-react-query";
+import { ThemeProvider } from "next-themes";
 import { useEffect, useMemo } from "react";
 import { getBaseHead } from "@/lib/seo";
-import Header from "../components/header";
 import appCss from "../index.css?url";
 
 export interface RouterAppContext {
@@ -80,19 +80,20 @@ function RootDocument() {
   );
 
   return (
-    <html className="dark" lang="es">
+    <html lang="es" suppressHydrationWarning>
       <head>
         <HeadContent />
       </head>
       <body>
-        <RealtimeProviderComponent provider={realtimeProvider}>
-          <ConnectionBanner />
-          <div className="grid h-svh grid-rows-[auto_1fr]">
-            <Header />
-            <Outlet />
-          </div>
-        </RealtimeProviderComponent>
-        <Toaster richColors />
+        <ThemeProvider attribute="class" defaultTheme="system" enableSystem>
+          <RealtimeProviderComponent provider={realtimeProvider}>
+            <ConnectionBanner />
+            <div className="h-svh">
+              <Outlet />
+            </div>
+          </RealtimeProviderComponent>
+          <Toaster richColors />
+        </ThemeProvider>
         <TanStackRouterDevtools position="bottom-left" />
         <ReactQueryDevtools buttonPosition="bottom-right" position="bottom" />
         <Scripts />

@@ -11,6 +11,7 @@ import type { OrderStatus } from "@alina/ui/components/pos/status-badge";
 import { StatusBadge } from "@alina/ui/components/pos/status-badge";
 import { Separator } from "@alina/ui/components/separator";
 import { CardGridSkeleton } from "@alina/ui/components/skeletons/card-grid-skeleton";
+import { formatPrice } from "@alina/ui/lib/utils";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { Banknote, CreditCard, Send } from "lucide-react";
@@ -25,13 +26,6 @@ export const Route = createFileRoute("/caja/")({
 });
 
 type PaymentMethod = "efectivo" | "tarjeta" | "transferencia";
-
-/**
- * Formats a price from cents to display format (e.g., 1550 -> "15.50").
- */
-const formatPrice = (cents: number): string => {
-  return (cents / 100).toFixed(2);
-};
 
 interface OrderItem {
   id: string;

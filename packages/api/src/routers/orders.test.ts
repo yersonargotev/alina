@@ -119,6 +119,8 @@ mock.module("@alina/db/schema", () => ({
     tableId: "order.tableId",
     status: "order.status",
     waitressId: "order.waitressId",
+    cashierId: "order.cashierId",
+    paymentMethod: "order.paymentMethod",
     createdAt: "order.createdAt",
   },
   orderItem: {
@@ -372,7 +374,7 @@ describe("orders.markDelivered", () => {
 });
 
 describe("orders.processPayment", () => {
-  it("processes payment on a delivered order as caja", async () => {
+  it("processes payment on a delivered order as caja (S1 — efectivo)", async () => {
     mockQueryResults.orderFirst = {
       id: UUID,
       status: "delivered",
@@ -382,7 +384,12 @@ describe("orders.processPayment", () => {
       ],
     };
     mockQueryResults.updateReturning = [
-      { id: UUID, status: "paid", totalAmount: 35_000 },
+      {
+        id: UUID,
+        status: "paid",
+        totalAmount: 35_000,
+        paymentMethod: "efectivo",
+      },
     ];
 
     const caller = createCaller("caja");
@@ -392,6 +399,34 @@ describe("orders.processPayment", () => {
     });
     expect(result).toBeDefined();
     expect(result.status).toBe("paid");
+    // S1: verify paymentMethod is included in the update set
+    const setValues = mockUpdateValues[0] as Record<string, unknown>;
+    expect(setValues.paymentMethod).toBe("efectivo");
+  });
+
+  it("persists tarjeta payment method (S2)", async () => {
+    mockQueryResults.orderFirst = {
+      id: UUID,
+      status: "delivered",
+      items: [{ unitPrice: 10_000, quantity: 1 }],
+    };
+    mockQueryResults.updateReturning = [
+      {
+        id: UUID,
+        status: "paid",
+        totalAmount: 10_000,
+        paymentMethod: "tarjeta",
+      },
+    ];
+
+    const caller = createCaller("caja");
+    const result = await caller.orders.processPayment({
+      orderId: UUID,
+      paymentMethod: "tarjeta",
+    });
+    expect(result).toBeDefined();
+    const setValues = mockUpdateValues[0] as Record<string, unknown>;
+    expect(setValues.paymentMethod).toBe("tarjeta");
   });
 
   it("rejects payment on non-delivered order", async () => {
@@ -462,6 +497,114 @@ describe("orders.processPayment", () => {
       expect(error).toBeInstanceOf(TRPCError);
       expect((error as TRPCError).code).toBe("NOT_FOUND");
     }
+  });
+
+  it("rejects invalid payment method (S5)", async () => {
+    const caller = createCaller("caja");
+    try {
+      await caller.orders.processPayment({
+        orderId: UUID,
+        // @ts-expect-error — intentionally invalid enum value for S5
+        paymentMethod: "bitcoin",
+      });
+      expect(true).toBe(false);
+    } catch (error) {
+      // Zod validation rejects invalid enum before reaching the handler
+      expect(error).toBeDefined();
+    }
+  });
+});
+
+describe("orders.getDailySummary", () => {
+  it("counts by payment method from real data (S3)", async () => {
+    const now = new Date();
+    mockQueryResults.orderMany = [
+      {
+        id: "o1",
+        status: "paid",
+        paymentMethod: "efectivo",
+        totalAmount: 10_000,
+        createdAt: now,
+        items: [],
+      },
+      {
+        id: "o2",
+        status: "paid",
+        paymentMethod: "efectivo",
+        totalAmount: 15_000,
+        createdAt: now,
+        items: [],
+      },
+      {
+        id: "o3",
+        status: "paid",
+        paymentMethod: "tarjeta",
+        totalAmount: 20_000,
+        createdAt: now,
+        items: [],
+      },
+    ];
+
+    const caller = createCaller("caja");
+    const result = await caller.orders.getDailySummary({});
+    expect(result.byPaymentMethod.efectivo).toBe(2);
+    expect(result.byPaymentMethod.tarjeta).toBe(1);
+    expect(result.byPaymentMethod.transferencia).toBe(0);
+    expect(result.orderCount).toBe(3);
+    expect(result.totalSales).toBe(45_000);
+  });
+
+  it("handles null payment_method for historical orders (S4)", async () => {
+    const now = new Date();
+    mockQueryResults.orderMany = [
+      {
+        id: "o1",
+        status: "paid",
+        paymentMethod: null,
+        totalAmount: 10_000,
+        createdAt: now,
+        items: [],
+      },
+      {
+        id: "o2",
+        status: "paid",
+        paymentMethod: "efectivo",
+        totalAmount: 5000,
+        createdAt: now,
+        items: [],
+      },
+    ];
+
+    const caller = createCaller("caja");
+    const result = await caller.orders.getDailySummary({});
+    // Historical order included in count but not in payment method
+    expect(result.orderCount).toBe(2);
+    expect(result.byPaymentMethod.efectivo).toBe(1);
+    expect(result.byPaymentMethod.tarjeta).toBe(0);
+    expect(result.byPaymentMethod.transferencia).toBe(0);
+    expect(result.totalSales).toBe(15_000);
+  });
+
+  it("calculates total from items when totalAmount is missing", async () => {
+    const now = new Date();
+    mockQueryResults.orderMany = [
+      {
+        id: "o1",
+        status: "paid",
+        paymentMethod: "tarjeta",
+        totalAmount: null,
+        createdAt: now,
+        items: [
+          { unitPrice: 5000, quantity: 2 },
+          { unitPrice: 3000, quantity: 1 },
+        ],
+      },
+    ];
+
+    const caller = createCaller("caja");
+    const result = await caller.orders.getDailySummary({});
+    expect(result.totalSales).toBe(13_000);
+    expect(result.byPaymentMethod.tarjeta).toBe(1);
   });
 });
 

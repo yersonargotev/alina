@@ -6,6 +6,7 @@ import {
   CardTitle,
 } from "@alina/ui/components/card";
 import { CardGridSkeleton } from "@alina/ui/components/skeletons/card-grid-skeleton";
+import { formatPrice } from "@alina/ui/lib/utils";
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { Calendar, ChevronDown } from "lucide-react";
@@ -16,13 +17,6 @@ import { useTRPC } from "@/utils/trpc";
 export const Route = createFileRoute("/caja/historial")({
   component: CajaHistorial,
 });
-
-/**
- * Formats a price from cents to display format (e.g., 1550 -> "15.50").
- */
-const formatPrice = (cents: number): string => {
-  return (cents / 100).toFixed(2);
-};
 
 /**
  * Formats a date string or Date object to a short time string (HH:MM).

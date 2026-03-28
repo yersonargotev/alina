@@ -6,6 +6,7 @@ import {
   SheetTitle,
   SheetTrigger,
 } from "@alina/ui/components/sheet";
+import { formatPrice } from "@alina/ui/lib/utils";
 import { useQuery } from "@tanstack/react-query";
 import {
   createFileRoute,
@@ -18,6 +19,7 @@ import { useState } from "react";
 
 import { NotificationBell } from "@/components/notification-bell";
 import { NotificationProvider } from "@/components/notification-provider";
+import { ThemeToggle } from "@/components/theme-toggle";
 import { authClient } from "@/lib/auth-client";
 import { createRoleGuard } from "@/lib/role-guard";
 import { getPrivatePageHead } from "@/lib/seo";
@@ -28,13 +30,6 @@ export const Route = createFileRoute("/caja")({
   beforeLoad: createRoleGuard(["caja", "admin"]),
   component: CajaLayout,
 });
-
-/**
- * Formats a price from cents to display format (e.g., 1550 -> "$15.50").
- */
-const formatPrice = (cents: number): string => {
-  return `$${(cents / 100).toFixed(2)}`;
-};
 
 const NAV_LINKS = [
   { to: "/caja", label: "Cobrar", icon: Receipt, exact: true },
@@ -133,13 +128,15 @@ function CajaLayout() {
           <NotificationBell />
           <div className="rounded-md bg-emerald-500/10 px-2 py-1 text-emerald-700 md:px-3 dark:text-emerald-400">
             <span className="font-medium text-xs md:text-sm">
-              Hoy: {formatPrice(dailyTotal)}
+              Hoy: ${formatPrice(dailyTotal)}
             </span>
           </div>
 
           <span className="hidden text-muted-foreground text-sm sm:inline">
             {session?.user.name}
           </span>
+
+          <ThemeToggle />
 
           <Button
             aria-label="Cerrar sesión"

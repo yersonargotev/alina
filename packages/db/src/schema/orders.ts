@@ -19,6 +19,7 @@ export const order = pgTable(
       .notNull()
       .references(() => user.id),
     cashierId: text("cashier_id").references(() => user.id),
+    paymentMethod: text("payment_method"),
     notes: text("notes"),
     totalAmount: integer("total_amount"),
     createdAt: timestamp("created_at").defaultNow().notNull(),

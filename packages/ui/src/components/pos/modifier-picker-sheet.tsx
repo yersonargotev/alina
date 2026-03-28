@@ -8,7 +8,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@alina/ui/components/sheet";
-import { cn } from "@alina/ui/lib/utils";
+import { cn, formatPrice } from "@alina/ui/lib/utils";
 import { useCallback, useMemo, useState } from "react";
 
 interface ModifierOption {
@@ -39,11 +39,6 @@ interface ModifierPickerSheetProps {
   open: boolean;
   product: { id: string; name: string; price: number };
 }
-
-/**
- * Formats a price from cents to display format (e.g., 1550 -> "15.50").
- */
-const formatPrice = (cents: number): string => (cents / 100).toFixed(2);
 
 /**
  * Formats a price delta for display (e.g., 150 -> "+$1.50", -100 -> "-$1.00").

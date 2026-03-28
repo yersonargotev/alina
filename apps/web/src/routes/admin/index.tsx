@@ -5,6 +5,7 @@ import {
   CardTitle,
 } from "@alina/ui/components/card";
 import { CardGridSkeleton } from "@alina/ui/components/skeletons/card-grid-skeleton";
+import { formatPrice } from "@alina/ui/lib/utils";
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { Grid3X3, Package, Tags } from "lucide-react";
@@ -14,13 +15,6 @@ import { useTRPC } from "@/utils/trpc";
 export const Route = createFileRoute("/admin/")({
   component: AdminDashboard,
 });
-
-/**
- * Formats a price from cents to display format (e.g., 1550 -> "15.50").
- */
-const formatPrice = (cents: number): string => {
-  return (cents / 100).toFixed(2);
-};
 
 const QUICK_LINKS = [
   { to: "/admin/productos", label: "Productos", icon: Package },
