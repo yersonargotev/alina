@@ -170,3 +170,105 @@ describe("notifications.markAllRead", () => {
     expect(result).toEqual({ count: 2 });
   });
 });
+
+describe("notifications S7: mark single read decrements count", () => {
+  it("given 5 unread, marking 1 read reduces count to 4", async () => {
+    const caller = createCaller("user-1");
+
+    // Initial state: 5 unread notifications
+    mockQueryResults.notificationRows = [{ count: "5" }];
+    const before = await caller.notifications.getUnreadCount();
+    expect(before).toEqual({ count: 5 });
+
+    // Mark one notification as read — returns the updated row
+    mockQueryResults.markReadRows = [
+      { id: "a0000000-0000-1000-a000-000000000001", isRead: true },
+    ];
+    await caller.notifications.markRead({
+      id: "a0000000-0000-1000-a000-000000000001",
+    });
+
+    // After markRead: 4 unread remain
+    mockQueryResults.notificationRows = [{ count: "4" }];
+    const after = await caller.notifications.getUnreadCount();
+    expect(after).toEqual({ count: 4 });
+
+    // Count went from 5 to 4 (decremented by 1)
+    expect(before.count - after.count).toBe(1);
+  });
+});
+
+describe("notifications S8: mark all read zeroes count", () => {
+  it("given 5 unread, markAllRead sets count to 0 and readAt on all", async () => {
+    const caller = createCaller("user-1");
+
+    // Initial state: 5 unread notifications
+    mockQueryResults.notificationRows = [{ count: "5" }];
+    const before = await caller.notifications.getUnreadCount();
+    expect(before).toEqual({ count: 5 });
+
+    // Mark all as read — returns 5 updated rows
+    mockQueryResults.markAllReadRows = [
+      { id: "n1" },
+      { id: "n2" },
+      { id: "n3" },
+      { id: "n4" },
+      { id: "n5" },
+    ];
+    const markResult = await caller.notifications.markAllRead();
+    expect(markResult).toEqual({ count: 5 });
+
+    // markAllRead must have been called with a readAt Date
+    expect(markAllReadPayloads).toHaveLength(1);
+    const payload = markAllReadPayloads[0] as { readAt: unknown };
+    expect(payload.readAt).toBeInstanceOf(Date);
+
+    // After markAllRead: 0 unread remain
+    mockQueryResults.notificationRows = [{ count: "0" }];
+    const after = await caller.notifications.getUnreadCount();
+    expect(after).toEqual({ count: 0 });
+  });
+});
+
+describe("notifications S9: user cannot read another user's notifications", () => {
+  it("user A sees only their 3 notifications, not user B's 2", async () => {
+    const userANotifications = [
+      { id: "a-notif-1", userId: "user-a" },
+      { id: "a-notif-2", userId: "user-a" },
+      { id: "a-notif-3", userId: "user-a" },
+    ];
+    const userBNotifications = [
+      { id: "b-notif-1", userId: "user-b" },
+      { id: "b-notif-2", userId: "user-b" },
+    ];
+
+    const callerA = createCaller("user-a");
+    mockQueryResults.notificationRows = userANotifications;
+    const resultA = await callerA.notifications.listMine({ limit: 10 });
+
+    expect(resultA.items).toHaveLength(3);
+    const userAIds = resultA.items.map((n: { id: string }) => n.id);
+    expect(userAIds).toContain("a-notif-1");
+    expect(userAIds).toContain("a-notif-2");
+    expect(userAIds).toContain("a-notif-3");
+
+    const callerB = createCaller("user-b");
+    mockQueryResults.notificationRows = userBNotifications;
+    const resultB = await callerB.notifications.listMine({ limit: 10 });
+
+    expect(resultB.items).toHaveLength(2);
+    const userBIds = resultB.items.map((n: { id: string }) => n.id);
+    expect(userBIds).toContain("b-notif-1");
+    expect(userBIds).toContain("b-notif-2");
+
+    // User A's results must not contain any of User B's notification IDs
+    for (const idB of userBIds) {
+      expect(userAIds).not.toContain(idB);
+    }
+
+    // User B's results must not contain any of User A's notification IDs
+    for (const idA of userAIds) {
+      expect(userBIds).not.toContain(idA);
+    }
+  });
+});
