@@ -3,6 +3,21 @@
 This project uses `drizzle-kit push` for development and keeps manual SQL
 migration files here for production deployments.
 
+## Important: Supabase Realtime after reset / push
+
+`drizzle-kit push` manages tables, columns, enums, and indexes, but it does
+**not** restore Postgres publication membership for Supabase Realtime.
+
+If the database is recreated, reset, or rebuilt, you must re-add
+`public."order"` and `public.order_item` to `supabase_realtime`, otherwise the
+UIs for cocina, caja, mesera, and admin will stop refreshing on order changes.
+
+Run:
+
+```bash
+psql "$DATABASE_URL" -f packages/db/src/migrations/0003_enable_orders_realtime.sql
+```
+
 ## Applying migrations
 
 Run these files against your production database in order:
@@ -10,6 +25,8 @@ Run these files against your production database in order:
 ```bash
 # From the project root, connect to your Supabase DB and run:
 psql "$DATABASE_URL" -f packages/db/src/migrations/0001_admin_plugin.sql
+psql "$DATABASE_URL" -f packages/db/src/migrations/0002_add_payment_method.sql
+psql "$DATABASE_URL" -f packages/db/src/migrations/0003_enable_orders_realtime.sql
 ```
 
 ## Files
@@ -17,3 +34,6 @@ psql "$DATABASE_URL" -f packages/db/src/migrations/0001_admin_plugin.sql
 - `0001_admin_plugin.sql` — Adds `banned`, `ban_reason`, `ban_expires` to
   `user` table and `impersonated_by` to `session` table (Better Auth admin
   plugin fields). Safe to run on existing databases — uses `IF NOT EXISTS`.
+- `0002_add_payment_method.sql` — Adds `payment_method` to `order`.
+- `0003_enable_orders_realtime.sql` — Re-adds `public."order"` and
+  `public.order_item` to `supabase_realtime` after resets/rebuilds.
