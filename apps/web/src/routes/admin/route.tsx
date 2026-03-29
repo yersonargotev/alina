@@ -13,6 +13,7 @@ import {
   useMatches,
 } from "@tanstack/react-router";
 import {
+  BarChart3,
   Bell,
   ClipboardList,
   Grid3X3,
@@ -44,6 +45,7 @@ const NAV_LINKS = [
   { to: "/admin/categorias", label: "Categorias", icon: Tags, exact: false },
   { to: "/admin/mesas", label: "Mesas", icon: Grid3X3, exact: false },
   { to: "/admin/ordenes", label: "Órdenes", icon: ClipboardList, exact: false },
+  { to: "/admin/reportes", label: "Reportes", icon: BarChart3, exact: false },
   {
     to: "/admin/notificaciones",
     label: "Notificaciones",
