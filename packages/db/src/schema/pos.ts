@@ -8,6 +8,8 @@ import {
   timestamp,
 } from "drizzle-orm/pg-core";
 
+import { fulfillmentModeEnum } from "./enums";
+
 export const category = pgTable("category", {
   id: text("id")
     .primaryKey()
@@ -37,6 +39,9 @@ export const product = pgTable(
       .references(() => category.id),
     image: text("image"),
     isAvailable: boolean("is_available").default(true).notNull(),
+    fulfillmentMode: fulfillmentModeEnum("fulfillment_mode")
+      .default("kitchen_required")
+      .notNull(),
     sortOrder: integer("sort_order").default(0).notNull(),
     createdAt: timestamp("created_at").defaultNow().notNull(),
     stockCount: integer("stock_count"),

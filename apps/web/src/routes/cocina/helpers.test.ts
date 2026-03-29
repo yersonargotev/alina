@@ -1,0 +1,72 @@
+import { describe, expect, it } from "bun:test";
+
+import { filterKitchenOrders, type KitchenBoardOrder } from "./helpers";
+
+const ORDERS: KitchenBoardOrder[] = [
+  {
+    id: "order-mixed",
+    createdAt: new Date("2026-03-29T10:00:00.000Z"),
+    notes: null,
+    status: "partially_ready",
+    table: { number: 1, label: null },
+    waitress: { name: "Ana" },
+    items: [
+      {
+        id: "kitchen-1",
+        deliveryStatus: "pending",
+        fulfillmentMode: "kitchen_required",
+        notes: null,
+        preparationStatus: "pending",
+        product: { name: "Sandwich" },
+        quantity: 1,
+        unitPrice: 1200,
+      },
+      {
+        id: "rts-1",
+        deliveryStatus: "pending",
+        fulfillmentMode: "ready_to_serve",
+        notes: null,
+        preparationStatus: "ready",
+        product: { name: "Jugo" },
+        quantity: 1,
+        unitPrice: 600,
+      },
+    ],
+  },
+  {
+    id: "order-rts-only",
+    createdAt: new Date("2026-03-29T10:05:00.000Z"),
+    notes: null,
+    status: "ready",
+    table: { number: 2, label: "Barra" },
+    waitress: { name: "Laura" },
+    items: [
+      {
+        id: "rts-2",
+        deliveryStatus: "pending",
+        fulfillmentMode: "ready_to_serve",
+        notes: null,
+        preparationStatus: "ready",
+        product: { name: "Galleta" },
+        quantity: 1,
+        unitPrice: 400,
+      },
+    ],
+  },
+];
+
+describe("filterKitchenOrders", () => {
+  it("keeps only kitchen_required items for mixed orders", () => {
+    const result = filterKitchenOrders(ORDERS);
+
+    expect(result).toHaveLength(1);
+    expect(result[0]?.items).toHaveLength(1);
+    expect(result[0]?.items[0]?.id).toBe("kitchen-1");
+  });
+
+  it("removes orders that have no kitchen items", () => {
+    const result = filterKitchenOrders(ORDERS);
+
+    expect(result.some((order) => order.id === "order-rts-only")).toBe(false);
+  });
+});

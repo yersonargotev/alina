@@ -118,7 +118,9 @@ mock.module("@alina/db/schema", () => ({
   orderItem: {
     id: "orderItem.id",
     orderId: "orderItem.orderId",
-    status: "orderItem.status",
+    fulfillmentMode: "orderItem.fulfillmentMode",
+    preparationStatus: "orderItem.preparationStatus",
+    deliveryStatus: "orderItem.deliveryStatus",
   },
   product: {
     id: "product.id",
@@ -212,7 +214,6 @@ describe("orders.addItems", () => {
     });
 
     it("accepts an order in ready status and transitions it to in_progress", async () => {
-      // Task 5.4: ready → in_progress transition happens before insert
       mockQueryResults.orderFirst = {
         id: UUID,
         status: "ready",
@@ -226,6 +227,7 @@ describe("orders.addItems", () => {
           price: 5000,
           isAvailable: true,
           stockCount: null,
+          fulfillmentMode: "kitchen_required",
         },
       ];
       mockQueryResults.insertReturning = [
@@ -238,6 +240,20 @@ describe("orders.addItems", () => {
         },
       ];
       mockQueryResults.modifierGroupMany = [];
+      mockQueryResults.orderItemMany = [
+        {
+          id: "existing-1",
+          fulfillmentMode: "kitchen_required",
+          preparationStatus: "preparing",
+          deliveryStatus: "pending",
+        },
+        {
+          id: UUID3,
+          fulfillmentMode: "kitchen_required",
+          preparationStatus: "pending",
+          deliveryStatus: "pending",
+        },
+      ];
 
       const caller = createCaller("mesera");
       await caller.orders.addItems({
@@ -245,7 +261,6 @@ describe("orders.addItems", () => {
         items: [{ productId: UUID2, quantity: 1 }],
       });
 
-      // The transaction must have issued an update setting status to in_progress
       const statusUpdate = mockUpdateValues.find(
         (v) => (v as Record<string, unknown>).status === "in_progress"
       );
@@ -373,15 +388,23 @@ describe("orders.removeItem", () => {
         id: UUID,
         orderId: UUID2,
         productId: UUID3,
-        status: "pending",
+        preparationStatus: "pending",
+        fulfillmentMode: "kitchen_required",
+        deliveryStatus: "pending",
         quantity: 1,
         order: { id: UUID2, status: "in_progress" },
       };
-      // More than one item
       mockQueryResults.selectCount = [{ count: 2 }];
+      mockQueryResults.orderItemMany = [
+        {
+          id: "other",
+          fulfillmentMode: "kitchen_required",
+          preparationStatus: "pending",
+          deliveryStatus: "pending",
+        },
+      ];
 
       const caller = createCaller("mesera");
-      // Should not throw
       await caller.orders.removeItem({ orderItemId: UUID });
       expect(mockDeleteCalled).toBe(true);
     });
@@ -391,7 +414,9 @@ describe("orders.removeItem", () => {
         id: UUID,
         orderId: UUID2,
         productId: UUID3,
-        status: "preparing",
+        preparationStatus: "preparing",
+        fulfillmentMode: "kitchen_required",
+        deliveryStatus: "pending",
         quantity: 1,
         order: { id: UUID2, status: "in_progress" },
       };
@@ -412,7 +437,9 @@ describe("orders.removeItem", () => {
         id: UUID,
         orderId: UUID2,
         productId: UUID3,
-        status: "ready",
+        preparationStatus: "ready",
+        fulfillmentMode: "kitchen_required",
+        deliveryStatus: "pending",
         quantity: 1,
         order: { id: UUID2, status: "ready" },
       };
@@ -436,11 +463,21 @@ describe("orders.removeItem", () => {
         id: UUID,
         orderId: UUID2,
         productId: UUID3,
-        status: "preparing",
+        preparationStatus: "preparing",
+        fulfillmentMode: "kitchen_required",
+        deliveryStatus: "pending",
         quantity: 2,
         order: { id: UUID2, status: "in_progress" },
       };
       mockQueryResults.selectCount = [{ count: 3 }];
+      mockQueryResults.orderItemMany = [
+        {
+          id: "other",
+          fulfillmentMode: "kitchen_required",
+          preparationStatus: "pending",
+          deliveryStatus: "pending",
+        },
+      ];
 
       const caller = createCaller("admin");
       await caller.orders.removeItem({ orderItemId: UUID });
@@ -458,11 +495,21 @@ describe("orders.removeItem", () => {
         id: UUID,
         orderId: UUID2,
         productId: UUID3,
-        status: "ready",
+        preparationStatus: "ready",
+        fulfillmentMode: "kitchen_required",
+        deliveryStatus: "pending",
         quantity: 1,
         order: { id: UUID2, status: "ready" },
       };
       mockQueryResults.selectCount = [{ count: 2 }];
+      mockQueryResults.orderItemMany = [
+        {
+          id: "other",
+          fulfillmentMode: "kitchen_required",
+          preparationStatus: "pending",
+          deliveryStatus: "pending",
+        },
+      ];
 
       const caller = createCaller("admin");
       await caller.orders.removeItem({ orderItemId: UUID });
@@ -477,18 +524,30 @@ describe("orders.removeItem", () => {
         id: UUID,
         orderId: UUID2,
         productId: UUID3,
-        status: "pending",
+        preparationStatus: "pending",
+        fulfillmentMode: "kitchen_required",
+        deliveryStatus: "pending",
         quantity: 3,
         order: { id: UUID2, status: "pending" },
       };
       mockQueryResults.selectCount = [{ count: 2 }];
+      mockQueryResults.orderItemMany = [
+        {
+          id: "other",
+          fulfillmentMode: "kitchen_required",
+          preparationStatus: "pending",
+          deliveryStatus: "pending",
+        },
+      ];
 
       const caller = createCaller("admin");
       await caller.orders.removeItem({ orderItemId: UUID });
 
       expect(mockDeleteCalled).toBe(true);
-      // No stock update should have been issued for pending items
-      expect(mockUpdateValues.length).toBe(0);
+      const hasStockUpdate = mockUpdateValues.some(
+        (v) => (v as Record<string, unknown>).stockCount !== undefined
+      );
+      expect(hasStockUpdate).toBe(false);
     });
   });
 
@@ -499,7 +558,9 @@ describe("orders.removeItem", () => {
         id: UUID,
         orderId: UUID2,
         productId: UUID3,
-        status: "pending",
+        preparationStatus: "pending",
+        fulfillmentMode: "kitchen_required",
+        deliveryStatus: "pending",
         quantity: 1,
         order: { id: UUID2, status: "pending" },
       };
@@ -522,7 +583,9 @@ describe("orders.removeItem", () => {
         id: UUID,
         orderId: UUID2,
         productId: UUID3,
-        status: "pending",
+        preparationStatus: "pending",
+        fulfillmentMode: "kitchen_required",
+        deliveryStatus: "pending",
         quantity: 1,
         order: { id: UUID2, status: "pending" },
       };

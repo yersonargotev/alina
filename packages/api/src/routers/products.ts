@@ -52,6 +52,9 @@ export const productsRouter = router({
         categoryId: z.string().uuid(),
         image: z.string().url().optional(),
         sortOrder: z.number().int().min(0).optional(),
+        fulfillmentMode: z
+          .enum(["kitchen_required", "ready_to_serve"])
+          .default("kitchen_required"),
       })
     )
     .mutation(async ({ input }) => {
@@ -75,6 +78,7 @@ export const productsRouter = router({
           categoryId: input.categoryId,
           image: input.image,
           sortOrder: input.sortOrder ?? 0,
+          fulfillmentMode: input.fulfillmentMode,
         })
         .returning();
 
@@ -92,6 +96,9 @@ export const productsRouter = router({
         categoryId: z.string().uuid().optional(),
         image: z.string().url().optional(),
         sortOrder: z.number().int().min(0).optional(),
+        fulfillmentMode: z
+          .enum(["kitchen_required", "ready_to_serve"])
+          .optional(),
       })
     )
     .mutation(async ({ input }) => {

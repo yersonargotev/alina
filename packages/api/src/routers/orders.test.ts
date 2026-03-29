@@ -126,7 +126,9 @@ mock.module("@alina/db/schema", () => ({
   orderItem: {
     id: "orderItem.id",
     orderId: "orderItem.orderId",
-    status: "orderItem.status",
+    fulfillmentMode: "orderItem.fulfillmentMode",
+    preparationStatus: "orderItem.preparationStatus",
+    deliveryStatus: "orderItem.deliveryStatus",
   },
   product: {
     id: "product.id",
@@ -205,6 +207,15 @@ describe("orders.create", () => {
     });
 
     expect(result).toBeDefined();
+    expect(mockInsertValues[1]).toMatchObject([
+      {
+        deliveryStatus: "pending",
+        fulfillmentMode: "kitchen_required",
+        preparationStatus: "pending",
+        productId: UUID2,
+        quantity: 2,
+      },
+    ]);
   });
 
   it("creates an order as admin", async () => {
@@ -229,6 +240,39 @@ describe("orders.create", () => {
     });
 
     expect(result).toBeDefined();
+  });
+
+  it("snapshots ready_to_serve items as ready for delivery on create", async () => {
+    mockQueryResults.tableFirst = { id: UUID, isActive: true };
+    mockQueryResults.productMany = [
+      {
+        id: UUID2,
+        name: "Jugo",
+        price: 7000,
+        isAvailable: true,
+        stockCount: null,
+        fulfillmentMode: "ready_to_serve",
+      },
+    ];
+    mockQueryResults.insertReturning = [
+      { id: UUID3, tableId: UUID, status: "pending", waitressId: "user-1" },
+    ];
+
+    const caller = createCaller("mesera");
+    await caller.orders.create({
+      tableId: UUID,
+      items: [{ productId: UUID2, quantity: 1 }],
+    });
+
+    expect(mockInsertValues[1]).toMatchObject([
+      {
+        deliveryStatus: "pending",
+        fulfillmentMode: "ready_to_serve",
+        preparationStatus: "ready",
+        productId: UUID2,
+        quantity: 1,
+      },
+    ]);
   });
 
   it("rejects create order when product is unavailable", async () => {
@@ -334,6 +378,16 @@ describe("orders.markDelivered", () => {
     mockQueryResults.orderFirst = {
       id: UUID,
       status: "ready",
+      items: [
+        {
+          id: UUID2,
+          fulfillmentMode: "kitchen_required",
+          preparationStatus: "ready",
+          deliveryStatus: "pending",
+        },
+      ],
+      table: { number: 1, label: null },
+      waitressId: "user-1",
     };
     mockQueryResults.updateReturning = [{ id: UUID, status: "delivered" }];
 
@@ -347,6 +401,14 @@ describe("orders.markDelivered", () => {
     mockQueryResults.orderFirst = {
       id: UUID,
       status: "pending",
+      items: [
+        {
+          id: UUID2,
+          fulfillmentMode: "kitchen_required",
+          preparationStatus: "pending",
+          deliveryStatus: "pending",
+        },
+      ],
     };
 
     const caller = createCaller("mesera");
@@ -373,14 +435,176 @@ describe("orders.markDelivered", () => {
   });
 });
 
+describe("orders.markItemsDelivered", () => {
+  it("allows mesera to deliver a subset and keeps derived partial delivery state", async () => {
+    mockQueryResults.orderFirst = {
+      id: UUID,
+      status: "ready",
+      items: [
+        {
+          id: UUID2,
+          fulfillmentMode: "kitchen_required",
+          preparationStatus: "ready",
+          deliveryStatus: "pending",
+        },
+        {
+          id: UUID3,
+          fulfillmentMode: "ready_to_serve",
+          preparationStatus: "ready",
+          deliveryStatus: "pending",
+        },
+      ],
+      table: { number: 1, label: null },
+      waitressId: "user-1",
+    };
+    mockQueryResults.orderItemMany = [
+      {
+        id: UUID2,
+        fulfillmentMode: "kitchen_required",
+        preparationStatus: "ready",
+        deliveryStatus: "delivered",
+      },
+      {
+        id: UUID3,
+        fulfillmentMode: "ready_to_serve",
+        preparationStatus: "ready",
+        deliveryStatus: "pending",
+      },
+    ];
+
+    const caller = createCaller("mesera");
+    const result = await caller.orders.markItemsDelivered({
+      orderId: UUID,
+      itemIds: [UUID2],
+    });
+
+    expect(result).toHaveLength(1);
+    expect(result[0]?.deliveryStatus).toBe("delivered");
+  });
+
+  it("rejects delivering an item that does not belong to the order", async () => {
+    mockQueryResults.orderFirst = {
+      id: UUID,
+      status: "ready",
+      items: [
+        {
+          id: UUID2,
+          fulfillmentMode: "kitchen_required",
+          preparationStatus: "ready",
+          deliveryStatus: "pending",
+        },
+      ],
+    };
+
+    const caller = createCaller("mesera");
+    try {
+      await caller.orders.markItemsDelivered({
+        orderId: UUID,
+        itemIds: [UUID3],
+      });
+      expect(true).toBe(false);
+    } catch (error) {
+      expect(error).toBeInstanceOf(TRPCError);
+      expect((error as TRPCError).code).toBe("BAD_REQUEST");
+    }
+  });
+});
+
+describe("orders.unmarkItemsDelivered", () => {
+  it("allows mesera to undo a delivered item", async () => {
+    mockQueryResults.orderFirst = {
+      id: UUID,
+      status: "partially_delivered",
+      items: [
+        {
+          id: UUID2,
+          fulfillmentMode: "kitchen_required",
+          preparationStatus: "ready",
+          deliveryStatus: "delivered",
+        },
+        {
+          id: UUID3,
+          fulfillmentMode: "ready_to_serve",
+          preparationStatus: "ready",
+          deliveryStatus: "pending",
+        },
+      ],
+    };
+    mockQueryResults.orderItemMany = [
+      {
+        id: UUID2,
+        fulfillmentMode: "kitchen_required",
+        preparationStatus: "ready",
+        deliveryStatus: "pending",
+      },
+      {
+        id: UUID3,
+        fulfillmentMode: "ready_to_serve",
+        preparationStatus: "ready",
+        deliveryStatus: "pending",
+      },
+    ];
+
+    const caller = createCaller("mesera");
+    const result = await caller.orders.unmarkItemsDelivered({
+      orderId: UUID,
+      itemIds: [UUID2],
+    });
+
+    expect(result).toHaveLength(1);
+    expect(result[0]?.deliveryStatus).toBe("pending");
+  });
+
+  it("rejects undo when the item is not delivered", async () => {
+    mockQueryResults.orderFirst = {
+      id: UUID,
+      status: "ready",
+      items: [
+        {
+          id: UUID2,
+          fulfillmentMode: "kitchen_required",
+          preparationStatus: "ready",
+          deliveryStatus: "pending",
+        },
+      ],
+    };
+
+    const caller = createCaller("mesera");
+    try {
+      await caller.orders.unmarkItemsDelivered({
+        orderId: UUID,
+        itemIds: [UUID2],
+      });
+      expect(true).toBe(false);
+    } catch (error) {
+      expect(error).toBeInstanceOf(TRPCError);
+      expect((error as TRPCError).code).toBe("BAD_REQUEST");
+    }
+  });
+});
+
 describe("orders.processPayment", () => {
   it("processes payment on a delivered order as caja (S1 — efectivo)", async () => {
     mockQueryResults.orderFirst = {
       id: UUID,
       status: "delivered",
       items: [
-        { unitPrice: 15_000, quantity: 2 },
-        { unitPrice: 5000, quantity: 1 },
+        {
+          id: "i1",
+          unitPrice: 15_000,
+          quantity: 2,
+          fulfillmentMode: "kitchen_required",
+          preparationStatus: "ready",
+          deliveryStatus: "delivered",
+        },
+        {
+          id: "i2",
+          unitPrice: 5000,
+          quantity: 1,
+          fulfillmentMode: "kitchen_required",
+          preparationStatus: "ready",
+          deliveryStatus: "delivered",
+        },
       ],
     };
     mockQueryResults.updateReturning = [
@@ -408,7 +632,16 @@ describe("orders.processPayment", () => {
     mockQueryResults.orderFirst = {
       id: UUID,
       status: "delivered",
-      items: [{ unitPrice: 10_000, quantity: 1 }],
+      items: [
+        {
+          id: "i1",
+          unitPrice: 10_000,
+          quantity: 1,
+          fulfillmentMode: "kitchen_required",
+          preparationStatus: "ready",
+          deliveryStatus: "delivered",
+        },
+      ],
     };
     mockQueryResults.updateReturning = [
       {
@@ -433,7 +666,14 @@ describe("orders.processPayment", () => {
     mockQueryResults.orderFirst = {
       id: UUID,
       status: "ready",
-      items: [],
+      items: [
+        {
+          id: "i1",
+          fulfillmentMode: "kitchen_required",
+          preparationStatus: "ready",
+          deliveryStatus: "pending",
+        },
+      ],
     };
 
     const caller = createCaller("caja");
@@ -453,7 +693,14 @@ describe("orders.processPayment", () => {
     mockQueryResults.orderFirst = {
       id: UUID,
       status: "pending",
-      items: [],
+      items: [
+        {
+          id: "i1",
+          fulfillmentMode: "kitchen_required",
+          preparationStatus: "pending",
+          deliveryStatus: "pending",
+        },
+      ],
     };
 
     const caller = createCaller("caja");
@@ -613,6 +860,8 @@ describe("orders.cancel", () => {
     mockQueryResults.orderFirst = {
       id: UUID,
       status: "pending",
+      table: { number: 1, label: null },
+      waitressId: "user-1",
     };
     mockQueryResults.updateReturning = [{ id: UUID, status: "cancelled" }];
 
@@ -626,6 +875,8 @@ describe("orders.cancel", () => {
     mockQueryResults.orderFirst = {
       id: UUID,
       status: "in_progress",
+      table: { number: 1, label: null },
+      waitressId: "user-1",
     };
     mockQueryResults.updateReturning = [{ id: UUID, status: "cancelled" }];
 
@@ -639,6 +890,8 @@ describe("orders.cancel", () => {
     mockQueryResults.orderFirst = {
       id: UUID,
       status: "in_progress",
+      table: { number: 1, label: null },
+      waitressId: "user-1",
     };
 
     const caller = createCaller("mesera");
@@ -647,7 +900,7 @@ describe("orders.cancel", () => {
       expect(true).toBe(false);
     } catch (error) {
       expect(error).toBeInstanceOf(TRPCError);
-      expect((error as TRPCError).code).toBe("FORBIDDEN");
+      expect((error as TRPCError).code).toBe("BAD_REQUEST");
     }
   });
 
@@ -655,6 +908,8 @@ describe("orders.cancel", () => {
     mockQueryResults.orderFirst = {
       id: UUID,
       status: "delivered",
+      table: { number: 1, label: null },
+      waitressId: "user-1",
     };
 
     const caller = createCaller("admin");
@@ -671,6 +926,8 @@ describe("orders.cancel", () => {
     mockQueryResults.orderFirst = {
       id: UUID,
       status: "paid",
+      table: { number: 1, label: null },
+      waitressId: "user-1",
     };
 
     const caller = createCaller("admin");
@@ -701,7 +958,9 @@ describe("orders.updateItemStatus", () => {
   it("allows cocina to mark item as preparing", async () => {
     mockQueryResults.orderItemFirst = {
       id: UUID,
-      status: "pending",
+      preparationStatus: "pending",
+      fulfillmentMode: "kitchen_required",
+      deliveryStatus: "pending",
       orderId: UUID2,
       order: { id: UUID2, status: "pending" },
     };
@@ -719,13 +978,25 @@ describe("orders.updateItemStatus", () => {
   it("allows cocina to mark item as ready", async () => {
     mockQueryResults.orderItemFirst = {
       id: UUID,
-      status: "preparing",
+      preparationStatus: "preparing",
+      fulfillmentMode: "kitchen_required",
+      deliveryStatus: "pending",
       orderId: UUID2,
       order: { id: UUID2, status: "in_progress" },
     };
     mockQueryResults.orderItemMany = [
-      { id: UUID, status: "preparing" },
-      { id: UUID3, status: "ready" },
+      {
+        id: UUID,
+        preparationStatus: "preparing",
+        fulfillmentMode: "kitchen_required",
+        deliveryStatus: "pending",
+      },
+      {
+        id: UUID3,
+        preparationStatus: "ready",
+        fulfillmentMode: "kitchen_required",
+        deliveryStatus: "pending",
+      },
     ];
     mockQueryResults.updateReturning = [{ id: UUID, status: "ready" }];
 

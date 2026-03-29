@@ -200,6 +200,38 @@ function MesaView() {
     })
   );
 
+  const markItemsDelivered = useMutation(
+    trpc.orders.markItemsDelivered.mutationOptions({
+      onSuccess: () => {
+        queryClient.invalidateQueries({
+          queryKey: trpc.orders.getByTable.queryKey({ tableId }),
+        });
+        toast.success("Ítem(s) marcado(s) como entregado(s)");
+      },
+      onError: (err) => {
+        toast.error(
+          `Error: ${err instanceof Error ? err.message : "desconocido"}`
+        );
+      },
+    })
+  );
+
+  const unmarkItemsDelivered = useMutation(
+    trpc.orders.unmarkItemsDelivered.mutationOptions({
+      onSuccess: () => {
+        queryClient.invalidateQueries({
+          queryKey: trpc.orders.getByTable.queryKey({ tableId }),
+        });
+        toast.success("Entrega revertida");
+      },
+      onError: (err) => {
+        toast.error(
+          `Error: ${err instanceof Error ? err.message : "desconocido"}`
+        );
+      },
+    })
+  );
+
   const handleAction = (action: string, orderId: string) => {
     if (action === "markDelivered") {
       markDelivered.mutate({ orderId });
@@ -215,10 +247,14 @@ function MesaView() {
   const handleItemAction = (
     action: string,
     itemId: string,
-    _orderId: string
+    orderId: string
   ) => {
     if (action === "removeItem") {
       removeItem.mutate({ orderItemId: itemId });
+    } else if (action === "markItemDelivered") {
+      markItemsDelivered.mutate({ orderId, itemIds: [itemId] });
+    } else if (action === "unmarkItemDelivered") {
+      unmarkItemsDelivered.mutate({ orderId, itemIds: [itemId] });
     }
   };
 

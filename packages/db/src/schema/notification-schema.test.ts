@@ -12,13 +12,14 @@ const EXPECTED_EVENTS = [
   "order_cancelled",
   "order_in_progress",
   "order_ready",
+  "order_partially_delivered",
   "order_delivered",
   "order_paid",
 ] as const;
 
 describe("S1: notification event enum values match business events", () => {
-  it("has exactly 7 event values", () => {
-    expect(notificationEventEnum.enumValues).toHaveLength(7);
+  it("has exactly 8 event values", () => {
+    expect(notificationEventEnum.enumValues).toHaveLength(8);
   });
 
   it("contains all required event values", () => {
@@ -52,9 +53,9 @@ describe("S2: notification_config table has correct schema", () => {
   });
 });
 
-describe("S3: seed defaults cover exactly 4 roles × 7 events = 28 rows", () => {
-  it("has exactly 28 entries", () => {
-    expect(NOTIFICATION_CONFIG_DEFAULTS).toHaveLength(28);
+describe("S3: seed defaults cover exactly 4 roles × 8 events = 32 rows", () => {
+  it("has exactly 32 entries", () => {
+    expect(NOTIFICATION_CONFIG_DEFAULTS).toHaveLength(32);
   });
 
   it("covers every combination of role × event exactly once", () => {
@@ -76,7 +77,7 @@ describe("S3: seed defaults cover exactly 4 roles × 7 events = 28 rows", () => 
     expect(uniqueRoles).toEqual(expectedRoles);
   });
 
-  it("only contains the 7 expected events", () => {
+  it("only contains the 8 expected events", () => {
     const uniqueEvents = [
       ...new Set(NOTIFICATION_CONFIG_DEFAULTS.map((e) => e.event)),
     ].sort();

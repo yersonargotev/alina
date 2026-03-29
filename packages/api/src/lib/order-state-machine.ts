@@ -1,119 +1,162 @@
 import { TRPCError } from "@trpc/server";
 
-type OrderStatus =
+export type FulfillmentMode = "kitchen_required" | "ready_to_serve";
+export type PreparationStatus = "pending" | "preparing" | "ready";
+export type DeliveryStatus = "pending" | "delivered";
+export type OrderStatus =
   | "pending"
   | "in_progress"
+  | "partially_ready"
   | "ready"
+  | "partially_delivered"
   | "delivered"
   | "paid"
   | "cancelled";
+export type Role = "admin" | "mesera" | "cocina" | "caja";
 
-type OrderItemStatus = "pending" | "preparing" | "ready";
+export interface DeriveInput {
+  deliveryStatus: DeliveryStatus;
+  fulfillmentMode: FulfillmentMode;
+  preparationStatus: PreparationStatus;
+}
 
-type Role = "admin" | "mesera" | "cocina" | "caja";
+export const isItemReadyForDelivery = (item: DeriveInput): boolean =>
+  item.preparationStatus === "ready";
 
-/**
- * Valid order status transitions and which roles can perform them.
- *
- * pending → in_progress (auto, when first item starts preparing)
- * in_progress → ready (auto, when all items are ready)
- * ready → delivered (mesera)
- * delivered → paid (caja)
- * pending → cancelled (mesera, admin)
- * in_progress → cancelled (admin only)
- */
-export const ORDER_TRANSITIONS: Record<
-  OrderStatus,
-  Partial<Record<OrderStatus, Role[]>>
-> = {
-  pending: {
-    in_progress: ["admin", "cocina"],
-    cancelled: ["admin", "mesera"],
-  },
-  in_progress: {
-    ready: ["admin", "cocina"],
-    cancelled: ["admin"],
-  },
-  ready: {
-    delivered: ["admin", "mesera"],
-    in_progress: ["admin", "mesera"],
-  },
-  delivered: {
-    paid: ["admin", "caja"],
-  },
-  paid: {},
-  cancelled: {},
+export const deriveOrderStatus = (items: DeriveInput[]): OrderStatus => {
+  if (items.length === 0) {
+    return "pending";
+  }
+
+  const allDelivered = items.every((i) => i.deliveryStatus === "delivered");
+  if (allDelivered) {
+    return "delivered";
+  }
+
+  const someDelivered = items.some((i) => i.deliveryStatus === "delivered");
+  if (someDelivered) {
+    return "partially_delivered";
+  }
+
+  const allReady = items.every((i) => isItemReadyForDelivery(i));
+  if (allReady) {
+    return "ready";
+  }
+
+  const someReady = items.some((i) => isItemReadyForDelivery(i));
+  if (someReady) {
+    return "partially_ready";
+  }
+
+  const anyPreparing = items.some((i) => i.preparationStatus === "preparing");
+  if (anyPreparing) {
+    return "in_progress";
+  }
+
+  return "pending";
 };
 
-/**
- * Valid order item status transitions.
- * pending → preparing (cocina, admin)
- * preparing → ready (cocina, admin)
- */
-const ITEM_TRANSITIONS: Record<
-  OrderItemStatus,
-  Partial<Record<OrderItemStatus, Role[]>>
-> = {
-  pending: {
-    preparing: ["admin", "cocina"],
-  },
-  preparing: {
-    ready: ["admin", "cocina"],
-  },
-  ready: {},
+export const canOrderBePaid = (items: DeriveInput[]): boolean =>
+  items.every((i) => i.deliveryStatus === "delivered");
+
+export const validateItemPreparationTransition = (
+  current: PreparationStatus,
+  target: PreparationStatus,
+  fulfillmentMode: FulfillmentMode,
+  role: Role
+): void => {
+  if (fulfillmentMode === "ready_to_serve") {
+    throw new TRPCError({
+      code: "BAD_REQUEST",
+      message: "Los ítems ready_to_serve no requieren preparación",
+    });
+  }
+
+  const validTransitions: Record<PreparationStatus, PreparationStatus | null> =
+    {
+      pending: "preparing",
+      preparing: "ready",
+      ready: null,
+    };
+
+  if (validTransitions[current] !== target) {
+    throw new TRPCError({
+      code: "BAD_REQUEST",
+      message: `Transición de preparación inválida: ${current} → ${target}`,
+    });
+  }
+
+  if (role !== "admin" && role !== "cocina") {
+    throw new TRPCError({
+      code: "FORBIDDEN",
+      message: `Rol '${role}' no puede realizar transiciones de preparación`,
+    });
+  }
 };
 
-export function validateOrderTransition(
+export const validateItemDeliveryTransition = (
+  current: DeliveryStatus,
+  target: DeliveryStatus,
+  preparationStatus: PreparationStatus,
+  role: Role
+): void => {
+  const allowedRoles: Role[] = ["admin", "mesera"];
+
+  if (current === "pending" && target === "delivered") {
+    if (preparationStatus !== "ready") {
+      throw new TRPCError({
+        code: "BAD_REQUEST",
+        message: "No se puede entregar un ítem que no está listo",
+      });
+    }
+    if (!allowedRoles.includes(role)) {
+      throw new TRPCError({
+        code: "FORBIDDEN",
+        message: `Rol '${role}' no puede realizar transiciones de entrega`,
+      });
+    }
+    return;
+  }
+
+  if (current === "delivered" && target === "pending") {
+    if (!allowedRoles.includes(role)) {
+      throw new TRPCError({
+        code: "FORBIDDEN",
+        message: `Rol '${role}' no puede revertir entregas`,
+      });
+    }
+    return;
+  }
+
+  throw new TRPCError({
+    code: "BAD_REQUEST",
+    message: `Transición de entrega inválida: ${current} → ${target}`,
+  });
+};
+
+const EDITABLE_STATUSES: Set<OrderStatus> = new Set([
+  "pending",
+  "in_progress",
+  "ready",
+  "partially_ready",
+  "partially_delivered",
+]);
+
+export const canEditOrder = (status: OrderStatus): boolean =>
+  EDITABLE_STATUSES.has(status);
+
+export const canCancel = (
   currentStatus: OrderStatus,
-  targetStatus: OrderStatus,
   userRole: Role
-): void {
-  const allowed = ORDER_TRANSITIONS[currentStatus]?.[targetStatus];
-
-  if (!allowed) {
-    throw new TRPCError({
-      code: "BAD_REQUEST",
-      message: `Transición inválida: ${currentStatus} → ${targetStatus}`,
-    });
+): boolean => {
+  if (currentStatus === "pending") {
+    return userRole === "admin" || userRole === "mesera";
   }
-
-  if (!allowed.includes(userRole)) {
-    throw new TRPCError({
-      code: "FORBIDDEN",
-      message: `Rol '${userRole}' no puede realizar la transición ${currentStatus} → ${targetStatus}`,
-    });
+  if (currentStatus === "in_progress") {
+    return userRole === "admin";
   }
-}
-
-export function validateItemTransition(
-  currentStatus: OrderItemStatus,
-  targetStatus: OrderItemStatus,
-  userRole: Role
-): void {
-  const allowed = ITEM_TRANSITIONS[currentStatus]?.[targetStatus];
-
-  if (!allowed) {
-    throw new TRPCError({
-      code: "BAD_REQUEST",
-      message: `Transición de ítem inválida: ${currentStatus} → ${targetStatus}`,
-    });
+  if (currentStatus === "partially_ready") {
+    return userRole === "admin" || userRole === "mesera";
   }
-
-  if (!allowed.includes(userRole)) {
-    throw new TRPCError({
-      code: "FORBIDDEN",
-      message: `Rol '${userRole}' no puede realizar la transición de ítem ${currentStatus} → ${targetStatus}`,
-    });
-  }
-}
-
-/** Returns true if items can be added or removed from an order in the given status */
-export function canEditOrder(status: OrderStatus): boolean {
-  return status === "pending" || status === "in_progress" || status === "ready";
-}
-
-/** Check if an order can be cancelled by a given role */
-export function canCancel(currentStatus: OrderStatus, userRole: Role): boolean {
-  const allowed = ORDER_TRANSITIONS[currentStatus]?.cancelled;
-  return !!allowed && allowed.includes(userRole);
-}
+  return false;
+};

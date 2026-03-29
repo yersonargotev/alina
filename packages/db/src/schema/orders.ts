@@ -2,7 +2,12 @@ import { relations } from "drizzle-orm";
 import { index, integer, pgTable, text, timestamp } from "drizzle-orm/pg-core";
 
 import { user } from "./auth";
-import { orderItemStatusEnum, orderStatusEnum } from "./enums";
+import {
+  deliveryStatusEnum,
+  fulfillmentModeEnum,
+  orderStatusEnum,
+  preparationStatusEnum,
+} from "./enums";
 import { modifier, product, storeTable } from "./pos";
 
 export const order = pgTable(
@@ -50,13 +55,21 @@ export const orderItem = pgTable(
       .references(() => product.id),
     quantity: integer("quantity").notNull().default(1),
     unitPrice: integer("unit_price").notNull(),
-    status: orderItemStatusEnum("status").default("pending").notNull(),
+    fulfillmentMode: fulfillmentModeEnum("fulfillment_mode")
+      .default("kitchen_required")
+      .notNull(),
+    preparationStatus: preparationStatusEnum("preparation_status")
+      .default("pending")
+      .notNull(),
+    deliveryStatus: deliveryStatusEnum("delivery_status")
+      .default("pending")
+      .notNull(),
     notes: text("notes"),
     createdAt: timestamp("created_at").defaultNow().notNull(),
   },
   (table) => [
     index("orderItem_orderId_idx").on(table.orderId),
-    index("orderItem_status_idx").on(table.status),
+    index("orderItem_preparationStatus_idx").on(table.preparationStatus),
   ]
 );
 

@@ -4,6 +4,8 @@ import { TRPCError } from "@trpc/server";
 // ── Mock state ──────────────────────────────────────────────────────────
 
 let mockQueryResults: Record<string, unknown> = {};
+let mockInsertValues: unknown[] = [];
+let mockUpdateValues: unknown[] = [];
 
 const mockDb = {
   query: {
@@ -16,16 +18,22 @@ const mockDb = {
     },
   },
   insert: mock(() => ({
-    values: mock(() => ({
-      returning: mock(async () => mockQueryResults.insertReturning ?? []),
-    })),
+    values: mock((vals: unknown) => {
+      mockInsertValues.push(vals);
+      return {
+        returning: mock(async () => mockQueryResults.insertReturning ?? []),
+      };
+    }),
   })),
   update: mock(() => ({
-    set: mock(() => ({
-      where: mock(() => ({
-        returning: mock(async () => mockQueryResults.updateReturning ?? []),
-      })),
-    })),
+    set: mock((vals: unknown) => {
+      mockUpdateValues.push(vals);
+      return {
+        where: mock(() => ({
+          returning: mock(async () => mockQueryResults.updateReturning ?? []),
+        })),
+      };
+    }),
   })),
 };
 
@@ -41,6 +49,16 @@ mock.module("@alina/db/schema", () => ({
   category: {
     id: "category.id",
     sortOrder: "category.sortOrder",
+  },
+  modifier: {
+    id: "modifier.id",
+    modifierGroupId: "modifier.modifierGroupId",
+    sortOrder: "modifier.sortOrder",
+  },
+  modifierGroup: {
+    id: "modifierGroup.id",
+    productId: "modifierGroup.productId",
+    sortOrder: "modifierGroup.sortOrder",
   },
   order: { status: "order.status" },
   orderItem: { id: "orderItem.id" },
@@ -66,6 +84,8 @@ const createCaller = (role: string) => {
 
 beforeEach(() => {
   mockQueryResults = {};
+  mockInsertValues = [];
+  mockUpdateValues = [];
 });
 
 // ── Tests ────────────────────────────────────────────────────────────────
@@ -125,6 +145,34 @@ describe("products.create", () => {
     });
     expect(result).toBeDefined();
     expect(result.name).toBe("Torta de Chocolate");
+    expect(mockInsertValues[0]).toMatchObject({
+      fulfillmentMode: "kitchen_required",
+    });
+  });
+
+  it("creates a product with ready_to_serve fulfillment mode", async () => {
+    mockQueryResults.categoryFirst = { id: UUID2, name: "Bebidas" };
+    mockQueryResults.insertReturning = [
+      {
+        id: UUID,
+        name: "Jugo embotellado",
+        price: 8000,
+        fulfillmentMode: "ready_to_serve",
+      },
+    ];
+
+    const caller = createCaller("admin");
+    const result = await caller.products.create({
+      name: "Jugo embotellado",
+      price: 8000,
+      categoryId: UUID2,
+      fulfillmentMode: "ready_to_serve",
+    });
+
+    expect(result.fulfillmentMode).toBe("ready_to_serve");
+    expect(mockInsertValues[0]).toMatchObject({
+      fulfillmentMode: "ready_to_serve",
+    });
   });
 
   it("rejects create with non-existent category", async () => {
@@ -182,6 +230,23 @@ describe("products.create", () => {
         name: "",
         price: 15_000,
         categoryId: UUID2,
+      });
+      expect(true).toBe(false);
+    } catch (error) {
+      expect(error).toBeInstanceOf(TRPCError);
+      expect((error as TRPCError).code).toBe("BAD_REQUEST");
+    }
+  });
+
+  it("rejects create with invalid fulfillmentMode via zod validation", async () => {
+    const caller = createCaller("admin");
+    try {
+      await caller.products.create({
+        name: "Torta",
+        price: 15_000,
+        categoryId: UUID2,
+        // @ts-expect-error intentionally invalid for runtime validation
+        fulfillmentMode: "invalid_mode",
       });
       expect(true).toBe(false);
     } catch (error) {
@@ -297,6 +362,29 @@ describe("products.update", () => {
     });
     expect(result).toBeDefined();
     expect(result.name).toBe("Torta Especial");
+  });
+
+  it("updates fulfillmentMode as admin", async () => {
+    mockQueryResults.productFirst = {
+      id: UUID,
+      name: "Soda",
+      price: 5000,
+      fulfillmentMode: "kitchen_required",
+    };
+    mockQueryResults.updateReturning = [
+      { id: UUID, fulfillmentMode: "ready_to_serve" },
+    ];
+
+    const caller = createCaller("admin");
+    const result = await caller.products.update({
+      id: UUID,
+      fulfillmentMode: "ready_to_serve",
+    });
+
+    expect(result.fulfillmentMode).toBe("ready_to_serve");
+    expect(mockUpdateValues[0]).toMatchObject({
+      fulfillmentMode: "ready_to_serve",
+    });
   });
 
   it("rejects update when product not found", async () => {

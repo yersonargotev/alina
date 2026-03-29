@@ -3,20 +3,24 @@ import type { OrderStatus } from "@alina/ui/components/pos/status-badge";
 const ADMIN_ORDER_STATUSES = [
   "pending",
   "in_progress",
+  "partially_ready",
   "ready",
+  "partially_delivered",
   "delivered",
 ] as const;
 
 export type AdminOrderStatus = (typeof ADMIN_ORDER_STATUSES)[number];
 
 export interface AdminLiveOrderItem {
+  deliveryStatus: string;
+  fulfillmentMode: string;
   id: string;
   notes: string | null;
+  preparationStatus: string;
   product: {
     name: string;
   };
   quantity: number;
-  status: string;
   unitPrice: number;
 }
 
@@ -46,14 +50,18 @@ export interface AdminOrderGroup {
 const ORDER_GROUP_LABELS: Record<AdminOrderStatus, string> = {
   pending: "Pendientes",
   in_progress: "En preparación",
+  partially_ready: "Parcialmente listas",
   ready: "Listas",
+  partially_delivered: "Entrega parcial",
   delivered: "Entregadas",
 };
 
 const ORDER_GROUP_EMPTY_MESSAGES: Record<AdminOrderStatus, string> = {
   pending: "No hay pedidos pendientes",
   in_progress: "No hay pedidos en preparación",
+  partially_ready: "No hay pedidos parcialmente listos",
   ready: "No hay pedidos listos",
+  partially_delivered: "No hay pedidos con entrega parcial",
   delivered: "No hay pedidos entregados",
 };
 

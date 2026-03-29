@@ -19,10 +19,12 @@ const ORDERS: AdminLiveOrder[] = [
     items: [
       {
         id: "item-1",
+        deliveryStatus: "pending",
+        fulfillmentMode: "kitchen_required",
         notes: null,
+        preparationStatus: "pending",
         product: { name: "Café" },
         quantity: 2,
-        status: "pending",
         unitPrice: 450,
       },
     ],
@@ -37,10 +39,12 @@ const ORDERS: AdminLiveOrder[] = [
     items: [
       {
         id: "item-2",
+        deliveryStatus: "pending",
+        fulfillmentMode: "kitchen_required",
         notes: null,
+        preparationStatus: "ready",
         product: { name: "Hamburguesa" },
         quantity: 1,
-        status: "ready",
         unitPrice: 2200,
       },
     ],
@@ -82,7 +86,9 @@ describe("admin orders helpers", () => {
     expect(groups.map((group) => group.status)).toEqual([
       "pending",
       "in_progress",
+      "partially_ready",
       "ready",
+      "partially_delivered",
       "delivered",
     ]);
     expect(

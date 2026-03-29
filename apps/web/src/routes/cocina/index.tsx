@@ -25,6 +25,8 @@ import { toast } from "sonner";
 import { createOptimisticHandlers } from "@/utils/optimistic";
 import { useTRPC } from "@/utils/trpc";
 
+import { filterKitchenOrders } from "./helpers";
+
 export const Route = createFileRoute("/cocina/")({
   component: CocinaIndex,
 });
@@ -53,14 +55,16 @@ interface OrderItemModifier {
 }
 
 interface OrderItem {
+  deliveryStatus: "pending" | "delivered";
+  fulfillmentMode: "kitchen_required" | "ready_to_serve";
   id: string;
   modifiers: OrderItemModifier[];
   notes: string | null;
+  preparationStatus: "pending" | "preparing" | "ready";
   product: {
     name: string;
   };
   quantity: number;
-  status: "pending" | "preparing" | "ready";
   unitPrice: number;
 }
 
@@ -144,7 +148,10 @@ function CocinaIndex() {
         ...order,
         items: order.items.map((item) =>
           item.id === itemId
-            ? { ...item, status: status as OrderItem["status"] }
+            ? {
+                ...item,
+                preparationStatus: status as OrderItem["preparationStatus"],
+              }
             : item
         ),
       })),
@@ -186,9 +193,17 @@ function CocinaIndex() {
 
   const orders = (ordersQuery.data ?? []) as Order[];
 
-  const pendingOrders = orders.filter((o) => o.status === "pending");
-  const inProgressOrders = orders.filter((o) => o.status === "in_progress");
-  const readyOrders = orders.filter((o) => o.status === "ready");
+  const ordersWithKitchenItems = filterKitchenOrders(orders);
+
+  const pendingOrders = ordersWithKitchenItems.filter(
+    (o) => o.status === "pending"
+  );
+  const inProgressOrders = ordersWithKitchenItems.filter(
+    (o) => o.status === "in_progress"
+  );
+  const readyOrders = ordersWithKitchenItems.filter(
+    (o) => o.status === "ready" || o.status === "partially_ready"
+  );
 
   const renderOrderList = (orderList: Order[], emptyMessage: string) =>
     orderList.length === 0 ? (
@@ -358,9 +373,9 @@ function KitchenOrderCard({
               </div>
 
               <div className="flex items-center gap-2">
-                <StatusBadge status={item.status} variant="item" />
+                <StatusBadge status={item.preparationStatus} variant="item" />
 
-                {item.status === "pending" ? (
+                {item.preparationStatus === "pending" ? (
                   <Button
                     className="min-h-11 min-w-[100px] font-semibold text-sm"
                     onClick={() => onPrepare(item.id)}
@@ -374,7 +389,7 @@ function KitchenOrderCard({
                   </Button>
                 ) : null}
 
-                {item.status === "preparing" ? (
+                {item.preparationStatus === "preparing" ? (
                   <Button
                     className="min-h-11 min-w-[100px] bg-green-600 font-semibold text-sm hover:bg-green-700"
                     onClick={() => onReady(item.id)}

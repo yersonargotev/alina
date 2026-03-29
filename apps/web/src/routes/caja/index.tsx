@@ -28,13 +28,13 @@ export const Route = createFileRoute("/caja/")({
 type PaymentMethod = "efectivo" | "tarjeta" | "transferencia";
 
 interface OrderItem {
+  deliveryStatus: string;
   id: string;
   notes: string | null;
   product: {
     name: string;
   };
   quantity: number;
-  status: string;
   unitPrice: number;
 }
 
@@ -88,10 +88,13 @@ function CajaIndex() {
 
   const orders = (ordersQuery.data ?? []) as Order[];
 
-  // Primary: delivered orders (ready to pay)
   const deliveredOrders = orders.filter((o) => o.status === "delivered");
-  // Secondary: ready orders (pending delivery)
-  const readyOrders = orders.filter((o) => o.status === "ready");
+  const partiallyDeliveredOrders = orders.filter(
+    (o) => o.status === "partially_delivered"
+  );
+  const readyOrders = orders.filter(
+    (o) => o.status === "ready" || o.status === "partially_ready"
+  );
 
   if (ordersQuery.isLoading) {
     return <CardGridSkeleton cards={4} />;
@@ -111,7 +114,9 @@ function CajaIndex() {
     <div className="p-3 md:p-4">
       <h1 className="mb-3 font-bold text-xl md:mb-4">Cobrar</h1>
 
-      {deliveredOrders.length === 0 && readyOrders.length === 0 ? (
+      {deliveredOrders.length === 0 &&
+      partiallyDeliveredOrders.length === 0 &&
+      readyOrders.length === 0 ? (
         <p className="py-8 text-center text-muted-foreground text-sm">
           No hay pedidos para cobrar
         </p>
@@ -131,7 +136,19 @@ function CajaIndex() {
         </section>
       ) : null}
 
-      {/* Ready orders — pending delivery */}
+      {partiallyDeliveredOrders.length > 0 ? (
+        <section className="mb-6">
+          <h2 className="mb-3 font-semibold text-lg text-muted-foreground">
+            Entrega parcial ({partiallyDeliveredOrders.length})
+          </h2>
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2 md:gap-4 xl:grid-cols-3">
+            {partiallyDeliveredOrders.map((order) => (
+              <PartialDeliveryCard key={order.id} order={order} />
+            ))}
+          </div>
+        </section>
+      ) : null}
+
       {readyOrders.length > 0 ? (
         <section>
           <h2 className="mb-3 font-semibold text-lg text-muted-foreground">
@@ -300,6 +317,37 @@ function PaymentCard({ order }: { order: Order }) {
 /**
  * Simplified card for ready orders (not yet delivered — informational only).
  */
+function PartialDeliveryCard({ order }: { order: Order }) {
+  const tableLabel = order.table.label ?? `Mesa ${order.table.number}`;
+  const total = order.items.reduce(
+    (sum, item) => sum + item.unitPrice * item.quantity,
+    0
+  );
+  const deliveredCount = order.items.filter(
+    (i) => i.deliveryStatus === "delivered"
+  ).length;
+
+  return (
+    <Card className="w-full border-amber-500/30">
+      <CardHeader>
+        <div className="flex items-center justify-between gap-2">
+          <CardTitle>{tableLabel}</CardTitle>
+          <StatusBadge status={order.status} variant="order" />
+        </div>
+      </CardHeader>
+      <CardContent>
+        <p className="text-muted-foreground text-sm">
+          {deliveredCount}/{order.items.length} ítems entregados — $
+          {formatPrice(total)}
+        </p>
+        <p className="mt-1 text-muted-foreground text-xs italic">
+          Pendiente de entrega completa
+        </p>
+      </CardContent>
+    </Card>
+  );
+}
+
 function ReadyOrderCard({ order }: { order: Order }) {
   const tableLabel = order.table.label ?? `Mesa ${order.table.number}`;
   const total = order.items.reduce(

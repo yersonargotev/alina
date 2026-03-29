@@ -1,3 +1,4 @@
+import { Badge } from "@alina/ui/components/badge";
 import { Button } from "@alina/ui/components/button";
 import {
   Card,
@@ -8,18 +9,20 @@ import {
 } from "@alina/ui/components/card";
 import { Separator } from "@alina/ui/components/separator";
 import { cn, formatPrice, getElapsedTime } from "@alina/ui/lib/utils";
-import { Clock, Trash2 } from "lucide-react";
+import { Clock, Trash2, Undo2 } from "lucide-react";
 
 import { type ItemStatus, type OrderStatus, StatusBadge } from "./status-badge";
 
 interface OrderItemData {
+  deliveryStatus: string;
+  fulfillmentMode: string;
   id: string;
   notes: string | null;
+  preparationStatus: string;
   product: {
     name: string;
   };
   quantity: number;
-  status: ItemStatus;
   unitPrice: number;
 }
 
@@ -55,7 +58,13 @@ interface OrderCardProps {
 }
 
 function canEditOrder(status: OrderStatus): boolean {
-  return status === "pending" || status === "in_progress" || status === "ready";
+  return (
+    status === "pending" ||
+    status === "in_progress" ||
+    status === "ready" ||
+    status === "partially_ready" ||
+    status === "partially_delivered"
+  );
 }
 
 /**
@@ -75,7 +84,7 @@ const getActions = (
   const fire = (action: string) => () => onAction(action, order.id);
 
   if (role === "mesera" || role === "admin") {
-    if (status === "ready") {
+    if (status === "ready" || status === "partially_ready") {
       actions.push({
         label: "Marcar entregada",
         onClick: fire("markDelivered"),
@@ -163,7 +172,14 @@ export function OrderCard({
                   {item.quantity}x
                 </span>
                 <div className="flex-1">
-                  <span className="font-medium">{item.product.name}</span>
+                  <div className="flex items-center gap-1.5">
+                    <span className="font-medium">{item.product.name}</span>
+                    {item.fulfillmentMode === "ready_to_serve" && (
+                      <span className="rounded bg-green-500/15 px-1 py-0.5 text-[10px] text-green-700 dark:text-green-400">
+                        Listo
+                      </span>
+                    )}
+                  </div>
                   {item.notes ? (
                     <p className="text-muted-foreground text-xs italic">
                       {item.notes}
@@ -173,11 +189,59 @@ export function OrderCard({
               </div>
               <div className="flex items-center gap-2">
                 {role === "cocina" ? (
-                  <StatusBadge status={item.status} variant="item" />
+                  <StatusBadge
+                    status={item.preparationStatus as ItemStatus}
+                    variant="item"
+                  />
                 ) : (
                   <span className="text-muted-foreground">
                     ${formatPrice(item.unitPrice * item.quantity)}
                   </span>
+                )}
+                {(role === "mesera" || role === "admin") && (
+                  <>
+                    {item.deliveryStatus === "delivered" && (
+                      <Badge
+                        className="border-purple-500/30 bg-purple-500/15 text-purple-700 dark:text-purple-400"
+                        variant="outline"
+                      >
+                        Entregado
+                      </Badge>
+                    )}
+                    {item.deliveryStatus !== "delivered" &&
+                      (item.preparationStatus === "ready" ||
+                        item.fulfillmentMode === "ready_to_serve") && (
+                        <Badge
+                          className="cursor-pointer border-green-500/30 bg-green-500/15 text-green-700 dark:text-green-400"
+                          onClick={() =>
+                            onItemAction?.(
+                              "markItemDelivered",
+                              item.id,
+                              order.id
+                            )
+                          }
+                          variant="outline"
+                        >
+                          Entregar
+                        </Badge>
+                      )}
+                    {item.deliveryStatus === "delivered" && onItemAction && (
+                      <Button
+                        aria-label="Revertir entrega"
+                        className="min-h-8 min-w-8"
+                        onClick={() =>
+                          onItemAction("unmarkItemDelivered", item.id, order.id)
+                        }
+                        size="sm"
+                        variant="ghost"
+                      >
+                        <Undo2
+                          aria-hidden="true"
+                          className="size-3 text-amber-600"
+                        />
+                      </Button>
+                    )}
+                  </>
                 )}
                 {(role === "admin" || role === "mesera") &&
                   canEditOrder(order.status) &&
@@ -185,7 +249,10 @@ export function OrderCard({
                     <Button
                       aria-label={`Quitar ${item.product.name}`}
                       className="min-h-8 min-w-8"
-                      disabled={role === "mesera" && item.status !== "pending"}
+                      disabled={
+                        role === "mesera" &&
+                        item.preparationStatus !== "pending"
+                      }
                       onClick={() =>
                         onItemAction("removeItem", item.id, order.id)
                       }

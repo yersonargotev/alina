@@ -15,10 +15,12 @@ const ORDERS: AdminLiveOrder[] = [
     items: [
       {
         id: "item-1",
+        deliveryStatus: "pending",
+        fulfillmentMode: "kitchen_required",
         notes: null,
+        preparationStatus: "pending",
         product: { name: "Capuccino" },
         quantity: 1,
-        status: "pending",
         unitPrice: 900,
       },
     ],
@@ -33,10 +35,12 @@ const ORDERS: AdminLiveOrder[] = [
     items: [
       {
         id: "item-2",
+        deliveryStatus: "pending",
+        fulfillmentMode: "kitchen_required",
         notes: null,
+        preparationStatus: "ready",
         product: { name: "Papas" },
         quantity: 2,
-        status: "ready",
         unitPrice: 600,
       },
     ],
@@ -95,7 +99,9 @@ describe("AdminOrdersView", () => {
 
     expect(html).toContain("Pendientes (1)");
     expect(html).toContain("En preparación (0)");
+    expect(html).toContain("Parcialmente listas (0)");
     expect(html).toContain("Listas (1)");
+    expect(html).toContain("Entrega parcial (0)");
     expect(html).toContain("Entregadas (0)");
     expect(html).toContain("Terraza 7");
     expect(html).toContain("Mesa 3");

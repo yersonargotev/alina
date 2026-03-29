@@ -128,7 +128,15 @@ function NuevoPedido() {
   // Product map for looking up names and prices
   const productMap = useMemo(() => {
     const products = productsQuery.data ?? [];
-    return new Map(products.map((p) => [p.id, p]));
+    return new Map(
+      products.map((p) => [
+        p.id,
+        {
+          ...p,
+          fulfillmentMode: (p as { fulfillmentMode?: string }).fulfillmentMode,
+        },
+      ])
+    );
   }, [productsQuery.data]);
 
   // Tables data for TableGrid
@@ -318,6 +326,11 @@ function NuevoPedido() {
                     {item.quantity}x
                   </span>
                   <span>{product.name}</span>
+                  {product.fulfillmentMode === "ready_to_serve" && (
+                    <span className="rounded bg-green-500/15 px-1.5 py-0.5 font-medium text-green-700 text-xs dark:text-green-400">
+                      Listo
+                    </span>
+                  )}
                 </div>
                 <div className="flex items-center gap-2">
                   <span className="text-muted-foreground">
@@ -360,6 +373,11 @@ function NuevoPedido() {
                       {item.quantity}x
                     </span>
                     <span>{product.name}</span>
+                    {product.fulfillmentMode === "ready_to_serve" && (
+                      <span className="rounded bg-green-500/15 px-1.5 py-0.5 font-medium text-green-700 text-xs dark:text-green-400">
+                        Listo
+                      </span>
+                    )}
                   </div>
                   <div className="flex items-center gap-2">
                     <span className="text-muted-foreground">

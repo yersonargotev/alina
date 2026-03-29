@@ -8,6 +8,7 @@ type NotificationEvent =
   | "order_cancelled"
   | "order_in_progress"
   | "order_ready"
+  | "order_partially_delivered"
   | "order_delivered"
   | "order_paid";
 
@@ -45,6 +46,7 @@ const RECIPIENT_MATRIX: Record<
     { role: "caja" },
     { role: "admin" },
   ],
+  order_partially_delivered: [{ role: "caja" }, { role: "admin" }],
   order_delivered: [{ role: "caja" }, { role: "admin" }],
   order_paid: [{ role: "mesera", meseraTargeted: true }, { role: "admin" }],
 };
@@ -56,6 +58,7 @@ const EVENT_TITLES: Record<NotificationEvent, string> = {
   order_cancelled: "Pedido cancelado",
   order_in_progress: "Pedido en preparación",
   order_ready: "Pedido listo",
+  order_partially_delivered: "Entrega parcial",
   order_delivered: "Pedido entregado",
   order_paid: "Pedido pagado",
 };
@@ -68,6 +71,8 @@ const EVENT_MESSAGES: Record<NotificationEvent, (ctx: OrderContext) => string> =
     order_in_progress: (ctx) =>
       `Tu pedido de ${ctx.tableLabel} está en preparación`,
     order_ready: (ctx) => `El pedido de ${ctx.tableLabel} está listo`,
+    order_partially_delivered: (ctx) =>
+      `El pedido de ${ctx.tableLabel} tiene ítems entregados`,
     order_delivered: (ctx) => `El pedido de ${ctx.tableLabel} fue entregado`,
     order_paid: (ctx) => `El pedido de ${ctx.tableLabel} fue pagado`,
   };

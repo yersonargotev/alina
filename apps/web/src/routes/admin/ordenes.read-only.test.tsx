@@ -11,10 +11,12 @@ const ORDERS: AdminLiveOrder[] = [
     items: [
       {
         id: "item-1",
+        deliveryStatus: "pending",
+        fulfillmentMode: "kitchen_required",
         notes: null,
+        preparationStatus: "pending",
         product: { name: "Capuccino" },
         quantity: 1,
-        status: "pending",
         unitPrice: 900,
       },
     ],

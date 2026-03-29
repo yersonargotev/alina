@@ -14,18 +14,22 @@ const baseOrder: OrderData = {
   items: [
     {
       id: "item-1",
+      deliveryStatus: "pending",
+      fulfillmentMode: "kitchen_required",
       notes: null,
+      preparationStatus: "preparing",
       product: { name: "Capuccino" },
       quantity: 1,
-      status: "preparing",
       unitPrice: 900,
     },
     {
       id: "item-2",
+      deliveryStatus: "pending",
+      fulfillmentMode: "kitchen_required",
       notes: null,
+      preparationStatus: "pending",
       product: { name: "Croissant" },
       quantity: 2,
-      status: "pending",
       unitPrice: 500,
     },
   ],
@@ -106,10 +110,12 @@ describe("OrderCard — edición de pedidos activos", () => {
       items: [
         {
           id: "item-1",
+          deliveryStatus: "pending",
+          fulfillmentMode: "kitchen_required",
           notes: null,
+          preparationStatus: "preparing",
           product: { name: "Capuccino" },
           quantity: 1,
-          status: "preparing",
           unitPrice: 900,
         },
       ],

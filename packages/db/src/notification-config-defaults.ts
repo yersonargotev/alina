@@ -5,6 +5,7 @@ type NotificationEvent =
   | "order_cancelled"
   | "order_in_progress"
   | "order_ready"
+  | "order_partially_delivered"
   | "order_delivered"
   | "order_paid";
 
@@ -22,6 +23,7 @@ const ALL_EVENTS: NotificationEvent[] = [
   "order_cancelled",
   "order_in_progress",
   "order_ready",
+  "order_partially_delivered",
   "order_delivered",
   "order_paid",
 ];
@@ -39,7 +41,13 @@ export const NOTIFICATION_CONFIG_DEFAULTS: NotificationConfigDefault[] = [
       }) satisfies NotificationConfigDefault
   ),
   // Cocina: all false for remaining events
-  ...["order_in_progress", "order_ready", "order_delivered", "order_paid"].map(
+  ...[
+    "order_in_progress",
+    "order_ready",
+    "order_partially_delivered",
+    "order_delivered",
+    "order_paid",
+  ].map(
     (event) =>
       ({
         role: "cocina",
@@ -62,7 +70,13 @@ export const NOTIFICATION_CONFIG_DEFAULTS: NotificationConfigDefault[] = [
       }) satisfies NotificationConfigDefault
   ),
   // Mesera: all false for remaining events
-  ...["order_created", "items_added", "order_cancelled", "order_delivered"].map(
+  ...[
+    "order_created",
+    "items_added",
+    "order_cancelled",
+    "order_partially_delivered",
+    "order_delivered",
+  ].map(
     (event) =>
       ({
         role: "mesera",
@@ -90,6 +104,7 @@ export const NOTIFICATION_CONFIG_DEFAULTS: NotificationConfigDefault[] = [
     "items_added",
     "order_cancelled",
     "order_in_progress",
+    "order_partially_delivered",
     "order_paid",
   ].map(
     (event) =>

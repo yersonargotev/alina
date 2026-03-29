@@ -1,15 +1,19 @@
 import { db } from "@alina/db";
 import { order, orderItem, product, storeTable } from "@alina/db/schema";
 import { TRPCError } from "@trpc/server";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 
 import { protectedProcedure } from "../../index";
 import { emitNotification } from "../../lib/notification-service";
 import {
+  canCancel,
   canEditOrder,
-  validateItemTransition,
-  validateOrderTransition,
+  canOrderBePaid,
+  deriveOrderStatus,
+  isItemReadyForDelivery,
+  validateItemDeliveryTransition,
+  validateItemPreparationTransition,
 } from "../../lib/order-state-machine";
 import {
   cajaProcedure,
@@ -97,7 +101,7 @@ export const ordersMutations = {
 
       // Create order and items in a transaction
       const result = await db.transaction(async (tx) => {
-        const [newOrder] = await tx
+        const rows = await tx
           .insert(order)
           .values({
             tableId: input.tableId,
@@ -105,21 +109,44 @@ export const ordersMutations = {
             notes: input.notes,
           })
           .returning();
+        const newOrder = rows[0];
+        if (!newOrder) {
+          throw new TRPCError({
+            code: "INTERNAL_SERVER_ERROR",
+            message: "Error al crear la orden",
+          });
+        }
+
+        const itemValues = input.items.map((item, idx) => {
+          const p = productMap.get(item.productId);
+          const mode = p?.fulfillmentMode ?? "kitchen_required";
+          const price = itemPrices[idx];
+          if (price === undefined) {
+            throw new TRPCError({
+              code: "INTERNAL_SERVER_ERROR",
+              message: "Error al calcular precio del ítem",
+            });
+          }
+          return {
+            orderId: newOrder.id,
+            productId: item.productId,
+            quantity: item.quantity,
+            unitPrice: price,
+            notes: item.notes,
+            fulfillmentMode: mode,
+            preparationStatus:
+              mode === "ready_to_serve"
+                ? ("ready" as const)
+                : ("pending" as const),
+            deliveryStatus: "pending" as const,
+          };
+        });
 
         const orderItems = await tx
           .insert(orderItem)
-          .values(
-            input.items.map((item, idx) => ({
-              orderId: newOrder.id,
-              productId: item.productId,
-              quantity: item.quantity,
-              unitPrice: itemPrices[idx],
-              notes: item.notes,
-            }))
-          )
+          .values(itemValues)
           .returning();
 
-        // Insert modifier snapshots and decrement stock
         await insertModifiersAndDecrementStock(
           tx,
           input.items,
@@ -128,7 +155,21 @@ export const ordersMutations = {
           productMap
         );
 
-        return { ...newOrder, items: orderItems };
+        const derivedStatus = deriveOrderStatus(
+          orderItems.map((i) => ({
+            fulfillmentMode: i.fulfillmentMode,
+            preparationStatus: i.preparationStatus,
+            deliveryStatus: i.deliveryStatus,
+          }))
+        );
+        if (derivedStatus !== "pending") {
+          await tx
+            .update(order)
+            .set({ status: derivedStatus })
+            .where(eq(order.id, newOrder.id));
+        }
+
+        return { ...newOrder, status: derivedStatus, items: orderItems };
       });
 
       // Fire-and-forget: notify cocina + admin about new order
@@ -192,32 +233,33 @@ export const ordersMutations = {
         await validateModifiersAndComputePrices(input.items, productMap);
 
       const newItems = await db.transaction(async (tx) => {
-        if (existingOrder.status === "ready") {
-          validateOrderTransition(
-            existingOrder.status,
-            "in_progress",
-            userRole
-          );
-          await tx
-            .update(order)
-            .set({ status: "in_progress" })
-            .where(eq(order.id, input.orderId));
-        }
+        const itemValues = input.items.map((item, idx) => {
+          const p = productMap.get(item.productId);
+          const mode = p?.fulfillmentMode ?? "kitchen_required";
+          const price = itemPrices[idx];
+          if (price === undefined) {
+            throw new TRPCError({
+              code: "INTERNAL_SERVER_ERROR",
+              message: "Error al calcular precio del ítem",
+            });
+          }
+          return {
+            orderId: input.orderId,
+            productId: item.productId,
+            quantity: item.quantity,
+            unitPrice: price,
+            notes: item.notes,
+            fulfillmentMode: mode,
+            preparationStatus:
+              mode === "ready_to_serve"
+                ? ("ready" as const)
+                : ("pending" as const),
+            deliveryStatus: "pending" as const,
+          };
+        });
 
-        const items = await tx
-          .insert(orderItem)
-          .values(
-            input.items.map((item, idx) => ({
-              orderId: input.orderId,
-              productId: item.productId,
-              quantity: item.quantity,
-              unitPrice: itemPrices[idx],
-              notes: item.notes,
-            }))
-          )
-          .returning();
+        const items = await tx.insert(orderItem).values(itemValues).returning();
 
-        // Insert modifier snapshots and decrement stock
         await insertModifiersAndDecrementStock(
           tx,
           input.items,
@@ -225,6 +267,21 @@ export const ordersMutations = {
           modifierMap,
           productMap
         );
+
+        const allItems = await tx.query.orderItem.findMany({
+          where: eq(orderItem.orderId, input.orderId),
+        });
+        const derivedStatus = deriveOrderStatus(
+          allItems.map((i) => ({
+            fulfillmentMode: i.fulfillmentMode,
+            preparationStatus: i.preparationStatus,
+            deliveryStatus: i.deliveryStatus,
+          }))
+        );
+        await tx
+          .update(order)
+          .set({ status: derivedStatus })
+          .where(eq(order.id, input.orderId));
 
         return items;
       });
@@ -286,7 +343,7 @@ export const ordersMutations = {
         });
       }
 
-      if (item.status !== "pending" && userRole === "mesera") {
+      if (item.preparationStatus !== "pending" && userRole === "mesera") {
         throw new TRPCError({
           code: "FORBIDDEN",
           message: "No puedes eliminar un ítem que ya está en preparación",
@@ -310,7 +367,10 @@ export const ordersMutations = {
       await db.transaction(async (tx) => {
         await tx.delete(orderItem).where(eq(orderItem.id, input.orderItemId));
 
-        if (item.status === "preparing" || item.status === "ready") {
+        if (
+          item.preparationStatus === "preparing" ||
+          item.preparationStatus === "ready"
+        ) {
           await tx
             .update(product)
             .set({ stockCount: sql`${product.stockCount} + ${item.quantity}` })
@@ -321,10 +381,24 @@ export const ordersMutations = {
               )
             );
         }
+
+        const remainingItems = await tx.query.orderItem.findMany({
+          where: eq(orderItem.orderId, item.orderId),
+        });
+        const derivedStatus = deriveOrderStatus(
+          remainingItems.map((i) => ({
+            fulfillmentMode: i.fulfillmentMode,
+            preparationStatus: i.preparationStatus,
+            deliveryStatus: i.deliveryStatus,
+          }))
+        );
+        await tx
+          .update(order)
+          .set({ status: derivedStatus })
+          .where(eq(order.id, item.orderId));
       });
     }),
 
-  /** Update item status (cocina) — handles auto-transitions for order */
   updateItemStatus: cocinaProcedure
     .input(
       z.object({
@@ -333,7 +407,7 @@ export const ordersMutations = {
       })
     )
     .mutation(async ({ ctx, input }) => {
-      let orderTransitioned: "in_progress" | "ready" | null = null;
+      let previousOrderStatus = "";
       let orderId = "";
       let waitressId = "";
 
@@ -352,81 +426,78 @@ export const ordersMutations = {
 
         orderId = item.orderId;
         waitressId = item.order.waitressId;
+        previousOrderStatus = item.order.status;
 
-        // Validate item transition
-        validateItemTransition(item.status, input.status, ctx.userRole);
+        validateItemPreparationTransition(
+          item.preparationStatus,
+          input.status,
+          item.fulfillmentMode,
+          ctx.userRole
+        );
 
-        // Update item status
         const [updated] = await tx
           .update(orderItem)
-          .set({ status: input.status })
+          .set({ preparationStatus: input.status })
           .where(eq(orderItem.id, input.itemId))
           .returning();
 
-        // Auto-transition: if first item starts preparing, move order to in_progress
-        if (input.status === "preparing" && item.order.status === "pending") {
-          await tx
-            .update(order)
-            .set({ status: "in_progress" })
-            .where(eq(order.id, item.orderId));
-          orderTransitioned = "in_progress";
-        }
+        const allItems = await tx.query.orderItem.findMany({
+          where: eq(orderItem.orderId, item.orderId),
+        });
+        const derivedStatus = deriveOrderStatus(
+          allItems.map((i) => ({
+            fulfillmentMode: i.fulfillmentMode,
+            preparationStatus:
+              i.id === input.itemId ? input.status : i.preparationStatus,
+            deliveryStatus: i.deliveryStatus,
+          }))
+        );
+        await tx
+          .update(order)
+          .set({ status: derivedStatus })
+          .where(eq(order.id, item.orderId));
 
-        // Auto-transition: if all items are ready, move order to ready
-        if (input.status === "ready") {
-          const allItems = await tx.query.orderItem.findMany({
-            where: eq(orderItem.orderId, item.orderId),
-          });
-
-          const allReady = allItems.every(
-            (i) => i.id === input.itemId || i.status === "ready"
-          );
-
-          if (allReady) {
-            await tx
-              .update(order)
-              .set({ status: "ready" })
-              .where(eq(order.id, item.orderId));
-            orderTransitioned = "ready";
-          }
-        }
-
-        return updated;
+        return { ...updated, derivedStatus };
       });
 
-      // Fire-and-forget: notify about order transitions
-      if (orderTransitioned && orderId) {
+      const { derivedStatus } = updatedItem;
+      if (derivedStatus !== previousOrderStatus && orderId) {
         const orderWithTable = await db.query.order.findFirst({
           where: eq(order.id, orderId),
           with: { table: true },
         });
 
         if (orderWithTable) {
-          emitNotification({
-            event:
-              orderTransitioned === "in_progress"
-                ? "order_in_progress"
-                : "order_ready",
-            orderId,
-            actorUserId: ctx.session.user.id,
-            orderContext: {
-              tableLabel: getTableLabel(orderWithTable.table),
-              waitressId,
-            },
-          }).catch(console.error);
+          let event: "order_in_progress" | "order_ready" | null = null;
+          if (derivedStatus === "in_progress") {
+            event = "order_in_progress";
+          } else if (derivedStatus === "ready") {
+            event = "order_ready";
+          }
+
+          if (event) {
+            emitNotification({
+              event,
+              orderId,
+              actorUserId: ctx.session.user.id,
+              orderContext: {
+                tableLabel: getTableLabel(orderWithTable.table),
+                waitressId,
+              },
+            }).catch(console.error);
+          }
         }
       }
 
       return updatedItem;
     }),
 
-  /** Mark order as delivered (mesera) */
   markDelivered: meseraProcedure
     .input(z.object({ orderId: z.string().uuid() }))
     .mutation(async ({ ctx, input }) => {
       const existingOrder = await db.query.order.findFirst({
         where: eq(order.id, input.orderId),
-        with: { table: true },
+        with: { table: true, items: true },
       });
 
       if (!existingOrder) {
@@ -436,15 +507,45 @@ export const ordersMutations = {
         });
       }
 
-      validateOrderTransition(existingOrder.status, "delivered", ctx.userRole);
+      const deliverableIds = existingOrder.items
+        .filter(
+          (i) => isItemReadyForDelivery(i) && i.deliveryStatus === "pending"
+        )
+        .map((i) => i.id);
 
-      const [updated] = await db
-        .update(order)
-        .set({ status: "delivered" })
-        .where(eq(order.id, input.orderId))
-        .returning();
+      if (deliverableIds.length === 0) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "No hay ítems listos para entregar",
+        });
+      }
 
-      // Fire-and-forget: notify caja + admin about delivery
+      const updated = await db.transaction(async (tx) => {
+        await tx
+          .update(orderItem)
+          .set({ deliveryStatus: "delivered" })
+          .where(inArray(orderItem.id, deliverableIds));
+
+        const allItems = await tx.query.orderItem.findMany({
+          where: eq(orderItem.orderId, input.orderId),
+        });
+        const derivedStatus = deriveOrderStatus(
+          allItems.map((i) => ({
+            fulfillmentMode: i.fulfillmentMode,
+            preparationStatus: i.preparationStatus,
+            deliveryStatus: i.deliveryStatus,
+          }))
+        );
+
+        const [result] = await tx
+          .update(order)
+          .set({ status: derivedStatus })
+          .where(eq(order.id, input.orderId))
+          .returning();
+
+        return result;
+      });
+
       emitNotification({
         event: "order_delivered",
         orderId: input.orderId,
@@ -456,6 +557,165 @@ export const ordersMutations = {
       }).catch(console.error);
 
       return updated;
+    }),
+
+  markItemsDelivered: meseraProcedure
+    .input(
+      z.object({
+        orderId: z.string().uuid(),
+        itemIds: z.array(z.string().uuid()).min(1),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      const existingOrder = await db.query.order.findFirst({
+        where: eq(order.id, input.orderId),
+        with: { table: true, items: true },
+      });
+
+      if (!existingOrder) {
+        throw new TRPCError({
+          code: "NOT_FOUND",
+          message: "Orden no encontrada",
+        });
+      }
+
+      const orderItemIds = new Set(existingOrder.items.map((i) => i.id));
+      for (const id of input.itemIds) {
+        if (!orderItemIds.has(id)) {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: `Ítem ${id} no pertenece a esta orden`,
+          });
+        }
+      }
+
+      const targetItems = existingOrder.items.filter((i) =>
+        input.itemIds.includes(i.id)
+      );
+      for (const item of targetItems) {
+        validateItemDeliveryTransition(
+          item.deliveryStatus,
+          "delivered",
+          item.preparationStatus,
+          ctx.userRole
+        );
+      }
+
+      const result = await db.transaction(async (tx) => {
+        await tx
+          .update(orderItem)
+          .set({ deliveryStatus: "delivered" })
+          .where(inArray(orderItem.id, input.itemIds));
+
+        const allItems = await tx.query.orderItem.findMany({
+          where: eq(orderItem.orderId, input.orderId),
+        });
+        const derivedStatus = deriveOrderStatus(
+          allItems.map((i) => ({
+            fulfillmentMode: i.fulfillmentMode,
+            preparationStatus: i.preparationStatus,
+            deliveryStatus: i.deliveryStatus,
+          }))
+        );
+
+        await tx
+          .update(order)
+          .set({ status: derivedStatus })
+          .where(eq(order.id, input.orderId));
+
+        return { items: allItems, derivedStatus };
+      });
+
+      if (
+        result.derivedStatus === "partially_delivered" ||
+        result.derivedStatus === "delivered"
+      ) {
+        const event =
+          result.derivedStatus === "delivered"
+            ? "order_delivered"
+            : "order_partially_delivered";
+        emitNotification({
+          event,
+          orderId: input.orderId,
+          actorUserId: ctx.session.user.id,
+          orderContext: {
+            tableLabel: getTableLabel(existingOrder.table),
+            waitressId: existingOrder.waitressId,
+          },
+        }).catch(console.error);
+      }
+
+      return result.items.filter((i) => input.itemIds.includes(i.id));
+    }),
+
+  unmarkItemsDelivered: meseraProcedure
+    .input(
+      z.object({
+        orderId: z.string().uuid(),
+        itemIds: z.array(z.string().uuid()).min(1),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      const existingOrder = await db.query.order.findFirst({
+        where: eq(order.id, input.orderId),
+        with: { items: true },
+      });
+
+      if (!existingOrder) {
+        throw new TRPCError({
+          code: "NOT_FOUND",
+          message: "Orden no encontrada",
+        });
+      }
+
+      const orderItemIds = new Set(existingOrder.items.map((i) => i.id));
+      for (const id of input.itemIds) {
+        if (!orderItemIds.has(id)) {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: `Ítem ${id} no pertenece a esta orden`,
+          });
+        }
+      }
+
+      const targetItems = existingOrder.items.filter((i) =>
+        input.itemIds.includes(i.id)
+      );
+      for (const item of targetItems) {
+        validateItemDeliveryTransition(
+          item.deliveryStatus,
+          "pending",
+          item.preparationStatus,
+          ctx.userRole
+        );
+      }
+
+      const result = await db.transaction(async (tx) => {
+        await tx
+          .update(orderItem)
+          .set({ deliveryStatus: "pending" })
+          .where(inArray(orderItem.id, input.itemIds));
+
+        const allItems = await tx.query.orderItem.findMany({
+          where: eq(orderItem.orderId, input.orderId),
+        });
+        const derivedStatus = deriveOrderStatus(
+          allItems.map((i) => ({
+            fulfillmentMode: i.fulfillmentMode,
+            preparationStatus: i.preparationStatus,
+            deliveryStatus: i.deliveryStatus,
+          }))
+        );
+
+        await tx
+          .update(order)
+          .set({ status: derivedStatus })
+          .where(eq(order.id, input.orderId));
+
+        return allItems;
+      });
+
+      return result.filter((i) => input.itemIds.includes(i.id));
     }),
 
   /** Process payment (caja) */
@@ -480,9 +740,21 @@ export const ordersMutations = {
           });
         }
 
-        validateOrderTransition(existingOrder.status, "paid", ctx.userRole);
+        if (
+          !canOrderBePaid(
+            existingOrder.items.map((i) => ({
+              fulfillmentMode: i.fulfillmentMode,
+              preparationStatus: i.preparationStatus,
+              deliveryStatus: i.deliveryStatus,
+            }))
+          )
+        ) {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: "No se puede cobrar un pedido con ítems no entregados",
+          });
+        }
 
-        // Calculate total
         const totalAmount = existingOrder.items.reduce(
           (sum, item) => sum + item.unitPrice * item.quantity,
           0
@@ -545,7 +817,12 @@ export const ordersMutations = {
         | "cocina"
         | "caja";
 
-      validateOrderTransition(existingOrder.status, "cancelled", userRole);
+      if (!canCancel(existingOrder.status, userRole)) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "No se puede cancelar esta orden en su estado actual",
+        });
+      }
 
       const [updated] = await db
         .update(order)
