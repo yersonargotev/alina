@@ -28,9 +28,9 @@ const ADMIN_PASSWORD = process.env.ADMIN_SEED_PASSWORD ?? "changeme123";
 
 async function main() {
   // Dynamic import to ensure env is loaded first
-  const { auth } = await import("@alina/auth");
-  const { db } = await import("@alina/db");
-  const { user } = await import("@alina/db/schema");
+  const { auth } = await import("../../auth/src/index");
+  const { db } = await import("../src/index");
+  const { user } = await import("../src/schema/auth");
   const { eq } = await import("drizzle-orm");
 
   // Check if admin already exists
@@ -47,7 +47,7 @@ async function main() {
   }
 
   // Create admin user via Better Auth API (handles password hashing)
-  const newUser = await auth.api.createUser({
+  await auth.api.createUser({
     body: {
       email: ADMIN_EMAIL,
       password: ADMIN_PASSWORD,
@@ -56,7 +56,13 @@ async function main() {
     },
   });
 
-  console.log(`✓ Admin user created: ${ADMIN_EMAIL} (id: ${newUser.id})`);
+  const createdUser = await db.query.user.findFirst({
+    where: eq(user.email, ADMIN_EMAIL),
+  });
+
+  console.log(
+    `✓ Admin user created: ${ADMIN_EMAIL} (id: ${createdUser?.id ?? "unknown"})`
+  );
   console.log("  ⚠ Change the password after first login!");
   process.exit(0);
 }

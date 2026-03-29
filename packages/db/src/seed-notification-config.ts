@@ -11,7 +11,11 @@ async function seed() {
   const { db } = await import("./index");
   const { notificationConfig } = await import("./schema/notification-config");
 
-  console.log("Seeding notification_config with 28 default rows...");
+  const totalDefaultRows = NOTIFICATION_CONFIG_DEFAULTS.length;
+
+  console.log(
+    `Seeding notification_config with ${totalDefaultRows} default rows...`
+  );
 
   await db
     .insert(notificationConfig)
