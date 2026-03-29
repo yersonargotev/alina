@@ -1,6 +1,5 @@
 import { Button } from "@alina/ui/components/button";
 import { CardGridSkeleton } from "@alina/ui/components/skeletons/card-grid-skeleton";
-import { formatPrice } from "@alina/ui/lib/utils";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { Plus } from "lucide-react";
@@ -11,11 +10,13 @@ import { useTRPC } from "@/utils/trpc";
 import { ModifierDialog } from "./_components/modifier-dialog";
 import type { ModifierGroupData } from "./_components/modifier-group-card";
 import { ProductCard } from "./_components/product-card";
+import { ProductFormDialog } from "./_components/product-form";
 import {
-  EMPTY_FORM,
+  buildProductMutationPayload,
+  EMPTY_PRODUCT_FORM,
   type ProductFormData,
-  ProductFormDialog,
-} from "./_components/product-form";
+  toProductFormData,
+} from "./productos.helpers";
 
 export const Route = createFileRoute("/admin/productos")({
   component: AdminProductos,
@@ -27,7 +28,7 @@ function AdminProductos() {
 
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
-  const [form, setForm] = useState<ProductFormData>(EMPTY_FORM);
+  const [form, setForm] = useState<ProductFormData>(EMPTY_PRODUCT_FORM);
 
   // Modifier management state
   const [modifierDialogOpen, setModifierDialogOpen] = useState(false);
@@ -67,7 +68,7 @@ function AdminProductos() {
       onSuccess: () => {
         invalidateProducts();
         setDialogOpen(false);
-        setForm(EMPTY_FORM);
+        setForm(EMPTY_PRODUCT_FORM);
         toast.success("Producto creado");
       },
       onError: (error) => {
@@ -82,7 +83,7 @@ function AdminProductos() {
         invalidateProducts();
         setDialogOpen(false);
         setEditingId(null);
-        setForm(EMPTY_FORM);
+        setForm(EMPTY_PRODUCT_FORM);
         toast.success("Producto actualizado");
       },
       onError: (error) => {
@@ -171,13 +172,14 @@ function AdminProductos() {
 
   const handleOpenCreate = () => {
     setEditingId(null);
-    setForm(EMPTY_FORM);
+    setForm(EMPTY_PRODUCT_FORM);
     setDialogOpen(true);
   };
 
   const handleOpenEdit = (product: {
     categoryId: string;
     description: string | null;
+    fulfillmentMode: "kitchen_required" | "ready_to_serve";
     id: string;
     image: string | null;
     lowStockThreshold: number | null;
@@ -186,18 +188,7 @@ function AdminProductos() {
     stockCount: number | null;
   }) => {
     setEditingId(product.id);
-    setForm({
-      name: product.name,
-      price: formatPrice(product.price),
-      categoryId: product.categoryId,
-      description: product.description ?? "",
-      image: product.image ?? "",
-      stockCount: product.stockCount === null ? "" : String(product.stockCount),
-      lowStockThreshold:
-        product.lowStockThreshold === null
-          ? ""
-          : String(product.lowStockThreshold),
-    });
+    setForm(toProductFormData(product));
     setDialogOpen(true);
   };
 
@@ -237,13 +228,13 @@ function AdminProductos() {
       toast.error("Seleccione una categoria");
       return;
     }
-    const payload = {
-      name: form.name,
-      price: priceInCents,
-      categoryId: form.categoryId,
-      description: form.description || undefined,
-      image: form.image || undefined,
-    };
+    const payload = buildProductMutationPayload(form);
+
+    if (payload.price !== priceInCents) {
+      toast.error("Ingrese un precio valido");
+      return;
+    }
+
     if (editingId) {
       updateProduct.mutate({ id: editingId, ...payload });
       submitStockUpdate(editingId);

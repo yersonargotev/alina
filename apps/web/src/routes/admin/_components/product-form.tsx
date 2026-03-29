@@ -11,25 +11,10 @@ import {
 } from "@alina/ui/components/select";
 import { Separator } from "@alina/ui/components/separator";
 
-export interface ProductFormData {
-  categoryId: string;
-  description: string;
-  image: string;
-  lowStockThreshold: string;
-  name: string;
-  price: string;
-  stockCount: string;
-}
-
-export const EMPTY_FORM: ProductFormData = {
-  name: "",
-  price: "",
-  categoryId: "",
-  description: "",
-  image: "",
-  stockCount: "",
-  lowStockThreshold: "",
-};
+import {
+  FULFILLMENT_MODE_LABELS,
+  type ProductFormData,
+} from "../productos.helpers";
 
 interface Category {
   id: string;
@@ -45,6 +30,40 @@ interface ProductFormDialogProps {
   onSetForm: (updater: (prev: ProductFormData) => ProductFormData) => void;
   onSubmit: (e: React.FormEvent) => void;
   open: boolean;
+}
+
+interface FulfillmentModeFieldProps {
+  onValueChange: (value: ProductFormData["fulfillmentMode"]) => void;
+  value: ProductFormData["fulfillmentMode"];
+}
+
+export function FulfillmentModeField({
+  value,
+  onValueChange,
+}: FulfillmentModeFieldProps) {
+  return (
+    <div className="grid gap-1.5">
+      <Label htmlFor="product-fulfillment-mode">Tipo de entrega</Label>
+      <Select
+        onValueChange={(next) =>
+          onValueChange((next ?? value) as ProductFormData["fulfillmentMode"])
+        }
+        value={value}
+      >
+        <SelectTrigger className="w-full" id="product-fulfillment-mode">
+          <SelectValue>{FULFILLMENT_MODE_LABELS[value]}</SelectValue>
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="kitchen_required">
+            {FULFILLMENT_MODE_LABELS.kitchen_required}
+          </SelectItem>
+          <SelectItem value="ready_to_serve">
+            {FULFILLMENT_MODE_LABELS.ready_to_serve}
+          </SelectItem>
+        </SelectContent>
+      </Select>
+    </div>
+  );
 }
 
 /**
@@ -134,6 +153,13 @@ export function ProductFormDialog({
             </SelectContent>
           </Select>
         </div>
+
+        <FulfillmentModeField
+          onValueChange={(value) =>
+            onSetForm((f) => ({ ...f, fulfillmentMode: value }))
+          }
+          value={form.fulfillmentMode}
+        />
 
         <div className="grid gap-1.5">
           <Label htmlFor="product-description">Descripcion (opcional)</Label>

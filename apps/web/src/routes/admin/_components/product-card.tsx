@@ -9,6 +9,11 @@ import {
 import { formatPrice } from "@alina/ui/lib/utils";
 import { Package, Pencil, ToggleLeft, ToggleRight } from "lucide-react";
 
+import {
+  FULFILLMENT_MODE_LABELS,
+  type FulfillmentMode,
+} from "../productos.helpers";
+
 /**
  * Product card with stock badge, modifier count, and action buttons.
  */
@@ -25,6 +30,7 @@ export function ProductCard({
   onModifiers: () => void;
   onToggleAvailability: () => void;
   product: {
+    fulfillmentMode: FulfillmentMode;
     isAvailable: boolean;
     lowStockThreshold: number | null;
     modifierGroups: unknown[];
@@ -51,6 +57,9 @@ export function ProductCard({
             {product.stockCount === null ? null : (
               <Badge variant={stockVariant}>Stock: {product.stockCount}</Badge>
             )}
+            <Badge variant="outline">
+              {FULFILLMENT_MODE_LABELS[product.fulfillmentMode]}
+            </Badge>
             <Badge variant={product.isAvailable ? "default" : "destructive"}>
               {product.isAvailable ? "Disponible" : "No disponible"}
             </Badge>
