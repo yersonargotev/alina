@@ -3,6 +3,8 @@ import { TRPCError } from "@trpc/server";
 
 import {
   canCancel,
+  canEditOrder,
+  ORDER_TRANSITIONS,
   validateItemTransition,
   validateOrderTransition,
 } from "./order-state-machine";
@@ -127,10 +129,22 @@ describe("validateOrderTransition", () => {
       }
     });
 
-    it("rejects ready -> in_progress (backwards)", () => {
+    it("allows ready -> in_progress (edit order)", () => {
       expect(() =>
         validateOrderTransition("ready", "in_progress", "admin")
-      ).toThrow("Transición inválida");
+      ).not.toThrow();
+      expect(() =>
+        validateOrderTransition("ready", "in_progress", "mesera")
+      ).not.toThrow();
+    });
+
+    it("rejects ready -> in_progress for unauthorized roles", () => {
+      expect(() =>
+        validateOrderTransition("ready", "in_progress", "cocina")
+      ).toThrow();
+      expect(() =>
+        validateOrderTransition("ready", "in_progress", "caja")
+      ).toThrow();
     });
 
     it("rejects delivered -> ready (backwards)", () => {
@@ -322,5 +336,62 @@ describe("canCancel", () => {
 
   it("returns false for ready orders (no cancel transition)", () => {
     expect(canCancel("ready", "admin")).toBe(false);
+  });
+});
+
+// ── Task 5.1: canEditOrder ────────────────────────────────────────────────
+
+describe("canEditOrder", () => {
+  it("returns true for pending orders", () => {
+    expect(canEditOrder("pending")).toBe(true);
+  });
+
+  it("returns true for in_progress orders", () => {
+    expect(canEditOrder("in_progress")).toBe(true);
+  });
+
+  it("returns true for ready orders", () => {
+    expect(canEditOrder("ready")).toBe(true);
+  });
+
+  it("returns false for delivered orders", () => {
+    expect(canEditOrder("delivered")).toBe(false);
+  });
+
+  it("returns false for paid orders", () => {
+    expect(canEditOrder("paid")).toBe(false);
+  });
+
+  it("returns false for cancelled orders", () => {
+    expect(canEditOrder("cancelled")).toBe(false);
+  });
+});
+
+// ── Task 5.2: ORDER_TRANSITIONS — ready → in_progress ────────────────────
+
+describe("ORDER_TRANSITIONS ready → in_progress", () => {
+  it("contains ready → in_progress transition", () => {
+    expect(ORDER_TRANSITIONS.ready).toBeDefined();
+    expect(ORDER_TRANSITIONS.ready.in_progress).toBeDefined();
+  });
+
+  it("allows admin to perform ready → in_progress", () => {
+    const roles = ORDER_TRANSITIONS.ready.in_progress ?? [];
+    expect(roles).toContain("admin");
+  });
+
+  it("allows mesera to perform ready → in_progress", () => {
+    const roles = ORDER_TRANSITIONS.ready.in_progress ?? [];
+    expect(roles).toContain("mesera");
+  });
+
+  it("does not allow cocina to perform ready → in_progress", () => {
+    const roles = ORDER_TRANSITIONS.ready.in_progress ?? [];
+    expect(roles).not.toContain("cocina");
+  });
+
+  it("does not allow caja to perform ready → in_progress", () => {
+    const roles = ORDER_TRANSITIONS.ready.in_progress ?? [];
+    expect(roles).not.toContain("caja");
   });
 });

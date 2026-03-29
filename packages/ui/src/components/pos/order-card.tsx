@@ -8,7 +8,7 @@ import {
 } from "@alina/ui/components/card";
 import { Separator } from "@alina/ui/components/separator";
 import { cn, formatPrice, getElapsedTime } from "@alina/ui/lib/utils";
-import { Clock } from "lucide-react";
+import { Clock, Trash2 } from "lucide-react";
 
 import { type ItemStatus, type OrderStatus, StatusBadge } from "./status-badge";
 
@@ -49,8 +49,13 @@ type UserRole = "admin" | "caja" | "cocina" | "mesera";
 interface OrderCardProps {
   className?: string;
   onAction?: (action: string, orderId: string) => void;
+  onItemAction?: (action: string, itemId: string, orderId: string) => void;
   order: OrderData;
   role: UserRole;
+}
+
+function canEditOrder(status: OrderStatus): boolean {
+  return status === "pending" || status === "in_progress" || status === "ready";
 }
 
 /**
@@ -100,6 +105,14 @@ const getActions = (
     });
   }
 
+  if ((role === "admin" || role === "mesera") && canEditOrder(status)) {
+    actions.push({
+      label: "Agregar ítems",
+      onClick: fire("addItems"),
+      variant: "outline",
+    });
+  }
+
   return actions;
 };
 
@@ -111,6 +124,7 @@ export function OrderCard({
   order,
   role,
   onAction,
+  onItemAction,
   className,
 }: OrderCardProps) {
   const actions = getActions(order, role, onAction);
@@ -165,6 +179,25 @@ export function OrderCard({
                     ${formatPrice(item.unitPrice * item.quantity)}
                   </span>
                 )}
+                {(role === "admin" || role === "mesera") &&
+                  canEditOrder(order.status) &&
+                  onItemAction && (
+                    <Button
+                      aria-label={`Quitar ${item.product.name}`}
+                      className="min-h-8 min-w-8"
+                      disabled={role === "mesera" && item.status !== "pending"}
+                      onClick={() =>
+                        onItemAction("removeItem", item.id, order.id)
+                      }
+                      size="sm"
+                      variant="ghost"
+                    >
+                      <Trash2
+                        aria-hidden="true"
+                        className="size-3 text-destructive"
+                      />
+                    </Button>
+                  )}
               </div>
             </li>
           ))}

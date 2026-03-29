@@ -22,7 +22,7 @@ type Role = "admin" | "mesera" | "cocina" | "caja";
  * pending → cancelled (mesera, admin)
  * in_progress → cancelled (admin only)
  */
-const ORDER_TRANSITIONS: Record<
+export const ORDER_TRANSITIONS: Record<
   OrderStatus,
   Partial<Record<OrderStatus, Role[]>>
 > = {
@@ -36,6 +36,7 @@ const ORDER_TRANSITIONS: Record<
   },
   ready: {
     delivered: ["admin", "mesera"],
+    in_progress: ["admin", "mesera"],
   },
   delivered: {
     paid: ["admin", "caja"],
@@ -104,6 +105,11 @@ export function validateItemTransition(
       message: `Rol '${userRole}' no puede realizar la transición de ítem ${currentStatus} → ${targetStatus}`,
     });
   }
+}
+
+/** Returns true if items can be added or removed from an order in the given status */
+export function canEditOrder(status: OrderStatus): boolean {
+  return status === "pending" || status === "in_progress" || status === "ready";
 }
 
 /** Check if an order can be cancelled by a given role */

@@ -7,6 +7,7 @@ import { z } from "zod";
 import { protectedProcedure } from "../../index";
 import { emitNotification } from "../../lib/notification-service";
 import {
+  canEditOrder,
   validateItemTransition,
   validateOrderTransition,
 } from "../../lib/order-state-machine";
@@ -144,8 +145,8 @@ export const ordersMutations = {
       return result;
     }),
 
-  /** Add items to a pending order */
-  addItems: meseraProcedure
+  /** Add items to an active order (pending, in_progress, or ready) */
+  addItems: protectedProcedure
     .input(
       z.object({
         orderId: z.string().uuid(),
@@ -153,6 +154,19 @@ export const ordersMutations = {
       })
     )
     .mutation(async ({ ctx, input }) => {
+      const userRole = (ctx.session.user as { role?: string }).role as
+        | "admin"
+        | "mesera"
+        | "cocina"
+        | "caja";
+
+      if (userRole !== "admin" && userRole !== "mesera") {
+        throw new TRPCError({
+          code: "FORBIDDEN",
+          message: "No tienes permisos para agregar ítems",
+        });
+      }
+
       const existingOrder = await db.query.order.findFirst({
         where: eq(order.id, input.orderId),
       });
@@ -164,10 +178,10 @@ export const ordersMutations = {
         });
       }
 
-      if (existingOrder.status !== "pending") {
+      if (!canEditOrder(existingOrder.status)) {
         throw new TRPCError({
           code: "BAD_REQUEST",
-          message: "Solo se pueden agregar ítems a órdenes en estado pendiente",
+          message: "Solo se pueden agregar ítems a órdenes activas",
         });
       }
 
@@ -178,6 +192,18 @@ export const ordersMutations = {
         await validateModifiersAndComputePrices(input.items, productMap);
 
       const newItems = await db.transaction(async (tx) => {
+        if (existingOrder.status === "ready") {
+          validateOrderTransition(
+            existingOrder.status,
+            "in_progress",
+            userRole
+          );
+          await tx
+            .update(order)
+            .set({ status: "in_progress" })
+            .where(eq(order.id, input.orderId));
+        }
+
         const items = await tx
           .insert(orderItem)
           .values(
@@ -224,10 +250,23 @@ export const ordersMutations = {
       return newItems;
     }),
 
-  /** Remove an item from a pending order */
-  removeItem: meseraProcedure
+  /** Remove an item from an active order */
+  removeItem: protectedProcedure
     .input(z.object({ orderItemId: z.string().uuid() }))
-    .mutation(async ({ input }) => {
+    .mutation(async ({ ctx, input }) => {
+      const userRole = (ctx.session.user as { role?: string }).role as
+        | "admin"
+        | "mesera"
+        | "cocina"
+        | "caja";
+
+      if (userRole !== "admin" && userRole !== "mesera") {
+        throw new TRPCError({
+          code: "FORBIDDEN",
+          message: "No tienes permisos para eliminar ítems",
+        });
+      }
+
       const item = await db.query.orderItem.findFirst({
         where: eq(orderItem.id, input.orderItemId),
         with: { order: true },
@@ -240,11 +279,17 @@ export const ordersMutations = {
         });
       }
 
-      if (item.order.status !== "pending") {
+      if (!canEditOrder(item.order.status)) {
         throw new TRPCError({
           code: "BAD_REQUEST",
-          message:
-            "Solo se pueden eliminar ítems de órdenes en estado pendiente",
+          message: "Solo se pueden eliminar ítems de órdenes activas",
+        });
+      }
+
+      if (item.status !== "pending" && userRole === "mesera") {
+        throw new TRPCError({
+          code: "FORBIDDEN",
+          message: "No puedes eliminar un ítem que ya está en preparación",
         });
       }
 
@@ -262,7 +307,21 @@ export const ordersMutations = {
         });
       }
 
-      await db.delete(orderItem).where(eq(orderItem.id, input.orderItemId));
+      await db.transaction(async (tx) => {
+        await tx.delete(orderItem).where(eq(orderItem.id, input.orderItemId));
+
+        if (item.status === "preparing" || item.status === "ready") {
+          await tx
+            .update(product)
+            .set({ stockCount: sql`${product.stockCount} + ${item.quantity}` })
+            .where(
+              and(
+                eq(product.id, item.productId),
+                sql`${product.stockCount} IS NOT NULL`
+              )
+            );
+        }
+      });
     }),
 
   /** Update item status (cocina) — handles auto-transitions for order */
