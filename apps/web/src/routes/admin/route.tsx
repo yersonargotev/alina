@@ -77,7 +77,7 @@ function AdminLayout() {
   };
 
   const navLinkClass =
-    "inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 font-medium text-sm transition-colors hover:bg-accent hover:text-accent-foreground";
+    "inline-flex items-center gap-1.5 rounded-md px-2 py-1.5 lg:px-3 font-medium text-sm transition-colors hover:bg-accent hover:text-accent-foreground";
 
   return (
     <div className="flex h-full flex-col">
@@ -121,7 +121,7 @@ function AdminLayout() {
         </div>
 
         {/* Desktop nav */}
-        <div className="hidden items-center gap-2 md:flex">
+        <div className="hidden items-center gap-1 md:flex lg:gap-2">
           {NAV_LINKS.map((link) => {
             const Icon = link.icon;
             return (
@@ -130,10 +130,11 @@ function AdminLayout() {
                 activeProps={{ className: "bg-accent text-accent-foreground" }}
                 className={navLinkClass}
                 key={link.to}
+                title={link.label}
                 to={link.to}
               >
                 <Icon aria-hidden="true" className="size-4" />
-                {link.label}
+                <span className="hidden lg:inline">{link.label}</span>
               </Link>
             );
           })}
@@ -142,7 +143,7 @@ function AdminLayout() {
         {/* Right side — always visible */}
         <div className="flex items-center gap-2 md:gap-3">
           <NotificationBell />
-          <span className="hidden text-muted-foreground text-sm sm:inline">
+          <span className="hidden text-muted-foreground text-sm lg:inline">
             {session?.user.name}
           </span>
           <ThemeToggle />
