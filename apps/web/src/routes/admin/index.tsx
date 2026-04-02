@@ -100,11 +100,11 @@ function AdminDashboard() {
           const Icon = link.icon;
           return (
             <Link key={link.to} to={link.to}>
-              <Card className="transition-colors hover:bg-accent">
+              <Card className="group transition-colors hover:bg-accent hover:text-accent-foreground">
                 <CardContent className="flex items-center gap-3 py-4">
                   <Icon
                     aria-hidden="true"
-                    className="size-5 text-muted-foreground"
+                    className="size-5 text-muted-foreground group-hover:text-accent-foreground"
                   />
                   <span className="font-medium text-sm">{link.label}</span>
                 </CardContent>
