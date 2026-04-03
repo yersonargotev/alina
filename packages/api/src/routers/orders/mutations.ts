@@ -492,9 +492,22 @@ export const ordersMutations = {
       return updatedItem;
     }),
 
-  markDelivered: meseraProcedure
+  markDelivered: protectedProcedure
     .input(z.object({ orderId: z.string().uuid() }))
     .mutation(async ({ ctx, input }) => {
+      const userRole = (ctx.session.user as { role?: string }).role as
+        | "admin"
+        | "mesera"
+        | "cocina"
+        | "caja";
+
+      if (userRole !== "admin" && userRole !== "mesera") {
+        throw new TRPCError({
+          code: "FORBIDDEN",
+          message: "No tienes permisos para entregar órdenes",
+        });
+      }
+
       const existingOrder = await db.query.order.findFirst({
         where: eq(order.id, input.orderId),
         with: { table: true, items: true },
@@ -559,7 +572,7 @@ export const ordersMutations = {
       return updated;
     }),
 
-  markItemsDelivered: meseraProcedure
+  markItemsDelivered: protectedProcedure
     .input(
       z.object({
         orderId: z.string().uuid(),
@@ -567,6 +580,19 @@ export const ordersMutations = {
       })
     )
     .mutation(async ({ ctx, input }) => {
+      const userRole = (ctx.session.user as { role?: string }).role as
+        | "admin"
+        | "mesera"
+        | "cocina"
+        | "caja";
+
+      if (userRole !== "admin" && userRole !== "mesera") {
+        throw new TRPCError({
+          code: "FORBIDDEN",
+          message: "No tienes permisos para entregar ítems",
+        });
+      }
+
       const existingOrder = await db.query.order.findFirst({
         where: eq(order.id, input.orderId),
         with: { table: true, items: true },
@@ -597,7 +623,7 @@ export const ordersMutations = {
           item.deliveryStatus,
           "delivered",
           item.preparationStatus,
-          ctx.userRole
+          userRole
         );
       }
 
@@ -648,7 +674,7 @@ export const ordersMutations = {
       return result.items.filter((i) => input.itemIds.includes(i.id));
     }),
 
-  unmarkItemsDelivered: meseraProcedure
+  unmarkItemsDelivered: protectedProcedure
     .input(
       z.object({
         orderId: z.string().uuid(),
@@ -656,6 +682,19 @@ export const ordersMutations = {
       })
     )
     .mutation(async ({ ctx, input }) => {
+      const userRole = (ctx.session.user as { role?: string }).role as
+        | "admin"
+        | "mesera"
+        | "cocina"
+        | "caja";
+
+      if (userRole !== "admin" && userRole !== "mesera") {
+        throw new TRPCError({
+          code: "FORBIDDEN",
+          message: "No tienes permisos para revertir entrega de ítems",
+        });
+      }
+
       const existingOrder = await db.query.order.findFirst({
         where: eq(order.id, input.orderId),
         with: { items: true },
@@ -686,7 +725,7 @@ export const ordersMutations = {
           item.deliveryStatus,
           "pending",
           item.preparationStatus,
-          ctx.userRole
+          userRole
         );
       }
 

@@ -8,11 +8,11 @@ import {
 } from "@alina/ui/components/card";
 import { Input } from "@alina/ui/components/input";
 import { Label } from "@alina/ui/components/label";
-import { StatusBadge } from "@alina/ui/components/pos/status-badge";
-import { Separator } from "@alina/ui/components/separator";
+import type { UserRole } from "@alina/ui/components/pos/order-card";
+import { OrderCard } from "@alina/ui/components/pos/order-card";
 import { CardGridSkeleton } from "@alina/ui/components/skeletons/card-grid-skeleton";
-import { cn, formatPrice, getElapsedTime } from "@alina/ui/lib/utils";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { cn } from "@alina/ui/lib/utils";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ClipboardList, Search } from "lucide-react";
 import { useCallback, useMemo, useState } from "react";
@@ -21,12 +21,11 @@ import {
   type AdminLiveOrder,
   type AdminOrderGroup,
   filterAdminOrders,
-  getOrderItemCount,
-  getOrderTableLabel,
-  getOrderTotal,
   groupAdminOrders,
   registerAdminOrdersRealtimeSubscriptions,
 } from "./ordenes.helpers";
+
+const ADMIN_ROLE: UserRole = "admin";
 
 export const Route = createFileRoute("/admin/ordenes")({
   component: AdminOrdersPage,
@@ -57,6 +56,8 @@ export function useAdminOrdersRealtimeSync(onInvalidate: () => void) {
 interface AdminOrdersViewProps {
   errorMessage?: string;
   isLoading: boolean;
+  onAction?: (action: string, orderId: string) => void;
+  onItemAction?: (action: string, itemId: string, orderId: string) => void;
   onTableFilterChange: (value: string) => void;
   onWaitressFilterChange: (value: string) => void;
   orders: AdminLiveOrder[];
@@ -68,6 +69,8 @@ interface AdminOrdersViewProps {
 export function AdminOrdersView({
   errorMessage,
   isLoading,
+  onAction,
+  onItemAction,
   onTableFilterChange,
   onWaitressFilterChange,
   orders,
@@ -217,7 +220,13 @@ export function AdminOrdersView({
                   </p>
                 ) : (
                   group.orders.map((order) => (
-                    <AdminOrderCard key={order.id} order={order} />
+                    <OrderCard
+                      key={order.id}
+                      onAction={onAction}
+                      onItemAction={onItemAction}
+                      order={order}
+                      role={ADMIN_ROLE}
+                    />
                   ))
                 )}
               </div>
@@ -245,87 +254,80 @@ function AdminOrdersPage() {
 
   useAdminOrdersRealtimeSync(invalidateActiveOrders);
 
+  const markDelivered = useMutation(
+    trpc.orders.markDelivered.mutationOptions({
+      onSuccess: () => invalidateActiveOrders(),
+    })
+  );
+  const markItemsDelivered = useMutation(
+    trpc.orders.markItemsDelivered.mutationOptions({
+      onSuccess: () => invalidateActiveOrders(),
+    })
+  );
+  const unmarkItemsDelivered = useMutation(
+    trpc.orders.unmarkItemsDelivered.mutationOptions({
+      onSuccess: () => invalidateActiveOrders(),
+    })
+  );
+  const cancelOrder = useMutation(
+    trpc.orders.cancel.mutationOptions({
+      onSuccess: () => invalidateActiveOrders(),
+    })
+  );
+  const removeItem = useMutation(
+    trpc.orders.removeItem.mutationOptions({
+      onSuccess: () => invalidateActiveOrders(),
+    })
+  );
+
+  const handleOrderAction = useCallback(
+    (action: string, orderId: string) => {
+      switch (action) {
+        case "markDelivered":
+          markDelivered.mutate({ orderId });
+          break;
+        case "cancel":
+          cancelOrder.mutate({ orderId });
+          break;
+        default:
+          break;
+      }
+    },
+    [markDelivered, cancelOrder]
+  );
+
+  const handleItemAction = useCallback(
+    (action: string, itemId: string, orderId: string) => {
+      switch (action) {
+        case "markItemDelivered":
+          markItemsDelivered.mutate({ orderId, itemIds: [itemId] });
+          break;
+        case "unmarkItemDelivered":
+          unmarkItemsDelivered.mutate({ orderId, itemIds: [itemId] });
+          break;
+        case "removeItem":
+          removeItem.mutate({ orderItemId: itemId });
+          break;
+        default:
+          break;
+      }
+    },
+    [markItemsDelivered, unmarkItemsDelivered, removeItem]
+  );
+
   return (
     <AdminOrdersView
       errorMessage={
         ordersQuery.error ? "Error al cargar las órdenes activas." : undefined
       }
       isLoading={ordersQuery.isLoading}
+      onAction={handleOrderAction}
+      onItemAction={handleItemAction}
       onTableFilterChange={setTableFilter}
       onWaitressFilterChange={setWaitressFilter}
       orders={(ordersQuery.data ?? []) as AdminLiveOrder[]}
       tableFilter={tableFilter}
       waitressFilter={waitressFilter}
     />
-  );
-}
-
-function AdminOrderCard({ order }: { order: AdminLiveOrder }) {
-  const tableLabel = getOrderTableLabel(order);
-  const elapsed = getElapsedTime(order.createdAt);
-  const itemCount = getOrderItemCount(order);
-  const total = getOrderTotal(order);
-
-  return (
-    <Card className="w-full bg-background/90">
-      <CardHeader className="pb-2">
-        <div className="flex items-start justify-between gap-2">
-          <div>
-            <CardTitle className="text-base">{tableLabel}</CardTitle>
-            <p className="mt-1 text-muted-foreground text-xs">
-              Mesera: {order.waitress.name}
-            </p>
-          </div>
-          <div className="flex flex-col items-end gap-1">
-            <StatusBadge status={order.status} variant="order" />
-            <span className="text-muted-foreground text-xs">{elapsed}</span>
-          </div>
-        </div>
-      </CardHeader>
-
-      <Separator />
-
-      <CardContent className="space-y-3 pt-3">
-        <div className="flex items-center justify-between gap-2 text-xs">
-          <span className="text-muted-foreground">
-            {itemCount} {itemCount === 1 ? "ítem" : "ítems"}
-          </span>
-          <span className="font-medium">${formatPrice(total)}</span>
-        </div>
-
-        <ul className="space-y-1.5">
-          {order.items.map((item) => (
-            <li
-              className="flex items-start justify-between gap-2 text-xs"
-              key={item.id}
-            >
-              <div className="flex flex-1 items-start gap-2">
-                <span className="font-medium text-muted-foreground">
-                  {item.quantity}x
-                </span>
-                <div className="flex-1">
-                  <span className="font-medium">{item.product.name}</span>
-                  {item.notes ? (
-                    <p className="text-muted-foreground italic">{item.notes}</p>
-                  ) : null}
-                </div>
-              </div>
-              <span className="text-muted-foreground">
-                ${formatPrice(item.unitPrice * item.quantity)}
-              </span>
-            </li>
-          ))}
-        </ul>
-
-        {order.notes ? (
-          <>
-            <Separator />
-            <p className="text-muted-foreground text-xs italic">
-              Nota: {order.notes}
-            </p>
-          </>
-        ) : null}
-      </CardContent>
-    </Card>
   );
 }
