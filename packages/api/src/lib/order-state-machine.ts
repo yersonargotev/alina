@@ -98,9 +98,12 @@ export const validateItemDeliveryTransition = (
   current: DeliveryStatus,
   target: DeliveryStatus,
   preparationStatus: PreparationStatus,
-  role: Role
+  role: Role,
+  cajaCanManageOrders = false
 ): void => {
-  const allowedRoles: Role[] = ["admin", "mesera"];
+  const allowedRoles: Role[] = cajaCanManageOrders
+    ? ["admin", "mesera", "caja"]
+    : ["admin", "mesera"];
 
   if (current === "pending" && target === "delivered") {
     if (preparationStatus !== "ready") {

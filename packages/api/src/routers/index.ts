@@ -4,6 +4,7 @@ import { notificationConfigRouter } from "./notification-config";
 import { notificationsRouter } from "./notifications";
 import { ordersRouter } from "./orders";
 import { productsRouter } from "./products";
+import { settingsRouter } from "./settings";
 import { tablesRouter } from "./tables";
 import { usersRouter } from "./users";
 
@@ -24,5 +25,6 @@ export const appRouter = router({
   users: usersRouter,
   notificationConfig: notificationConfigRouter,
   notifications: notificationsRouter,
+  settings: settingsRouter,
 });
 export type AppRouter = typeof appRouter;

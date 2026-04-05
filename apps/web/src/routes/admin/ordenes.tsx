@@ -11,11 +11,13 @@ import { Label } from "@alina/ui/components/label";
 import type { UserRole } from "@alina/ui/components/pos/order-card";
 import { OrderCard } from "@alina/ui/components/pos/order-card";
 import { CardGridSkeleton } from "@alina/ui/components/skeletons/card-grid-skeleton";
+import { Switch } from "@alina/ui/components/switch";
 import { cn } from "@alina/ui/lib/utils";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ClipboardList, Search } from "lucide-react";
 import { useCallback, useMemo, useState } from "react";
+import { toast } from "sonner";
 import { useTRPC } from "@/utils/trpc";
 import {
   type AdminLiveOrder,
@@ -54,28 +56,34 @@ export function useAdminOrdersRealtimeSync(onInvalidate: () => void) {
 }
 
 interface AdminOrdersViewProps {
+  cajaCanManageOrders?: boolean;
   errorMessage?: string;
   isLoading: boolean;
   onAction?: (action: string, orderId: string) => void;
   onItemAction?: (action: string, itemId: string, orderId: string) => void;
   onTableFilterChange: (value: string) => void;
+  onToggleCajaManage?: (checked: boolean) => void;
   onWaitressFilterChange: (value: string) => void;
   orders: AdminLiveOrder[];
   showBackLink?: boolean;
   tableFilter: string;
+  togglePending?: boolean;
   waitressFilter: string;
 }
 
 export function AdminOrdersView({
+  cajaCanManageOrders = false,
   errorMessage,
   isLoading,
   onAction,
   onItemAction,
   onTableFilterChange,
+  onToggleCajaManage,
   onWaitressFilterChange,
   orders,
   showBackLink = true,
   tableFilter,
+  togglePending = false,
   waitressFilter,
 }: AdminOrdersViewProps) {
   const filteredOrders = useMemo(
@@ -119,13 +127,28 @@ export function AdminOrdersView({
           </p>
         </div>
 
-        {showBackLink ? (
-          <Link to="/admin">
-            <Button size="sm" variant="outline">
-              Volver al dashboard
-            </Button>
-          </Link>
-        ) : null}
+        <div className="flex items-center gap-3">
+          {onToggleCajaManage ? (
+            <div className="flex items-center gap-2">
+              <Label className="text-sm" htmlFor="admin-caja-manage-toggle">
+                Caja gestiona entregas
+              </Label>
+              <Switch
+                checked={cajaCanManageOrders}
+                disabled={togglePending}
+                id="admin-caja-manage-toggle"
+                onCheckedChange={onToggleCajaManage}
+              />
+            </div>
+          ) : null}
+          {showBackLink ? (
+            <Link to="/admin">
+              <Button size="sm" variant="outline">
+                Volver al dashboard
+              </Button>
+            </Link>
+          ) : null}
+        </div>
       </div>
 
       <Card>
@@ -246,6 +269,14 @@ function AdminOrdersPage() {
 
   const ordersQuery = useQuery(trpc.orders.getActive.queryOptions());
 
+  const settingQuery = useQuery(
+    trpc.settings.get.queryOptions({ key: "caja_can_manage_orders" })
+  );
+  const cajaCanManageOrders = settingQuery.data?.value === true;
+  const settingsQueryKey = trpc.settings.get.queryKey({
+    key: "caja_can_manage_orders",
+  });
+
   const invalidateActiveOrders = useCallback(() => {
     queryClient.invalidateQueries({
       queryKey: trpc.orders.getActive.queryKey(),
@@ -253,6 +284,44 @@ function AdminOrdersPage() {
   }, [queryClient, trpc]);
 
   useAdminOrdersRealtimeSync(invalidateActiveOrders);
+
+  useRealtimeTable({ table: "store_settings" }, () => {
+    queryClient.invalidateQueries({
+      queryKey: settingsQueryKey,
+    });
+  });
+
+  const updateSetting = useMutation(
+    trpc.settings.update.mutationOptions({
+      onMutate: async ({ value }) => {
+        await queryClient.cancelQueries({
+          queryKey: settingsQueryKey,
+        });
+        const previousSetting = queryClient.getQueryData(settingsQueryKey);
+        queryClient.setQueryData(settingsQueryKey, {
+          key: "caja_can_manage_orders",
+          value,
+        });
+        return { previousSetting };
+      },
+      onError: (error, _variables, context) => {
+        if (context?.previousSetting !== undefined) {
+          queryClient.setQueryData(settingsQueryKey, context.previousSetting);
+        }
+        toast.error(`Error al actualizar la configuración: ${error.message}`);
+      },
+      onSuccess: (data) => {
+        queryClient.invalidateQueries({
+          queryKey: settingsQueryKey,
+        });
+        toast.success(
+          data.value === true
+            ? "Gestión de entregas activada"
+            : "Gestión de entregas desactivada"
+        );
+      },
+    })
+  );
 
   const markDelivered = useMutation(
     trpc.orders.markDelivered.mutationOptions({
@@ -315,8 +384,16 @@ function AdminOrdersPage() {
     [markItemsDelivered, unmarkItemsDelivered, removeItem]
   );
 
+  const handleToggleCajaManage = useCallback(
+    (checked: boolean) => {
+      updateSetting.mutate({ key: "caja_can_manage_orders", value: checked });
+    },
+    [updateSetting]
+  );
+
   return (
     <AdminOrdersView
+      cajaCanManageOrders={cajaCanManageOrders}
       errorMessage={
         ordersQuery.error ? "Error al cargar las órdenes activas." : undefined
       }
@@ -324,9 +401,11 @@ function AdminOrdersPage() {
       onAction={handleOrderAction}
       onItemAction={handleItemAction}
       onTableFilterChange={setTableFilter}
+      onToggleCajaManage={handleToggleCajaManage}
       onWaitressFilterChange={setWaitressFilter}
       orders={(ordersQuery.data ?? []) as AdminLiveOrder[]}
       tableFilter={tableFilter}
+      togglePending={updateSetting.isPending}
       waitressFilter={waitressFilter}
     />
   );

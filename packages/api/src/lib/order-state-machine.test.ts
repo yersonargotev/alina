@@ -288,6 +288,62 @@ describe("validateItemDeliveryTransition", () => {
       expect((error as TRPCError).code).toBe("FORBIDDEN");
     }
   });
+
+  it("rejects pending → delivered for caja when cajaCanManageOrders=false (explicit)", () => {
+    try {
+      validateItemDeliveryTransition(
+        "pending",
+        "delivered",
+        "ready",
+        "caja",
+        false
+      );
+      expect(true).toBe(false);
+    } catch (error) {
+      expect(error).toBeInstanceOf(TRPCError);
+      expect((error as TRPCError).code).toBe("FORBIDDEN");
+    }
+  });
+
+  it("allows pending → delivered for caja when cajaCanManageOrders=true", () => {
+    expect(() =>
+      validateItemDeliveryTransition(
+        "pending",
+        "delivered",
+        "ready",
+        "caja",
+        true
+      )
+    ).not.toThrow();
+  });
+
+  it("allows delivered → pending (undo) for caja when cajaCanManageOrders=true", () => {
+    expect(() =>
+      validateItemDeliveryTransition(
+        "delivered",
+        "pending",
+        "ready",
+        "caja",
+        true
+      )
+    ).not.toThrow();
+  });
+
+  it("rejects delivered → pending (undo) for caja when cajaCanManageOrders=false", () => {
+    try {
+      validateItemDeliveryTransition(
+        "delivered",
+        "pending",
+        "ready",
+        "caja",
+        false
+      );
+      expect(true).toBe(false);
+    } catch (error) {
+      expect(error).toBeInstanceOf(TRPCError);
+      expect((error as TRPCError).code).toBe("FORBIDDEN");
+    }
+  });
 });
 
 describe("canEditOrder", () => {

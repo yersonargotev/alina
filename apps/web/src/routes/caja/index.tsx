@@ -7,7 +7,6 @@ import {
   CardHeader,
   CardTitle,
 } from "@alina/ui/components/card";
-import type { OrderStatus } from "@alina/ui/components/pos/status-badge";
 import { StatusBadge } from "@alina/ui/components/pos/status-badge";
 import { Separator } from "@alina/ui/components/separator";
 import { CardGridSkeleton } from "@alina/ui/components/skeletons/card-grid-skeleton";
@@ -15,43 +14,25 @@ import { formatPrice } from "@alina/ui/lib/utils";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { Banknote, CreditCard, Send } from "lucide-react";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 
-import { createMultiKeyOptimisticHandlers } from "@/utils/optimistic";
+import {
+  createMultiKeyOptimisticHandlers,
+  createOptimisticHandlers,
+} from "@/utils/optimistic";
 import { useTRPC } from "@/utils/trpc";
+import {
+  type CajaOrder as Order,
+  optimisticallyDeliverItems,
+  optimisticallyUndeliverItems,
+} from "./optimistic-delivery";
 
 export const Route = createFileRoute("/caja/")({
   component: CajaIndex,
 });
 
 type PaymentMethod = "efectivo" | "tarjeta" | "transferencia";
-
-interface OrderItem {
-  deliveryStatus: string;
-  id: string;
-  notes: string | null;
-  product: {
-    name: string;
-  };
-  quantity: number;
-  unitPrice: number;
-}
-
-interface Order {
-  createdAt: Date | string;
-  id: string;
-  items: OrderItem[];
-  notes: string | null;
-  status: OrderStatus;
-  table: {
-    label: string | null;
-    number: number;
-  };
-  waitress: {
-    name: string;
-  };
-}
 
 const PAYMENT_METHODS: Array<{
   icon: typeof Banknote;
@@ -68,6 +49,11 @@ function CajaIndex() {
   const queryClient = useQueryClient();
 
   const ordersQuery = useQuery(trpc.orders.getActive.queryOptions());
+
+  const settingQuery = useQuery(
+    trpc.settings.get.queryOptions({ key: "caja_can_manage_orders" })
+  );
+  const cajaCanManageOrders = settingQuery.data?.value === true;
 
   // Realtime: refresh when orders change
   useRealtimeTable({ table: "order" }, () => {
@@ -86,15 +72,33 @@ function CajaIndex() {
     });
   });
 
+  // Realtime: refresh when settings change
+  useRealtimeTable({ table: "store_settings" }, () => {
+    queryClient.invalidateQueries({
+      queryKey: trpc.settings.get.queryKey({ key: "caja_can_manage_orders" }),
+    });
+  });
+
   const orders = (ordersQuery.data ?? []) as Order[];
 
   const deliveredOrders = orders.filter((o) => o.status === "delivered");
   const partiallyDeliveredOrders = orders.filter(
     (o) => o.status === "partially_delivered"
   );
-  const readyOrders = orders.filter(
-    (o) => o.status === "ready" || o.status === "partially_ready"
+  const readyOrders = orders.filter((o) => o.status === "ready");
+  const partiallyReadyOrders = orders.filter(
+    (o) => o.status === "partially_ready"
   );
+  const inProgressOrders = orders.filter((o) => o.status === "in_progress");
+  const pendingOrders = orders.filter((o) => o.status === "pending");
+
+  const hasAnyOrders =
+    deliveredOrders.length > 0 ||
+    partiallyDeliveredOrders.length > 0 ||
+    readyOrders.length > 0 ||
+    partiallyReadyOrders.length > 0 ||
+    inProgressOrders.length > 0 ||
+    pendingOrders.length > 0;
 
   if (ordersQuery.isLoading) {
     return <CardGridSkeleton cards={4} />;
@@ -114,15 +118,13 @@ function CajaIndex() {
     <div className="p-3 md:p-4">
       <h1 className="mb-3 font-bold text-xl md:mb-4">Cobrar</h1>
 
-      {deliveredOrders.length === 0 &&
-      partiallyDeliveredOrders.length === 0 &&
-      readyOrders.length === 0 ? (
+      {hasAnyOrders ? null : (
         <p className="py-8 text-center text-muted-foreground text-sm">
           No hay pedidos para cobrar
         </p>
-      ) : null}
+      )}
 
-      {/* Delivered orders — ready to pay */}
+      {/* Listos para cobrar — delivered */}
       {deliveredOrders.length > 0 ? (
         <section className="mb-6">
           <h2 className="mb-3 font-semibold text-lg">
@@ -136,6 +138,7 @@ function CajaIndex() {
         </section>
       ) : null}
 
+      {/* Entrega parcial — partially_delivered */}
       {partiallyDeliveredOrders.length > 0 ? (
         <section className="mb-6">
           <h2 className="mb-3 font-semibold text-lg text-muted-foreground">
@@ -143,20 +146,75 @@ function CajaIndex() {
           </h2>
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2 md:gap-4 xl:grid-cols-3">
             {partiallyDeliveredOrders.map((order) => (
-              <PartialDeliveryCard key={order.id} order={order} />
+              <PartialDeliveryCard
+                cajaCanManageOrders={cajaCanManageOrders}
+                key={order.id}
+                order={order}
+              />
             ))}
           </div>
         </section>
       ) : null}
 
+      {/* Listos para entregar — ready */}
       {readyOrders.length > 0 ? (
-        <section>
+        <section className="mb-6">
           <h2 className="mb-3 font-semibold text-lg text-muted-foreground">
-            Pendiente de entrega ({readyOrders.length})
+            Listos para entregar ({readyOrders.length})
           </h2>
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2 md:gap-4 xl:grid-cols-3">
             {readyOrders.map((order) => (
-              <ReadyOrderCard key={order.id} order={order} />
+              <ReadyOrderCard
+                cajaCanManageOrders={cajaCanManageOrders}
+                key={order.id}
+                order={order}
+              />
+            ))}
+          </div>
+        </section>
+      ) : null}
+
+      {/* Parcialmente listos — partially_ready */}
+      {partiallyReadyOrders.length > 0 ? (
+        <section className="mb-6">
+          <h2 className="mb-3 font-semibold text-lg text-muted-foreground">
+            Parcialmente listos ({partiallyReadyOrders.length})
+          </h2>
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2 md:gap-4 xl:grid-cols-3">
+            {partiallyReadyOrders.map((order) => (
+              <ReadyOrderCard
+                cajaCanManageOrders={cajaCanManageOrders}
+                key={order.id}
+                order={order}
+              />
+            ))}
+          </div>
+        </section>
+      ) : null}
+
+      {/* En preparación — in_progress */}
+      {inProgressOrders.length > 0 ? (
+        <section className="mb-6">
+          <h2 className="mb-3 font-semibold text-lg text-muted-foreground">
+            En preparación ({inProgressOrders.length})
+          </h2>
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2 md:gap-4 xl:grid-cols-3">
+            {inProgressOrders.map((order) => (
+              <InfoOrderCard key={order.id} order={order} />
+            ))}
+          </div>
+        </section>
+      ) : null}
+
+      {/* Pendientes — pending */}
+      {pendingOrders.length > 0 ? (
+        <section className="mb-6">
+          <h2 className="mb-3 font-semibold text-lg text-muted-foreground">
+            Pendientes ({pendingOrders.length})
+          </h2>
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2 md:gap-4 xl:grid-cols-3">
+            {pendingOrders.map((order) => (
+              <InfoOrderCard key={order.id} order={order} />
             ))}
           </div>
         </section>
@@ -315,9 +373,19 @@ function PaymentCard({ order }: { order: Order }) {
 }
 
 /**
- * Simplified card for ready orders (not yet delivered — informational only).
+ * Card for partially delivered orders, with optional per-item Entregar/Revertir buttons.
  */
-function PartialDeliveryCard({ order }: { order: Order }) {
+function PartialDeliveryCard({
+  cajaCanManageOrders,
+  order,
+}: {
+  cajaCanManageOrders: boolean;
+  order: Order;
+}) {
+  const trpc = useTRPC();
+  const queryClient = useQueryClient();
+  const activeOrdersQueryKey = trpc.orders.getActive.queryKey();
+
   const tableLabel = order.table.label ?? `Mesa ${order.table.number}`;
   const total = order.items.reduce(
     (sum, item) => sum + item.unitPrice * item.quantity,
@@ -326,6 +394,58 @@ function PartialDeliveryCard({ order }: { order: Order }) {
   const deliveredCount = order.items.filter(
     (i) => i.deliveryStatus === "delivered"
   ).length;
+
+  const markItemsOptimistic = createOptimisticHandlers<
+    Order[],
+    { itemIds: string[]; orderId: string }
+  >({
+    queryClient,
+    queryKey: activeOrdersQueryKey,
+    updater: (orders, variables) =>
+      optimisticallyDeliverItems(orders, variables),
+  });
+
+  const unmarkItemsOptimistic = createOptimisticHandlers<
+    Order[],
+    { itemIds: string[]; orderId: string }
+  >({
+    queryClient,
+    queryKey: activeOrdersQueryKey,
+    updater: (orders, variables) =>
+      optimisticallyUndeliverItems(orders, variables),
+  });
+
+  const markItemsDelivered = useMutation(
+    trpc.orders.markItemsDelivered.mutationOptions({
+      ...markItemsOptimistic,
+      onSuccess: () => {
+        toast.success("Ítem marcado como entregado");
+      },
+      onError: (err, vars, ctx) => {
+        markItemsOptimistic.onError(err, vars, ctx);
+        toast.error(`Error: ${err.message}`);
+      },
+      onSettled: () => {
+        markItemsOptimistic.onSettled();
+      },
+    })
+  );
+
+  const unmarkItemsDelivered = useMutation(
+    trpc.orders.unmarkItemsDelivered.mutationOptions({
+      ...unmarkItemsOptimistic,
+      onSuccess: () => {
+        toast.success("Entrega revertida");
+      },
+      onError: (err, vars, ctx) => {
+        unmarkItemsOptimistic.onError(err, vars, ctx);
+        toast.error(`Error: ${err.message}`);
+      },
+      onSettled: () => {
+        unmarkItemsOptimistic.onSettled();
+      },
+    })
+  );
 
   return (
     <Card className="w-full border-amber-500/30">
@@ -336,19 +456,188 @@ function PartialDeliveryCard({ order }: { order: Order }) {
         </div>
       </CardHeader>
       <CardContent>
-        <p className="text-muted-foreground text-sm">
-          {deliveredCount}/{order.items.length} ítems entregados — $
-          {formatPrice(total)}
-        </p>
-        <p className="mt-1 text-muted-foreground text-xs italic">
-          Pendiente de entrega completa
-        </p>
+        {cajaCanManageOrders ? (
+          <ul className="space-y-2">
+            {order.items.map((item) => {
+              const isDelivered = item.deliveryStatus === "delivered";
+              const canDeliver =
+                item.preparationStatus === "ready" &&
+                item.deliveryStatus === "pending";
+              let actionButton: ReactNode = null;
+
+              if (isDelivered) {
+                actionButton = (
+                  <Button
+                    disabled={unmarkItemsDelivered.isPending}
+                    onClick={() =>
+                      unmarkItemsDelivered.mutate({
+                        orderId: order.id,
+                        itemIds: [item.id],
+                      })
+                    }
+                    size="xs"
+                    variant="outline"
+                  >
+                    Revertir
+                  </Button>
+                );
+              } else if (canDeliver) {
+                actionButton = (
+                  <Button
+                    disabled={markItemsDelivered.isPending}
+                    onClick={() =>
+                      markItemsDelivered.mutate({
+                        orderId: order.id,
+                        itemIds: [item.id],
+                      })
+                    }
+                    size="xs"
+                  >
+                    Entregar
+                  </Button>
+                );
+              }
+
+              return (
+                <li
+                  className="flex items-center justify-between gap-2 text-sm"
+                  key={item.id}
+                >
+                  <span
+                    className={
+                      isDelivered ? "text-muted-foreground line-through" : ""
+                    }
+                  >
+                    {item.quantity}x {item.product.name}
+                  </span>
+                  {actionButton}
+                </li>
+              );
+            })}
+          </ul>
+        ) : (
+          <>
+            <p className="text-muted-foreground text-sm">
+              {deliveredCount}/{order.items.length} ítems entregados — $
+              {formatPrice(total)}
+            </p>
+            <p className="mt-1 text-muted-foreground text-xs italic">
+              Pendiente de entrega completa
+            </p>
+          </>
+        )}
       </CardContent>
     </Card>
   );
 }
 
-function ReadyOrderCard({ order }: { order: Order }) {
+/**
+ * Card for ready orders, with optional per-item Entregar buttons when flag is on.
+ */
+function ReadyOrderCard({
+  cajaCanManageOrders,
+  order,
+}: {
+  cajaCanManageOrders: boolean;
+  order: Order;
+}) {
+  const trpc = useTRPC();
+  const queryClient = useQueryClient();
+  const activeOrdersQueryKey = trpc.orders.getActive.queryKey();
+
+  const tableLabel = order.table.label ?? `Mesa ${order.table.number}`;
+  const total = order.items.reduce(
+    (sum, item) => sum + item.unitPrice * item.quantity,
+    0
+  );
+
+  const markItemsOptimistic = createOptimisticHandlers<
+    Order[],
+    { itemIds: string[]; orderId: string }
+  >({
+    queryClient,
+    queryKey: activeOrdersQueryKey,
+    updater: (orders, variables) =>
+      optimisticallyDeliverItems(orders, variables),
+  });
+
+  const markItemsDelivered = useMutation(
+    trpc.orders.markItemsDelivered.mutationOptions({
+      ...markItemsOptimistic,
+      onSuccess: () => {
+        toast.success("Ítem marcado como entregado");
+      },
+      onError: (err, vars, ctx) => {
+        markItemsOptimistic.onError(err, vars, ctx);
+        toast.error(`Error: ${err.message}`);
+      },
+      onSettled: () => {
+        markItemsOptimistic.onSettled();
+      },
+    })
+  );
+
+  return (
+    <Card className={`w-full${cajaCanManageOrders ? "" : "opacity-70"}`}>
+      <CardHeader>
+        <div className="flex items-center justify-between gap-2">
+          <CardTitle>{tableLabel}</CardTitle>
+          <StatusBadge status={order.status} variant="order" />
+        </div>
+      </CardHeader>
+
+      <CardContent>
+        {cajaCanManageOrders ? (
+          <ul className="space-y-2">
+            {order.items.map((item) => {
+              const canDeliver =
+                item.preparationStatus === "ready" &&
+                item.deliveryStatus === "pending";
+              return (
+                <li
+                  className="flex items-center justify-between gap-2 text-sm"
+                  key={item.id}
+                >
+                  <span>
+                    {item.quantity}x {item.product.name}
+                  </span>
+                  {canDeliver ? (
+                    <Button
+                      disabled={markItemsDelivered.isPending}
+                      onClick={() =>
+                        markItemsDelivered.mutate({
+                          orderId: order.id,
+                          itemIds: [item.id],
+                        })
+                      }
+                      size="xs"
+                    >
+                      Entregar
+                    </Button>
+                  ) : null}
+                </li>
+              );
+            })}
+          </ul>
+        ) : (
+          <>
+            <p className="text-muted-foreground text-sm">
+              {order.items.length} ítems — ${formatPrice(total)}
+            </p>
+            <p className="mt-1 text-muted-foreground text-xs italic">
+              Pendiente de entrega por mesera
+            </p>
+          </>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+/**
+ * Informational card for orders not yet actionable (partially_ready, in_progress, pending).
+ */
+function InfoOrderCard({ order }: { order: Order }) {
   const tableLabel = order.table.label ?? `Mesa ${order.table.number}`;
   const total = order.items.reduce(
     (sum, item) => sum + item.unitPrice * item.quantity,
@@ -356,7 +645,7 @@ function ReadyOrderCard({ order }: { order: Order }) {
   );
 
   return (
-    <Card className="w-full opacity-70">
+    <Card className="w-full opacity-60">
       <CardHeader>
         <div className="flex items-center justify-between gap-2">
           <CardTitle>{tableLabel}</CardTitle>
@@ -369,7 +658,7 @@ function ReadyOrderCard({ order }: { order: Order }) {
           {order.items.length} ítems — ${formatPrice(total)}
         </p>
         <p className="mt-1 text-muted-foreground text-xs italic">
-          Pendiente de entrega por mesera
+          {order.waitress.name}
         </p>
       </CardContent>
     </Card>

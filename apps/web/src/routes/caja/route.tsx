@@ -1,4 +1,6 @@
+import { useRealtimeTable } from "@alina/realtime";
 import { Button } from "@alina/ui/components/button";
+import { Label } from "@alina/ui/components/label";
 import {
   Sheet,
   SheetContent,
@@ -6,8 +8,9 @@ import {
   SheetTitle,
   SheetTrigger,
 } from "@alina/ui/components/sheet";
+import { Switch } from "@alina/ui/components/switch";
 import { formatPrice } from "@alina/ui/lib/utils";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   createFileRoute,
   Link,
@@ -16,6 +19,7 @@ import {
 } from "@tanstack/react-router";
 import { History, LogOut, Menu, Receipt } from "lucide-react";
 import { useState } from "react";
+import { toast } from "sonner";
 
 import { NotificationBell } from "@/components/notification-bell";
 import { NotificationProvider } from "@/components/notification-provider";
@@ -39,11 +43,58 @@ const NAV_LINKS = [
 function CajaLayout() {
   const { session } = Route.useRouteContext();
   const trpc = useTRPC();
+  const queryClient = useQueryClient();
   const [sheetOpen, setSheetOpen] = useState(false);
   const matches = useMatches();
 
   const summaryQuery = useQuery(trpc.orders.getDailySummary.queryOptions({}));
   const dailyTotal = summaryQuery.data?.totalSales ?? 0;
+
+  const settingQuery = useQuery(
+    trpc.settings.get.queryOptions({ key: "caja_can_manage_orders" })
+  );
+  const cajaCanManageOrders = settingQuery.data?.value === true;
+  const settingsQueryKey = trpc.settings.get.queryKey({
+    key: "caja_can_manage_orders",
+  });
+
+  useRealtimeTable({ table: "store_settings" }, () => {
+    queryClient.invalidateQueries({
+      queryKey: settingsQueryKey,
+    });
+  });
+
+  const updateSetting = useMutation(
+    trpc.settings.update.mutationOptions({
+      onMutate: async ({ value }) => {
+        await queryClient.cancelQueries({
+          queryKey: settingsQueryKey,
+        });
+        const previousSetting = queryClient.getQueryData(settingsQueryKey);
+        queryClient.setQueryData(settingsQueryKey, {
+          key: "caja_can_manage_orders",
+          value,
+        });
+        return { previousSetting };
+      },
+      onError: (error, _variables, context) => {
+        if (context?.previousSetting !== undefined) {
+          queryClient.setQueryData(settingsQueryKey, context.previousSetting);
+        }
+        toast.error(`Error al actualizar la configuración: ${error.message}`);
+      },
+      onSuccess: (data) => {
+        queryClient.invalidateQueries({
+          queryKey: settingsQueryKey,
+        });
+        toast.success(
+          data.value === true
+            ? "Gestión de entregas activada"
+            : "Gestión de entregas desactivada"
+        );
+      },
+    })
+  );
 
   const currentPageTitle =
     matches.length > 1
@@ -63,6 +114,13 @@ function CajaLayout() {
 
   const navLinkClass =
     "inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 font-medium text-sm transition-colors hover:bg-accent";
+
+  const handleToggleManageOrders = (checked: boolean) => {
+    updateSetting.mutate({
+      key: "caja_can_manage_orders",
+      value: checked,
+    });
+  };
 
   return (
     <div className="flex h-full flex-col">
@@ -98,6 +156,20 @@ function CajaLayout() {
                     </Link>
                   );
                 })}
+                <div className="mt-4 flex items-center justify-between rounded-md border px-3 py-2">
+                  <Label
+                    className="text-sm"
+                    htmlFor="caja-manage-toggle-mobile"
+                  >
+                    Gestionar entregas
+                  </Label>
+                  <Switch
+                    checked={cajaCanManageOrders}
+                    disabled={settingQuery.isLoading || updateSetting.isPending}
+                    id="caja-manage-toggle-mobile"
+                    onCheckedChange={handleToggleManageOrders}
+                  />
+                </div>
               </nav>
             </SheetContent>
           </Sheet>
@@ -125,6 +197,21 @@ function CajaLayout() {
 
         {/* Right side — always visible, responsive */}
         <div className="flex items-center gap-2 md:gap-4">
+          <div className="flex items-center gap-2">
+            <Label
+              className="hidden text-xs sm:inline"
+              htmlFor="caja-manage-toggle"
+            >
+              Gestionar entregas
+            </Label>
+            <Switch
+              checked={cajaCanManageOrders}
+              disabled={settingQuery.isLoading || updateSetting.isPending}
+              id="caja-manage-toggle"
+              onCheckedChange={handleToggleManageOrders}
+            />
+          </div>
+
           <NotificationBell />
           <div className="rounded-md bg-emerald-500/10 px-2 py-1 text-emerald-700 md:px-3 dark:text-emerald-400">
             <span className="font-medium text-xs md:text-sm">

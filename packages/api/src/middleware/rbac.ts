@@ -33,6 +33,13 @@ export const cocinaProcedure = createRoleProcedure(["admin", "cocina"]);
 /** Admin + caja */
 export const cajaProcedure = createRoleProcedure(["admin", "caja"]);
 
+/** Admin + mesera + caja */
+export const deliveryProcedure = createRoleProcedure([
+  "admin",
+  "mesera",
+  "caja",
+]);
+
 /** Cualquier rol autenticado */
 export const anyRoleProcedure = createRoleProcedure([
   "admin",

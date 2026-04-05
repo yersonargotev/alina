@@ -23,6 +23,9 @@ const createMockTx = () => ({
     order: {
       findFirst: mock(async () => mockQueryResults.orderFirst ?? null),
     },
+    storeSettings: {
+      findFirst: mock(async () => mockQueryResults.storeSettingsFirst ?? null),
+    },
   },
   insert: mock(() => ({
     values: mock((vals: unknown) => {
@@ -66,6 +69,9 @@ const mockDb = {
     orderItem: {
       findFirst: mock(async () => mockQueryResults.orderItemFirst ?? null),
       findMany: mock(async () => mockQueryResults.orderItemMany ?? []),
+    },
+    storeSettings: {
+      findFirst: mock(async () => mockQueryResults.storeSettingsFirst ?? null),
     },
   },
   insert: mock(() => ({
@@ -129,6 +135,13 @@ mock.module("@alina/db/schema", () => ({
     fulfillmentMode: "orderItem.fulfillmentMode",
     preparationStatus: "orderItem.preparationStatus",
     deliveryStatus: "orderItem.deliveryStatus",
+  },
+  storeSettings: {
+    id: "storeSettings.id",
+    key: "storeSettings.key",
+    value: "storeSettings.value",
+    updatedAt: "storeSettings.updatedAt",
+    updatedById: "storeSettings.updatedById",
   },
   product: {
     id: "product.id",
@@ -375,6 +388,10 @@ describe("orders.create", () => {
 
 describe("orders.markDelivered", () => {
   it("allows mesera to mark a ready order as delivered", async () => {
+    mockQueryResults.storeSettingsFirst = {
+      key: "caja_can_manage_orders",
+      value: false,
+    };
     mockQueryResults.orderFirst = {
       id: UUID,
       status: "ready",
@@ -398,6 +415,10 @@ describe("orders.markDelivered", () => {
   });
 
   it("rejects marking a pending order as delivered", async () => {
+    mockQueryResults.storeSettingsFirst = {
+      key: "caja_can_manage_orders",
+      value: false,
+    };
     mockQueryResults.orderFirst = {
       id: UUID,
       status: "pending",
@@ -422,6 +443,10 @@ describe("orders.markDelivered", () => {
   });
 
   it("rejects when order does not exist", async () => {
+    mockQueryResults.storeSettingsFirst = {
+      key: "caja_can_manage_orders",
+      value: false,
+    };
     mockQueryResults.orderFirst = null;
 
     const caller = createCaller("mesera");
@@ -433,10 +458,41 @@ describe("orders.markDelivered", () => {
       expect((error as TRPCError).code).toBe("NOT_FOUND");
     }
   });
+
+  it("rejects caja even when the setting is enabled", async () => {
+    mockQueryResults.storeSettingsFirst = {
+      key: "caja_can_manage_orders",
+      value: true,
+    };
+    mockQueryResults.orderFirst = {
+      id: UUID,
+      status: "ready",
+      items: [
+        {
+          id: UUID2,
+          fulfillmentMode: "kitchen_required",
+          preparationStatus: "ready",
+          deliveryStatus: "pending",
+        },
+      ],
+    };
+
+    const caller = createCaller("caja");
+
+    await expect(
+      caller.orders.markDelivered({ orderId: UUID })
+    ).rejects.toMatchObject({
+      code: "FORBIDDEN",
+    });
+  });
 });
 
 describe("orders.markItemsDelivered", () => {
   it("allows mesera to deliver a subset and keeps derived partial delivery state", async () => {
+    mockQueryResults.storeSettingsFirst = {
+      key: "caja_can_manage_orders",
+      value: false,
+    };
     mockQueryResults.orderFirst = {
       id: UUID,
       status: "ready",
@@ -483,6 +539,10 @@ describe("orders.markItemsDelivered", () => {
   });
 
   it("rejects delivering an item that does not belong to the order", async () => {
+    mockQueryResults.storeSettingsFirst = {
+      key: "caja_can_manage_orders",
+      value: false,
+    };
     mockQueryResults.orderFirst = {
       id: UUID,
       status: "ready",
@@ -508,10 +568,79 @@ describe("orders.markItemsDelivered", () => {
       expect((error as TRPCError).code).toBe("BAD_REQUEST");
     }
   });
+
+  it("allows caja to deliver items when the setting is enabled", async () => {
+    mockQueryResults.storeSettingsFirst = {
+      key: "caja_can_manage_orders",
+      value: true,
+    };
+    mockQueryResults.orderFirst = {
+      id: UUID,
+      status: "ready",
+      items: [
+        {
+          id: UUID2,
+          fulfillmentMode: "kitchen_required",
+          preparationStatus: "ready",
+          deliveryStatus: "pending",
+        },
+      ],
+    };
+    mockQueryResults.orderItemMany = [
+      {
+        id: UUID2,
+        fulfillmentMode: "kitchen_required",
+        preparationStatus: "ready",
+        deliveryStatus: "delivered",
+      },
+    ];
+
+    const caller = createCaller("caja");
+    const result = await caller.orders.markItemsDelivered({
+      orderId: UUID,
+      itemIds: [UUID2],
+    });
+
+    expect(result[0]?.deliveryStatus).toBe("delivered");
+  });
+
+  it("rejects caja delivery when the setting is disabled", async () => {
+    mockQueryResults.storeSettingsFirst = {
+      key: "caja_can_manage_orders",
+      value: false,
+    };
+    mockQueryResults.orderFirst = {
+      id: UUID,
+      status: "ready",
+      items: [
+        {
+          id: UUID2,
+          fulfillmentMode: "kitchen_required",
+          preparationStatus: "ready",
+          deliveryStatus: "pending",
+        },
+      ],
+    };
+
+    const caller = createCaller("caja");
+
+    await expect(
+      caller.orders.markItemsDelivered({
+        orderId: UUID,
+        itemIds: [UUID2],
+      })
+    ).rejects.toMatchObject({
+      code: "FORBIDDEN",
+    });
+  });
 });
 
 describe("orders.unmarkItemsDelivered", () => {
   it("allows mesera to undo a delivered item", async () => {
+    mockQueryResults.storeSettingsFirst = {
+      key: "caja_can_manage_orders",
+      value: false,
+    };
     mockQueryResults.orderFirst = {
       id: UUID,
       status: "partially_delivered",
@@ -556,6 +685,10 @@ describe("orders.unmarkItemsDelivered", () => {
   });
 
   it("rejects undo when the item is not delivered", async () => {
+    mockQueryResults.storeSettingsFirst = {
+      key: "caja_can_manage_orders",
+      value: false,
+    };
     mockQueryResults.orderFirst = {
       id: UUID,
       status: "ready",
@@ -580,6 +713,41 @@ describe("orders.unmarkItemsDelivered", () => {
       expect(error).toBeInstanceOf(TRPCError);
       expect((error as TRPCError).code).toBe("BAD_REQUEST");
     }
+  });
+
+  it("allows caja to undo delivery when the setting is enabled", async () => {
+    mockQueryResults.storeSettingsFirst = {
+      key: "caja_can_manage_orders",
+      value: true,
+    };
+    mockQueryResults.orderFirst = {
+      id: UUID,
+      status: "partially_delivered",
+      items: [
+        {
+          id: UUID2,
+          fulfillmentMode: "kitchen_required",
+          preparationStatus: "ready",
+          deliveryStatus: "delivered",
+        },
+      ],
+    };
+    mockQueryResults.orderItemMany = [
+      {
+        id: UUID2,
+        fulfillmentMode: "kitchen_required",
+        preparationStatus: "ready",
+        deliveryStatus: "pending",
+      },
+    ];
+
+    const caller = createCaller("caja");
+    const result = await caller.orders.unmarkItemsDelivered({
+      orderId: UUID,
+      itemIds: [UUID2],
+    });
+
+    expect(result[0]?.deliveryStatus).toBe("pending");
   });
 });
 
