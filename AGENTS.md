@@ -124,3 +124,43 @@ Biome's linter will catch most issues automatically. Focus your attention on:
 ---
 
 Most formatting and common issues are automatically fixed by Biome. Run `bun x ultracite fix` before committing to ensure compliance.
+
+---
+
+## E2E Playwright Workflow
+
+### Test Credentials
+
+Run the seed first:
+
+```bash
+bun -F @alina/db seed:users
+```
+
+This creates the following users with password `Alina.312`:
+
+| Email | Role |
+| --- | --- |
+| admin@alina.com | admin |
+| mesera@alina.com | mesera |
+| cocina@alina.com | cocina |
+| caja@alina.com | caja |
+
+### Commands
+
+```bash
+# Full E2E suite
+bun -F web test:e2e
+
+# Interactive mode
+bun -F web test:e2e:ui
+
+# Open last report
+bun -F web test:e2e:report
+```
+
+### Safety Notes
+
+- `bun -F @alina/db seed:users` is DESTRUCTIVE: it truncates `order_item_modifier`, `order_item`, and `order` before recreating the 4 test users.
+- `apps/web/e2e/global-setup.ts` is also destructive for transactional order data before each Playwright run.
+- Never point these commands at a shared or production database.

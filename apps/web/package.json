@@ -8,7 +8,10 @@
     "dev": "vite dev",
     "tauri": "tauri",
     "desktop:dev": "tauri dev",
-    "desktop:build": "tauri build"
+    "desktop:build": "tauri build",
+    "test:e2e": "playwright test",
+    "test:e2e:ui": "playwright test --ui",
+    "test:e2e:report": "playwright show-report"
   },
   "dependencies": {
     "@alina/api": "workspace:*",
@@ -44,6 +47,7 @@
   },
   "devDependencies": {
     "@alina/config": "workspace:*",
+    "@playwright/test": "^1.59.1",
     "@react-grab/mcp": "^0.1.28",
     "@tanstack/react-query-devtools": "^5.91.1",
     "@tanstack/react-router-devtools": "^1.141.1",
