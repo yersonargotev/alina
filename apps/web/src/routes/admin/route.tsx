@@ -77,7 +77,7 @@ function AdminLayout() {
   };
 
   const navLinkClass =
-    "inline-flex items-center gap-1.5 rounded-md px-2 py-1.5 lg:px-3 font-medium text-sm transition-colors hover:bg-accent hover:text-accent-foreground";
+    "inline-flex items-center gap-1.5 rounded-md px-2 py-1.5 lg:px-3 font-medium text-sm transition-colors hover:bg-accent hover:text-accent-foreground md:flex-col lg:flex-row";
 
   return (
     <div className="flex h-full flex-col">
@@ -134,7 +134,7 @@ function AdminLayout() {
                 to={link.to}
               >
                 <Icon aria-hidden="true" className="size-4" />
-                <span className="hidden lg:inline">{link.label}</span>
+                <span className="hidden md:inline">{link.label}</span>
               </Link>
             );
           })}

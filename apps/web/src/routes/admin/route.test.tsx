@@ -24,7 +24,7 @@ const NAV_LINK_CLASS_LG_PX3_RE = /inline-flex items-center[^"'`]*lg:px-3/;
 const NAV_LINK_CLASS_EXTRACT_RE =
   /const navLinkClass\s*=\s*["'`]([^"'`]+)["'`]/;
 const BARE_PX3_RE = /(?<!lg:)px-3/;
-const HIDDEN_LG_INLINE_RE = /hidden lg:inline/;
+const HIDDEN_LG_INLINE_RE = /hidden md:inline/;
 const TITLE_LINK_LABEL_RE = /title=\{link\.label\}/;
 const LG_INLINE_RE = /lg:inline/;
 const SM_INLINE_RE = /sm:inline/;
@@ -76,16 +76,16 @@ describe("T1.2 — navLinkClass padding classes", () => {
 });
 
 // ---------------------------------------------------------------------------
-// T1.3 — Nav link labels wrapped in <span className="hidden lg:inline">
+// T1.3 — Nav link labels wrapped in <span className="hidden md:inline">
 // ---------------------------------------------------------------------------
 describe("T1.3 — Nav link label wrapped in responsive span", () => {
-  it('desktop nav label is wrapped in <span className="hidden lg:inline">', () => {
+  it('desktop nav label is wrapped in <span className="hidden md:inline">', () => {
     expect(source).toMatch(HIDDEN_LG_INLINE_RE);
   });
 
   it("the span wrapper appears inside the desktop nav link render", () => {
     const desktopNavIdx = source.indexOf("hidden items-center");
-    const spanIdx = source.indexOf("hidden lg:inline");
+    const spanIdx = source.indexOf("hidden md:inline");
     expect(desktopNavIdx).toBeGreaterThan(-1);
     expect(spanIdx).toBeGreaterThan(desktopNavIdx);
   });
