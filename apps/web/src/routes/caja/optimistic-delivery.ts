@@ -1,3 +1,7 @@
+import {
+  type DeriveInput,
+  deriveOrderStatus,
+} from "@alina/api/lib/order-state-machine";
 import type { OrderStatus } from "@alina/ui/components/pos/status-badge";
 
 export interface CajaOrderItem {
@@ -33,48 +37,16 @@ interface DeliveryMutationVariables {
   orderId: string;
 }
 
-const isItemReadyForDelivery = (item: CajaOrderItem): boolean =>
-  item.fulfillmentMode === "ready_to_serve" ||
-  item.preparationStatus === "ready";
-
-const deriveOrderStatus = (items: CajaOrderItem[]): OrderStatus => {
-  if (items.length === 0) {
-    return "pending";
-  }
-
-  const allDelivered = items.every(
-    (item) => item.deliveryStatus === "delivered"
-  );
-  if (allDelivered) {
-    return "delivered";
-  }
-
-  const someDelivered = items.some(
-    (item) => item.deliveryStatus === "delivered"
-  );
-  if (someDelivered) {
-    return "partially_delivered";
-  }
-
-  const allReady = items.every((item) => isItemReadyForDelivery(item));
-  if (allReady) {
-    return "ready";
-  }
-
-  const someReady = items.some((item) => isItemReadyForDelivery(item));
-  if (someReady) {
-    return "partially_ready";
-  }
-
-  const anyPreparing = items.some(
-    (item) => item.preparationStatus === "preparing"
-  );
-  if (anyPreparing) {
-    return "in_progress";
-  }
-
-  return "pending";
-};
+/**
+ * Narrows CajaOrderItem (which uses plain `string` types for DB enum fields)
+ * to DeriveInput (which uses literal union types from order-state-machine.ts).
+ *
+ * This cast is safe because CajaOrderItem data originates from the tRPC layer,
+ * which validates DB enums at the network boundary. The literal unions in
+ * DeriveInput map 1:1 to the corresponding DB enum values.
+ */
+const toDeriveInput = (item: CajaOrderItem): DeriveInput =>
+  item as unknown as DeriveInput;
 
 const applyDeliveryStatus = (
   orders: CajaOrder[],
@@ -95,7 +67,7 @@ const applyDeliveryStatus = (
     return {
       ...order,
       items,
-      status: deriveOrderStatus(items),
+      status: deriveOrderStatus(items.map(toDeriveInput)),
     };
   });
 
