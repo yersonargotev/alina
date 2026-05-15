@@ -156,6 +156,7 @@ const createItem = (
   deliveryStatus: "pending",
   fulfillmentMode: "kitchen_required",
   id: itemId,
+  modifiers: [],
   notes: null,
   preparationStatus: "pending",
   product: { name: `Producto ${itemId}` },
@@ -188,6 +189,12 @@ beforeEach(async () => {
       error: noop,
       success: noop,
     },
+  }));
+
+  mock.module("@/components/receipt/use-print-receipt", () => ({
+    ReceiptPrintProvider: ({ children }: { children: React.ReactNode }) =>
+      children,
+    usePrintReceipt: () => () => undefined,
   }));
 
   mock.module("@/utils/trpc", () => ({
@@ -298,6 +305,11 @@ beforeEach(async () => {
   }));
 
   const route = await import("./index");
+  (
+    route.Route as unknown as { useRouteContext: () => unknown }
+  ).useRouteContext = () => ({
+    session: { user: { id: "u-test", name: "Cajera Test" } },
+  });
   RouteComponent = route.Route.options.component as React.ComponentType;
 });
 

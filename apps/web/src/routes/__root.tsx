@@ -18,6 +18,7 @@ import { TanStackRouterDevtools } from "@tanstack/react-router-devtools";
 import type { TRPCOptionsProxy } from "@trpc/tanstack-react-query";
 import { ThemeProvider } from "next-themes";
 import { useEffect, useMemo } from "react";
+import { ReceiptPrintProvider } from "@/components/receipt/use-print-receipt";
 import { getBaseHead } from "@/lib/seo";
 import appCss from "../index.css?url";
 
@@ -87,10 +88,12 @@ function RootDocument() {
       <body>
         <ThemeProvider attribute="class" defaultTheme="system" enableSystem>
           <RealtimeProviderComponent provider={realtimeProvider}>
-            <ConnectionBanner />
-            <div className="h-svh">
-              <Outlet />
-            </div>
+            <ReceiptPrintProvider>
+              <ConnectionBanner />
+              <div className="h-svh">
+                <Outlet />
+              </div>
+            </ReceiptPrintProvider>
           </RealtimeProviderComponent>
           <Toaster richColors />
         </ThemeProvider>

@@ -195,3 +195,96 @@
     @apply bg-background text-foreground;
   }
 }
+
+/* Receipt ticket — 80mm thermal printer styles.
+ * The portal mounts a <div id="__receipt-print-root"> as a child of <body>.
+ * Off-screen during normal browsing, full-bleed when printing. */
+#__receipt-print-root {
+  position: fixed;
+  top: 0;
+  left: -10000px;
+  width: 80mm;
+  pointer-events: none;
+  opacity: 0;
+}
+
+.receipt-ticket {
+  box-sizing: border-box;
+  width: 80mm;
+  padding: 4mm 3mm;
+  font-family: ui-monospace, "Courier New", monospace;
+  font-size: 12px;
+  line-height: 1.35;
+  color: #000;
+  background: #fff;
+}
+
+.receipt-section {
+  margin: 2mm 0;
+}
+
+.receipt-center {
+  text-align: center;
+}
+
+.receipt-business-name {
+  font-size: 14px;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.receipt-divider {
+  margin: 1mm 0;
+  border-top: 1px dashed #000;
+}
+
+.receipt-row {
+  display: flex;
+  gap: 2mm;
+  justify-content: space-between;
+}
+
+.receipt-items {
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.receipt-item {
+  margin-bottom: 1mm;
+}
+
+.receipt-modifier {
+  padding-left: 3mm;
+  font-size: 11px;
+  color: #000;
+}
+
+.receipt-total-row {
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.receipt-footer {
+  font-size: 11px;
+}
+
+@media print {
+  @page {
+    size: 80mm auto;
+    margin: 0;
+  }
+
+  body > * {
+    display: none !important;
+  }
+
+  body > #__receipt-print-root {
+    position: static !important;
+    top: auto !important;
+    left: auto !important;
+    display: block !important;
+    width: 80mm !important;
+    opacity: 1 !important;
+  }
+}

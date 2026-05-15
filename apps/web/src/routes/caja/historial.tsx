@@ -9,10 +9,14 @@ import { CardGridSkeleton } from "@alina/ui/components/skeletons/card-grid-skele
 import { formatPrice } from "@alina/ui/lib/utils";
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { Calendar, ChevronDown } from "lucide-react";
+import { Calendar, ChevronDown, Printer } from "lucide-react";
 import { useState } from "react";
 
+import type { ReceiptSettings } from "@/components/receipt/receipt-ticket";
+import { usePrintReceipt } from "@/components/receipt/use-print-receipt";
 import { useTRPC } from "@/utils/trpc";
+
+const RECEIPT_SETTINGS_KEY = "receipt_settings";
 
 export const Route = createFileRoute("/caja/historial")({
   component: CajaHistorial,
@@ -38,6 +42,7 @@ const getTodayString = (): string => {
 
 interface HistoryOrderItem {
   id: string;
+  modifiers: Array<{ name: string; priceDelta: number }>;
   product: {
     name: string;
   };
@@ -46,18 +51,22 @@ interface HistoryOrderItem {
 }
 
 interface HistoryOrder {
+  cashier: { name: string } | null;
   createdAt: Date | string;
   id: string;
   items: HistoryOrderItem[];
+  paymentMethod: string | null;
   table: {
     label: string | null;
     number: number;
   };
   totalAmount: number | null;
+  waitress: { name: string };
 }
 
 function CajaHistorial() {
   const trpc = useTRPC();
+  const printReceipt = usePrintReceipt();
   const [selectedDate, setSelectedDate] = useState(getTodayString);
   const [cursor, setCursor] = useState<string | undefined>(undefined);
   const [allOrders, setAllOrders] = useState<HistoryOrder[]>([]);
@@ -73,6 +82,34 @@ function CajaHistorial() {
       limit: 20,
     })
   );
+
+  const receiptSettingsQuery = useQuery(
+    trpc.settings.get.queryOptions({ key: RECEIPT_SETTINGS_KEY })
+  );
+  const receiptSettings =
+    (receiptSettingsQuery.data?.value as ReceiptSettings | null) ?? null;
+
+  const handleReprint = (order: HistoryOrder) => {
+    printReceipt({
+      order: {
+        cashier: order.cashier,
+        createdAt: order.createdAt,
+        id: order.id,
+        items: order.items.map((item) => ({
+          id: item.id,
+          modifiers: item.modifiers ?? [],
+          product: { name: item.product.name },
+          quantity: item.quantity,
+          unitPrice: item.unitPrice,
+        })),
+        paymentMethod: order.paymentMethod,
+        table: order.table,
+        totalAmount: order.totalAmount,
+        waitress: order.waitress,
+      },
+      settings: receiptSettings,
+    });
+  };
 
   // Reset accumulated orders when date changes
   const handleDateChange = (newDate: string) => {
@@ -198,10 +235,19 @@ function CajaHistorial() {
                   </div>
                 </CardHeader>
 
-                <CardContent className="pt-0 pb-3">
+                <CardContent className="flex items-center justify-between gap-3 pt-0 pb-3">
                   <p className="text-muted-foreground text-xs">
                     {itemsSummary}
                   </p>
+                  <Button
+                    aria-label={`Reimprimir comprobante de ${tableLabel}`}
+                    onClick={() => handleReprint(order)}
+                    size="sm"
+                    variant="outline"
+                  >
+                    <Printer aria-hidden="true" className="mr-1 size-4" />
+                    Reimprimir
+                  </Button>
                 </CardContent>
               </Card>
             );

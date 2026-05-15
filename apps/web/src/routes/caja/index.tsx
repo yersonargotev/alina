@@ -17,6 +17,8 @@ import { Banknote, CreditCard, Send } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 
+import type { ReceiptSettings } from "@/components/receipt/receipt-ticket";
+import { usePrintReceipt } from "@/components/receipt/use-print-receipt";
 import {
   createMultiKeyOptimisticHandlers,
   createOptimisticHandlers,
@@ -31,6 +33,8 @@ import {
 export const Route = createFileRoute("/caja/")({
   component: CajaIndex,
 });
+
+const RECEIPT_SETTINGS_KEY = "receipt_settings";
 
 type PaymentMethod = "efectivo" | "tarjeta" | "transferencia";
 
@@ -47,6 +51,8 @@ const PAYMENT_METHODS: Array<{
 function CajaIndex() {
   const trpc = useTRPC();
   const queryClient = useQueryClient();
+  const { session } = Route.useRouteContext();
+  const cashierName = session?.user.name ?? "";
 
   const ordersQuery = useQuery(trpc.orders.getActive.queryOptions());
 
@@ -54,6 +60,12 @@ function CajaIndex() {
     trpc.settings.get.queryOptions({ key: "caja_can_manage_orders" })
   );
   const cajaCanManageOrders = settingQuery.data?.value === true;
+
+  const receiptSettingsQuery = useQuery(
+    trpc.settings.get.queryOptions({ key: RECEIPT_SETTINGS_KEY })
+  );
+  const receiptSettings =
+    (receiptSettingsQuery.data?.value as ReceiptSettings | null) ?? null;
 
   // Realtime: refresh when orders change
   useRealtimeTable({ table: "order" }, () => {
@@ -132,7 +144,12 @@ function CajaIndex() {
           </h2>
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2 md:gap-4 xl:grid-cols-3">
             {deliveredOrders.map((order) => (
-              <PaymentCard key={order.id} order={order} />
+              <PaymentCard
+                cashierName={cashierName}
+                key={order.id}
+                order={order}
+                receiptSettings={receiptSettings}
+              />
             ))}
           </div>
         </section>
@@ -226,9 +243,18 @@ function CajaIndex() {
 /**
  * Card for a delivered order, with payment method selection and pay button.
  */
-function PaymentCard({ order }: { order: Order }) {
+function PaymentCard({
+  cashierName,
+  order,
+  receiptSettings,
+}: {
+  cashierName: string;
+  order: Order;
+  receiptSettings: ReceiptSettings | null;
+}) {
   const trpc = useTRPC();
   const queryClient = useQueryClient();
+  const printReceipt = usePrintReceipt();
   const [selectedMethod, setSelectedMethod] =
     useState<PaymentMethod>("efectivo");
   const [showConfirmation, setShowConfirmation] = useState(false);
@@ -266,6 +292,26 @@ function PaymentCard({ order }: { order: Order }) {
           queryKey: trpc.orders.getHistory.queryKey({ limit: 20 }),
         });
         toast.success("Pago registrado exitosamente");
+
+        printReceipt({
+          order: {
+            cashier: cashierName ? { name: cashierName } : null,
+            createdAt: order.createdAt,
+            id: order.id,
+            items: order.items.map((item) => ({
+              id: item.id,
+              modifiers: item.modifiers ?? [],
+              product: { name: item.product.name },
+              quantity: item.quantity,
+              unitPrice: item.unitPrice,
+            })),
+            paymentMethod: selectedMethod,
+            table: order.table,
+            totalAmount: total,
+            waitress: order.waitress,
+          },
+          settings: receiptSettings,
+        });
       },
       onError: (err, vars, ctx) => {
         paymentOptimistic.onError(err, vars, ctx);

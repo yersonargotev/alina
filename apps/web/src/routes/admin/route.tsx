@@ -21,6 +21,7 @@ import {
   LogOut,
   Menu,
   Package,
+  Receipt,
   Tags,
   Users,
 } from "lucide-react";
@@ -50,6 +51,12 @@ const NAV_LINKS = [
     to: "/admin/notificaciones",
     label: "Notificaciones",
     icon: Bell,
+    exact: false,
+  },
+  {
+    to: "/admin/comprobante",
+    label: "Comprobante",
+    icon: Receipt,
     exact: false,
   },
   { to: "/admin/usuarios", label: "Usuarios", icon: Users, exact: false },

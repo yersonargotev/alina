@@ -8,6 +8,7 @@ export interface CajaOrderItem {
   deliveryStatus: string;
   fulfillmentMode: string;
   id: string;
+  modifiers: Array<{ name: string; priceDelta: number }>;
   notes: string | null;
   preparationStatus: string;
   product: {
