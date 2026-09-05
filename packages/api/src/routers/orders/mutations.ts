@@ -790,6 +790,7 @@ export const ordersMutations = {
             totalAmount,
             cashierId: ctx.session.user.id,
             paymentMethod: input.paymentMethod,
+            paidAt: new Date(),
           })
           .where(eq(order.id, input.orderId))
           .returning();

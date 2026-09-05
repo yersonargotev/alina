@@ -25,6 +25,7 @@ import { Route as AdminIndexRouteImport } from './routes/admin/index'
 import { Route as TrpcSplatRouteImport } from './routes/trpc/$'
 import { Route as MeseraNuevoPedidoRouteImport } from './routes/mesera/nuevo-pedido'
 import { Route as CajaHistorialRouteImport } from './routes/caja/historial'
+import { Route as CajaCierreRouteImport } from './routes/caja/cierre'
 import { Route as AdminUsuariosRouteImport } from './routes/admin/usuarios'
 import { Route as AdminReportesRouteImport } from './routes/admin/reportes'
 import { Route as AdminProductosRouteImport } from './routes/admin/productos'
@@ -116,6 +117,11 @@ const CajaHistorialRoute = CajaHistorialRouteImport.update({
   path: '/historial',
   getParentRoute: () => CajaRouteRoute,
 } as any)
+const CajaCierreRoute = CajaCierreRouteImport.update({
+  id: '/cierre',
+  path: '/cierre',
+  getParentRoute: () => CajaRouteRoute,
+} as any)
 const AdminUsuariosRoute = AdminUsuariosRouteImport.update({
   id: '/usuarios',
   path: '/usuarios',
@@ -185,6 +191,7 @@ export interface FileRoutesByFullPath {
   '/admin/productos': typeof AdminProductosRoute
   '/admin/reportes': typeof AdminReportesRoute
   '/admin/usuarios': typeof AdminUsuariosRoute
+  '/caja/cierre': typeof CajaCierreRoute
   '/caja/historial': typeof CajaHistorialRoute
   '/mesera/nuevo-pedido': typeof MeseraNuevoPedidoRoute
   '/trpc/$': typeof TrpcSplatRoute
@@ -209,6 +216,7 @@ export interface FileRoutesByTo {
   '/admin/productos': typeof AdminProductosRoute
   '/admin/reportes': typeof AdminReportesRoute
   '/admin/usuarios': typeof AdminUsuariosRoute
+  '/caja/cierre': typeof CajaCierreRoute
   '/caja/historial': typeof CajaHistorialRoute
   '/mesera/nuevo-pedido': typeof MeseraNuevoPedidoRoute
   '/trpc/$': typeof TrpcSplatRoute
@@ -238,6 +246,7 @@ export interface FileRoutesById {
   '/admin/productos': typeof AdminProductosRoute
   '/admin/reportes': typeof AdminReportesRoute
   '/admin/usuarios': typeof AdminUsuariosRoute
+  '/caja/cierre': typeof CajaCierreRoute
   '/caja/historial': typeof CajaHistorialRoute
   '/mesera/nuevo-pedido': typeof MeseraNuevoPedidoRoute
   '/trpc/$': typeof TrpcSplatRoute
@@ -268,6 +277,7 @@ export interface FileRouteTypes {
     | '/admin/productos'
     | '/admin/reportes'
     | '/admin/usuarios'
+    | '/caja/cierre'
     | '/caja/historial'
     | '/mesera/nuevo-pedido'
     | '/trpc/$'
@@ -292,6 +302,7 @@ export interface FileRouteTypes {
     | '/admin/productos'
     | '/admin/reportes'
     | '/admin/usuarios'
+    | '/caja/cierre'
     | '/caja/historial'
     | '/mesera/nuevo-pedido'
     | '/trpc/$'
@@ -320,6 +331,7 @@ export interface FileRouteTypes {
     | '/admin/productos'
     | '/admin/reportes'
     | '/admin/usuarios'
+    | '/caja/cierre'
     | '/caja/historial'
     | '/mesera/nuevo-pedido'
     | '/trpc/$'
@@ -459,6 +471,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof CajaHistorialRouteImport
       parentRoute: typeof CajaRouteRoute
     }
+    '/caja/cierre': {
+      id: '/caja/cierre'
+      path: '/cierre'
+      fullPath: '/caja/cierre'
+      preLoaderRoute: typeof CajaCierreRouteImport
+      parentRoute: typeof CajaRouteRoute
+    }
     '/admin/usuarios': {
       id: '/admin/usuarios'
       path: '/usuarios'
@@ -561,11 +580,13 @@ const AdminRouteRouteWithChildren = AdminRouteRoute._addFileChildren(
 )
 
 interface CajaRouteRouteChildren {
+  CajaCierreRoute: typeof CajaCierreRoute
   CajaHistorialRoute: typeof CajaHistorialRoute
   CajaIndexRoute: typeof CajaIndexRoute
 }
 
 const CajaRouteRouteChildren: CajaRouteRouteChildren = {
+  CajaCierreRoute: CajaCierreRoute,
   CajaHistorialRoute: CajaHistorialRoute,
   CajaIndexRoute: CajaIndexRoute,
 }

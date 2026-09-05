@@ -21,7 +21,7 @@ import { Client } from 'pg';
 import { readFileSync } from 'fs';
 const c = new Client({ connectionString: process.env.DATABASE_URL });
 await c.connect();
-for (const f of ['src/migrations/0001_admin_plugin.sql','src/migrations/0003_enable_orders_realtime.sql']) {
+for (const f of ['src/migrations/0001_admin_plugin.sql','src/migrations/0003_enable_orders_realtime.sql','src/migrations/0005_cash_shifts.sql']) {
   await c.query(readFileSync(f,'utf8').replaceAll('--> statement-breakpoint',';'));
 }
 await c.end();

@@ -40,6 +40,11 @@ export const deliveryStatusEnum = pgEnum("delivery_status", [
   "delivered",
 ]);
 
+export const cashShiftStatusEnum = pgEnum("cash_shift_status", [
+  "open",
+  "closed",
+]);
+
 export const notificationEventEnum = pgEnum("notification_event", [
   "order_created",
   "items_added",
