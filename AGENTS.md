@@ -139,12 +139,12 @@ bun -F @alina/db seed:users
 
 This creates the following users with password `Alina.312`:
 
-| Email | Role |
-| --- | --- |
-| admin@alina.com | admin |
-| mesera@alina.com | mesera |
-| cocina@alina.com | cocina |
-| caja@alina.com | caja |
+| Email            | Role   |
+| ---------------- | ------ |
+| <admin@alina.com>  | admin  |
+| <mesera@alina.com> | mesera |
+| <cocina@alina.com> | cocina |
+| <caja@alina.com>   | caja   |
 
 ### Commands
 
@@ -164,3 +164,9 @@ bun -F web test:e2e:report
 - `bun -F @alina/db seed:users` is DESTRUCTIVE: it truncates `order_item_modifier`, `order_item`, and `order` before recreating the 4 test users.
 - `apps/web/e2e/global-setup.ts` is also destructive for transactional order data before each Playwright run.
 - Never point these commands at a shared or production database.
+
+---
+
+## Local Supabase
+
+Local stack setup, cloud↔local `.env` switch, and shutdown live in `docs/local-dev.md`. Reach for it when starting the local stack, changing which database `.env` points to, or after `supabase db reset`.

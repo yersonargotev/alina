@@ -31,6 +31,7 @@ import { Route as AdminProductosRouteImport } from './routes/admin/productos'
 import { Route as AdminOrdenesRouteImport } from './routes/admin/ordenes'
 import { Route as AdminNotificacionesRouteImport } from './routes/admin/notificaciones'
 import { Route as AdminMesasRouteImport } from './routes/admin/mesas'
+import { Route as AdminComprobanteRouteImport } from './routes/admin/comprobante'
 import { Route as AdminCategoriasRouteImport } from './routes/admin/categorias'
 import { Route as MeseraMesaTableIdRouteImport } from './routes/mesera/mesa.$tableId'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
@@ -145,6 +146,11 @@ const AdminMesasRoute = AdminMesasRouteImport.update({
   path: '/mesas',
   getParentRoute: () => AdminRouteRoute,
 } as any)
+const AdminComprobanteRoute = AdminComprobanteRouteImport.update({
+  id: '/comprobante',
+  path: '/comprobante',
+  getParentRoute: () => AdminRouteRoute,
+} as any)
 const AdminCategoriasRoute = AdminCategoriasRouteImport.update({
   id: '/categorias',
   path: '/categorias',
@@ -172,6 +178,7 @@ export interface FileRoutesByFullPath {
   '/robots.txt': typeof RobotsDottxtRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/admin/categorias': typeof AdminCategoriasRoute
+  '/admin/comprobante': typeof AdminComprobanteRoute
   '/admin/mesas': typeof AdminMesasRoute
   '/admin/notificaciones': typeof AdminNotificacionesRoute
   '/admin/ordenes': typeof AdminOrdenesRoute
@@ -195,6 +202,7 @@ export interface FileRoutesByTo {
   '/robots.txt': typeof RobotsDottxtRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/admin/categorias': typeof AdminCategoriasRoute
+  '/admin/comprobante': typeof AdminComprobanteRoute
   '/admin/mesas': typeof AdminMesasRoute
   '/admin/notificaciones': typeof AdminNotificacionesRoute
   '/admin/ordenes': typeof AdminOrdenesRoute
@@ -223,6 +231,7 @@ export interface FileRoutesById {
   '/robots.txt': typeof RobotsDottxtRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/admin/categorias': typeof AdminCategoriasRoute
+  '/admin/comprobante': typeof AdminComprobanteRoute
   '/admin/mesas': typeof AdminMesasRoute
   '/admin/notificaciones': typeof AdminNotificacionesRoute
   '/admin/ordenes': typeof AdminOrdenesRoute
@@ -252,6 +261,7 @@ export interface FileRouteTypes {
     | '/robots.txt'
     | '/sitemap.xml'
     | '/admin/categorias'
+    | '/admin/comprobante'
     | '/admin/mesas'
     | '/admin/notificaciones'
     | '/admin/ordenes'
@@ -275,6 +285,7 @@ export interface FileRouteTypes {
     | '/robots.txt'
     | '/sitemap.xml'
     | '/admin/categorias'
+    | '/admin/comprobante'
     | '/admin/mesas'
     | '/admin/notificaciones'
     | '/admin/ordenes'
@@ -302,6 +313,7 @@ export interface FileRouteTypes {
     | '/robots.txt'
     | '/sitemap.xml'
     | '/admin/categorias'
+    | '/admin/comprobante'
     | '/admin/mesas'
     | '/admin/notificaciones'
     | '/admin/ordenes'
@@ -489,6 +501,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminMesasRouteImport
       parentRoute: typeof AdminRouteRoute
     }
+    '/admin/comprobante': {
+      id: '/admin/comprobante'
+      path: '/comprobante'
+      fullPath: '/admin/comprobante'
+      preLoaderRoute: typeof AdminComprobanteRouteImport
+      parentRoute: typeof AdminRouteRoute
+    }
     '/admin/categorias': {
       id: '/admin/categorias'
       path: '/categorias'
@@ -515,6 +534,7 @@ declare module '@tanstack/react-router' {
 
 interface AdminRouteRouteChildren {
   AdminCategoriasRoute: typeof AdminCategoriasRoute
+  AdminComprobanteRoute: typeof AdminComprobanteRoute
   AdminMesasRoute: typeof AdminMesasRoute
   AdminNotificacionesRoute: typeof AdminNotificacionesRoute
   AdminOrdenesRoute: typeof AdminOrdenesRoute
@@ -526,6 +546,7 @@ interface AdminRouteRouteChildren {
 
 const AdminRouteRouteChildren: AdminRouteRouteChildren = {
   AdminCategoriasRoute: AdminCategoriasRoute,
+  AdminComprobanteRoute: AdminComprobanteRoute,
   AdminMesasRoute: AdminMesasRoute,
   AdminNotificacionesRoute: AdminNotificacionesRoute,
   AdminOrdenesRoute: AdminOrdenesRoute,
