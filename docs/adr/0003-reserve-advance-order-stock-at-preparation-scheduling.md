@@ -1,0 +1,3 @@
+# Reserve advance-order stock when preparation is scheduled
+
+Alina records requirements and shortages when an encargo is confirmed, then reserves existing quantities when the responsible person schedules preparation, as accepted in Q11 of [issue #3](https://github.com/yersonargotev/alina/issues/3). This separates future demand from allocation of shared current stock, allowing confirmation to capture what must be supplied without immediately making that stock unavailable to other sales. Recording preparation consumes the ingredients and resolves their reservations; neither confirmation nor reservation is itself physical consumption.

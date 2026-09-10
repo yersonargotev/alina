@@ -1,0 +1,5 @@
+# Unify inventory independently of menu fulfillment
+
+The user selected a common inventory model for resale goods and ingredients, with sellable products linked to stock items through recipes or single-component consumption mappings and a common movement ledger. This replaces the proposed split between product stock and ingredient stock because shared purchases, counts, corrections, and components should have one inventory identity, independent of kitchen routing. The architecture is accepted. Posting events, costing, preparation batches, permissions, and migration behavior were subsequently settled in the [canonical specification for issue #3](../specs/unified-inventory.md); no inventory implementation is implied by this decision.
+
+Alina's domain includes coffee service, bakery production, customized cakes, and breakfasts. The user confirmed that all lines draw from the same stocks and that advance orders can contain any products, not only cakes. The original restaurant-only framing and example menu do not define Alina's operational requirements; concrete ingredient identities, portion yields, and advance-payment amounts are configurable business data.

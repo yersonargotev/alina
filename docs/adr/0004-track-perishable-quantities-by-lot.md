@@ -1,0 +1,3 @@
+# Track applicable ingredient and prepared-product quantities by lot
+
+Alina includes lot and expiry tracking for applicable ingredients and prepared products from this implementation, as accepted in Q16 of [issue #3](https://github.com/yersonargotev/alina/issues/3). Different receipts or preparations of one article can have different dates, so one article-level expiry date cannot explain the quantities remaining or support useful upcoming-expiry alerts. Q17–Q18 subsequently require blocking expired lots while retaining physical quantities until explicit removal, and allocating eligible lots by earliest expiry with revalidation for planned use or handover.

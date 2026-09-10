@@ -1,0 +1,3 @@
+# Separate physical lot selection from material valuation
+
+Alina allocates eligible stock by earliest expiry while valuing each shared stock item with a moving weighted-average cost, as accepted in Q18–Q19 of [issue #3](https://github.com/yersonargotev/alina/issues/3). This preserves physical lot traceability while using one quantity-weighted material valuation across receipts, rather than equating a selected lot's purchase price with every consumption cost. Receipts retain their purchase costs, movements retain their posted valuation, and current recipe estimates use ingredient and packaging material costs; later price or cost changes do not rewrite historical movement values or turn margin over materials into total business profit.

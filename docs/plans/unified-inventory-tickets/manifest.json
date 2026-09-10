@@ -1,0 +1,190 @@
+{
+  "status": "published_verified",
+  "parent": "https://github.com/yersonargotev/alina/issues/3",
+  "label": "ready-for-agent",
+  "tickets": [
+    {
+      "id": "T01",
+      "title": "Preserve catalog price history and agreed receipt amounts",
+      "file": "01-price-history-and-receipt-integrity.md",
+      "blocked_by": [],
+      "issue_url": "https://github.com/yersonargotev/alina/issues/4",
+      "issue_number": 4,
+      "issue_database_id": 5415646073,
+      "blocked_by_issues": []
+    },
+    {
+      "id": "T02",
+      "title": "Receive exact stock quantities with lots and purchase costs",
+      "file": "02-stock-receipts-lots-and-valuation.md",
+      "blocked_by": ["T01"],
+      "issue_url": "https://github.com/yersonargotev/alina/issues/5",
+      "issue_number": 5,
+      "issue_database_id": 5415646601,
+      "blocked_by_issues": [4]
+    },
+    {
+      "id": "T03",
+      "title": "Record waste and own consumption against physical stock",
+      "file": "03-waste-and-own-consumption.md",
+      "blocked_by": ["T02"],
+      "issue_url": "https://github.com/yersonargotev/alina/issues/6",
+      "issue_number": 6,
+      "issue_database_id": 5415647246,
+      "blocked_by_issues": [5]
+    },
+    {
+      "id": "T04",
+      "title": "Sell existing stock with FEFO reservations and one handover debit",
+      "file": "04-direct-stock-orders-and-reservations.md",
+      "blocked_by": ["T03"],
+      "issue_url": "https://github.com/yersonargotev/alina/issues/7",
+      "issue_number": 7,
+      "issue_database_id": 5415648080,
+      "blocked_by_issues": [6]
+    },
+    {
+      "id": "T05",
+      "title": "Reconcile counts and correct lot dates or current valuation",
+      "file": "05-counts-date-and-valuation-corrections.md",
+      "blocked_by": ["T04"],
+      "issue_url": "https://github.com/yersonargotev/alina/issues/8",
+      "issue_number": 8,
+      "issue_database_id": 5415648715,
+      "blocked_by_issues": [7]
+    },
+    {
+      "id": "T06",
+      "title": "Configure versioned recipes, options, and material estimates",
+      "file": "06-versioned-recipes-and-options.md",
+      "blocked_by": ["T02"],
+      "issue_url": "https://github.com/yersonargotev/alina/issues/9",
+      "issue_number": 9,
+      "issue_database_id": 5415649661,
+      "blocked_by_issues": [5]
+    },
+    {
+      "id": "T07",
+      "title": "Record production, work in progress, and actual output",
+      "file": "07-production-and-actual-output.md",
+      "blocked_by": ["T04", "T06"],
+      "issue_url": "https://github.com/yersonargotev/alina/issues/10",
+      "issue_number": 10,
+      "issue_database_id": 5415650429,
+      "blocked_by_issues": [7, 9]
+    },
+    {
+      "id": "T08",
+      "title": "Serve recipe orders through preparation, output, and cancellation",
+      "file": "08-immediate-recipe-service.md",
+      "blocked_by": ["T07"],
+      "issue_url": "https://github.com/yersonargotev/alina/issues/11",
+      "issue_number": 11,
+      "issue_database_id": 5415651165,
+      "blocked_by_issues": [10]
+    },
+    {
+      "id": "T09",
+      "title": "Convert whole products into portions and sell the resulting stock",
+      "file": "09-whole-to-portions.md",
+      "blocked_by": ["T07"],
+      "issue_url": "https://github.com/yersonargotev/alina/issues/12",
+      "issue_number": 12,
+      "issue_database_id": 5415651981,
+      "blocked_by_issues": [10]
+    },
+    {
+      "id": "T10",
+      "title": "Confirm any-product encargos with agreed prices and future demand",
+      "file": "10-advance-order-agreements.md",
+      "blocked_by": ["T06"],
+      "issue_url": "https://github.com/yersonargotev/alina/issues/13",
+      "issue_number": 13,
+      "issue_database_id": 5415652648,
+      "blocked_by_issues": [9]
+    },
+    {
+      "id": "T11",
+      "title": "Record advances and balance collections in cash history",
+      "file": "11-advance-payments-and-cash-events.md",
+      "blocked_by": ["T10"],
+      "issue_url": "https://github.com/yersonargotev/alina/issues/14",
+      "issue_number": 14,
+      "issue_database_id": 5415653507,
+      "blocked_by_issues": [13]
+    },
+    {
+      "id": "T12",
+      "title": "Schedule encargo stock and record assigned production",
+      "file": "12-schedule-and-produce-encargos.md",
+      "blocked_by": ["T07", "T10"],
+      "issue_url": "https://github.com/yersonargotev/alina/issues/15",
+      "issue_number": 15,
+      "issue_database_id": 5415654201,
+      "blocked_by_issues": [10, 13]
+    },
+    {
+      "id": "T13",
+      "title": "Cancel an unprepared encargo with authorized refund or retention",
+      "file": "13-unprepared-cancellation-and-refunds.md",
+      "blocked_by": ["T11", "T12"],
+      "issue_url": "https://github.com/yersonargotev/alina/issues/16",
+      "issue_number": 16,
+      "issue_database_id": 5415655191,
+      "blocked_by_issues": [14, 15]
+    },
+    {
+      "id": "T14",
+      "title": "Revise quotations and partially cancel unprepared quantities",
+      "file": "14-quote-revisions-and-unprepared-partial-cancellation.md",
+      "blocked_by": ["T13"],
+      "issue_url": "https://github.com/yersonargotev/alina/issues/17",
+      "issue_number": 17,
+      "issue_database_id": 5415656045,
+      "blocked_by_issues": [16]
+    },
+    {
+      "id": "T15",
+      "title": "Resolve prepared encargo changes with mixed disposition and settlement",
+      "file": "15-prepared-revisions-and-mixed-disposition.md",
+      "blocked_by": ["T08", "T14"],
+      "issue_url": "https://github.com/yersonargotev/alina/issues/18",
+      "issue_number": 18,
+      "issue_database_id": 5415656886,
+      "blocked_by_issues": [11, 17]
+    },
+    {
+      "id": "T16",
+      "title": "Complete pickup or home delivery only after full payment",
+      "file": "16-paid-pickup-and-home-handover.md",
+      "blocked_by": ["T15"],
+      "issue_url": "https://github.com/yersonargotev/alina/issues/19",
+      "issue_number": 19,
+      "issue_database_id": 5415657796,
+      "blocked_by_issues": [18]
+    },
+    {
+      "id": "T17",
+      "title": "Report reconciled usage, variance, and historical material margins",
+      "file": "17-usage-variance-and-material-margins.md",
+      "blocked_by": ["T05", "T09", "T16"],
+      "issue_url": "https://github.com/yersonargotev/alina/issues/20",
+      "issue_number": 20,
+      "issue_database_id": 5415658563,
+      "blocked_by_issues": [8, 12, 19]
+    },
+    {
+      "id": "T18",
+      "title": "Rehearse full cutover and remove obsolete stock paths",
+      "file": "18-cutover-rehearsal-and-legacy-removal.md",
+      "blocked_by": ["T17"],
+      "issue_url": "https://github.com/yersonargotev/alina/issues/21",
+      "issue_number": 21,
+      "issue_database_id": 5415659543,
+      "blocked_by_issues": [20]
+    }
+  ],
+  "approval_date": "2026-09-10",
+  "published_at": "2026-09-10T18:03:09.985514+00:00",
+  "native_subissues": true
+}
