@@ -1,0 +1,3 @@
+# Record production separately from the sale of its output
+
+Alina will explicitly record production for products prepared for later sale, consuming the recipe inputs and receiving the quantities obtained. Subsequent sales, waste, or own consumption remove the prepared products rather than consuming those inputs again, which preserves the relationship between ingredient use and finished stock. The user accepted this behavior during the inventory interview; reservations and the posting event for immediate preparation were subsequently settled as separate decisions in the [canonical specification for issue #3](../specs/unified-inventory.md).
