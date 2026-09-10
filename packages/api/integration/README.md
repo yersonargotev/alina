@@ -56,3 +56,8 @@ The configured `bun run check-types` currently checks only `@alina/ui`. Direct
 API and web `tsc --noEmit` checks have existing baseline diagnostics; the pricing
 change was compared against `82d356f` and introduced none. CI retains the configured
 check and executes the full unit, real-procedure and browser suites separately.
+
+CI runs each tracked unit-test file in its own Bun process, with explicit dummy
+web environment values and environment-file loading disabled. Existing module
+mocks otherwise leak between files, and filesystem-dependent discovery order can
+hide that leakage locally. This also keeps SEO tests independent of a local `.env`.

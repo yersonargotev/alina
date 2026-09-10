@@ -80,6 +80,7 @@ mock.module("@alina/db", () => ({
 }));
 
 mock.module("@alina/db/schema", () => ({
+  storeSettings: { id: "storeSettings.id" },
   order: {
     id: "order.id",
     status: "order.status",
