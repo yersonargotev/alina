@@ -1,4 +1,10 @@
 import { Button } from "@alina/ui/components/button";
+import {
+  Field,
+  FieldDescription,
+  FieldGroup,
+  FieldLabel,
+} from "@alina/ui/components/field";
 import { Input } from "@alina/ui/components/input";
 import { Label } from "@alina/ui/components/label";
 import { ResponsiveDialog } from "@alina/ui/components/responsive-dialog";
@@ -27,9 +33,12 @@ interface ProductFormDialogProps {
   form: ProductFormData;
   isPending: boolean;
   onOpenChange: (open: boolean) => void;
+  onPriceChangeReason: (reason: string) => void;
   onSetForm: (updater: (prev: ProductFormData) => ProductFormData) => void;
   onSubmit: (e: React.FormEvent) => void;
   open: boolean;
+  priceChanged: boolean;
+  priceChangeReason: string;
 }
 
 interface FulfillmentModeFieldProps {
@@ -78,6 +87,9 @@ export function ProductFormDialog({
   onSubmit,
   isPending,
   categories,
+  priceChangeReason,
+  priceChanged,
+  onPriceChangeReason,
 }: ProductFormDialogProps) {
   const submitButton = (
     <Button
@@ -131,6 +143,29 @@ export function ProductFormDialog({
             value={form.price}
           />
         </div>
+
+        {editingId ? (
+          <FieldGroup>
+            <Field data-disabled={isPending}>
+              <FieldLabel htmlFor="product-price-reason">
+                {priceChanged
+                  ? "Motivo del cambio de precio"
+                  : "Motivo del cambio de precio (opcional)"}
+              </FieldLabel>
+              <Input
+                disabled={isPending}
+                id="product-price-reason"
+                maxLength={500}
+                onChange={(event) => onPriceChangeReason(event.target.value)}
+                required={priceChanged}
+                value={priceChangeReason}
+              />
+              <FieldDescription>
+                Obligatorio únicamente si cambia el precio.
+              </FieldDescription>
+            </Field>
+          </FieldGroup>
+        ) : null}
 
         <div className="grid gap-1.5">
           <Label htmlFor="product-category">Categoria</Label>

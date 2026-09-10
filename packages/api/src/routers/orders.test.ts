@@ -1209,7 +1209,7 @@ describe("orders.updateItemStatus", () => {
 
 describe("orders.getActive", () => {
   it("allows any authenticated role to get active orders", async () => {
-    mockQueryResults.orderMany = [{ id: UUID, status: "pending" }];
+    mockQueryResults.orderMany = [{ id: UUID, status: "pending", items: [] }];
 
     for (const role of ["admin", "mesera", "cocina", "caja"]) {
       const caller = createCaller(role);

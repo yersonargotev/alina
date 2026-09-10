@@ -9,7 +9,9 @@
       "default": "./src/*.ts"
     }
   },
-  "scripts": {},
+  "scripts": {
+    "test:integration": "bun integration/run.ts"
+  },
   "dependencies": {
     "@alina/auth": "workspace:*",
     "@alina/db": "workspace:*",

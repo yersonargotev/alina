@@ -56,6 +56,9 @@ export const orderItem = pgTable(
       .references(() => product.id),
     quantity: integer("quantity").notNull().default(1),
     unitPrice: integer("unit_price").notNull(),
+    currency: text("currency").notNull().default("USD"),
+    productName: text("product_name"),
+    productDescription: text("product_description"),
     fulfillmentMode: fulfillmentModeEnum("fulfillment_mode")
       .default("kitchen_required")
       .notNull(),

@@ -21,12 +21,14 @@ export function ProductCard({
   product,
   categoryName,
   onEdit,
+  onHistory,
   onModifiers,
   onToggleAvailability,
   togglePending,
 }: {
   categoryName: string;
   onEdit: () => void;
+  onHistory?: () => void;
   onModifiers: () => void;
   onToggleAvailability: () => void;
   product: {
@@ -79,6 +81,16 @@ export function ProductCard({
         ) : null}
 
         <div className="flex flex-wrap gap-2">
+          {onHistory ? (
+            <Button
+              className="min-h-11"
+              onClick={onHistory}
+              size="sm"
+              variant="outline"
+            >
+              Historial de precios
+            </Button>
+          ) : null}
           <Button
             className="min-h-11"
             onClick={onEdit}

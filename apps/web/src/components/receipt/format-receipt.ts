@@ -39,10 +39,8 @@ interface ItemLineInput {
 }
 
 export const itemLineTotal = ({
-  modifiers,
   quantity,
   unitPrice,
 }: ItemLineInput): number => {
-  const modifierTotal = modifiers.reduce((sum, m) => sum + m.priceDelta, 0);
-  return quantity * (unitPrice + modifierTotal);
+  return quantity * unitPrice;
 };

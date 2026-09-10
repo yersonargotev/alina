@@ -32,6 +32,10 @@ test("caja processes payment and closes an order", async ({ page }) => {
 
   await page.goto("/caja/historial");
   await expect(page).toHaveURL(HISTORIAL_URL);
-  await expect(page.getByText(catalog.tableLabel)).toBeVisible();
-  await expect(page.getByText(catalog.productName)).toBeVisible();
+  const newestReceipt = page
+    .locator("[data-slot='card']")
+    .filter({ hasText: catalog.productName })
+    .first();
+  await expect(newestReceipt.getByText(catalog.tableLabel)).toBeVisible();
+  await expect(newestReceipt.getByText(catalog.productName)).toBeVisible();
 });

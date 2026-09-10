@@ -113,9 +113,9 @@ export function ReceiptTicket({ order, settings }: ReceiptTicketProps) {
                     className="receipt-row receipt-modifier"
                     key={`${item.id}-${m.name}-${m.priceDelta}`}
                   >
-                    <span>{`+ ${m.name}`}</span>
+                    <span>{m.name}</span>
                     <span>
-                      {formatSignedPrice(m.priceDelta * item.quantity)}
+                      {`${formatSignedPrice(m.priceDelta * item.quantity)} (incluido)`}
                     </span>
                   </div>
                 ))}

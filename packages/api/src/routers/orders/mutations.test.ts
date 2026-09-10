@@ -101,6 +101,7 @@ const mockDb = {
 mock.module("@alina/db", () => ({ db: mockDb }));
 
 mock.module("@alina/db/schema", () => ({
+  storeSettings: { id: "storeSettings.id" },
   notification: { id: "notification.id" },
   notificationConfig: {
     event: "notificationConfig.event",

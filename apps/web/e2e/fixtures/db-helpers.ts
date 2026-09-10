@@ -10,6 +10,7 @@ import {
   category,
   order,
   orderItem,
+  priceHistory,
   product,
   storeTable,
   user,
@@ -124,6 +125,7 @@ export async function seedOrder(
       productId: catalog.productId,
       quantity: 1,
       unitPrice: catalog.productPrice,
+      productName: catalog.productName,
       fulfillmentMode: "kitchen_required",
       preparationStatus: opts.preparationStatus ?? "pending",
       deliveryStatus: opts.deliveryStatus ?? "pending",
@@ -138,7 +140,14 @@ export async function seedOrder(
  * Silently no-ops if the product doesn't exist.
  */
 export async function deleteProductByName(name: string): Promise<void> {
-  await db.delete(product).where(eq(product.name, name));
+  const rows = await db
+    .select({ id: product.id })
+    .from(product)
+    .where(eq(product.name, name));
+  for (const row of rows) {
+    await db.delete(priceHistory).where(eq(priceHistory.productId, row.id));
+    await db.delete(product).where(eq(product.id, row.id));
+  }
 }
 
 /**

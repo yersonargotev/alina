@@ -1,0 +1,244 @@
+import { randomUUID } from "node:crypto";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { resolve } from "node:path";
+import { sleep, spawn, spawnSync } from "bun";
+import { z } from "zod";
+
+const e2e = process.argv.includes("--e2e");
+const serve = process.argv.includes("--serve") || e2e;
+const baseURL = serve ? "http://localhost:3104" : "http://localhost:3001";
+const root = resolve(import.meta.dir, "../../..");
+const name = `alina-procedure-${randomUUID()}`;
+const directory = await mkdtemp(`${tmpdir()}/alina-procedure-`);
+const database = "alina_disposable_test";
+const password = randomUUID();
+let containerId: string | undefined;
+
+async function command(args: string[], env?: Record<string, string>) {
+  const result = spawn(args, {
+    cwd: directory,
+    env: env ?? process.env,
+    stdout: "pipe",
+    stderr: "pipe",
+  });
+  const [stdout, stderr, exitCode] = await Promise.all([
+    new Response(result.stdout).text(),
+    new Response(result.stderr).text(),
+    result.exited,
+  ]);
+  if (exitCode !== 0) {
+    throw new Error(`${args[0]} failed: ${stderr}`);
+  }
+  return stdout.trim();
+}
+
+async function cleanup() {
+  if (containerId) {
+    const label = await command([
+      "docker",
+      "inspect",
+      "--format",
+      '{{ index .Config.Labels "alina.procedure-test" }}',
+      containerId,
+    ]);
+    if (label !== name) {
+      throw new Error(
+        "Refusing cleanup: disposable container identity did not match"
+      );
+    }
+    await command(["docker", "stop", containerId]);
+  }
+  await rm(directory, { recursive: true, force: true });
+}
+
+try {
+  containerId = await command([
+    "docker",
+    "run",
+    "--detach",
+    "--rm",
+    "--name",
+    name,
+    "--label",
+    `alina.procedure-test=${name}`,
+    "-e",
+    `POSTGRES_PASSWORD=${password}`,
+    "-e",
+    `POSTGRES_DB=${database}`,
+    "-p",
+    "127.0.0.1::5432",
+    "postgres:17-alpine",
+  ]);
+  const inspect = z
+    .array(
+      z.object({
+        Config: z.object({ Labels: z.record(z.string(), z.string()) }),
+        NetworkSettings: z.object({
+          Ports: z.object({
+            "5432/tcp": z
+              .array(
+                z.object({
+                  HostIp: z.string(),
+                  HostPort: z.string().regex(/^\d+$/),
+                })
+              )
+              .nonempty(),
+          }),
+        }),
+      })
+    )
+    .nonempty()
+    .parse(JSON.parse(await command(["docker", "inspect", containerId])))[0];
+  if (!inspect) {
+    throw new Error("Disposable container inspection was empty");
+  }
+  const binding = inspect.NetworkSettings.Ports["5432/tcp"][0];
+  if (
+    !binding ||
+    inspect.Config.Labels["alina.procedure-test"] !== name ||
+    binding.HostIp !== "127.0.0.1"
+  ) {
+    throw new Error(
+      "Refusing setup: disposable container identity did not match"
+    );
+  }
+  let ready = false;
+  for (let attempt = 0; attempt < 60; attempt++) {
+    const result = spawnSync([
+      "docker",
+      "exec",
+      containerId,
+      "pg_isready",
+      "-U",
+      "postgres",
+      "-d",
+      database,
+    ]);
+    if (result.exitCode === 0) {
+      ready = true;
+      break;
+    }
+    await sleep(500);
+  }
+  if (!ready) {
+    throw new Error("Disposable PostgreSQL did not become ready");
+  }
+  const env = {
+    PATH: process.env.PATH ?? "",
+    HOME: process.env.HOME ?? "",
+    DATABASE_URL: `postgresql://postgres:${password}@127.0.0.1:${binding.HostPort}/${database}`,
+    ALINA_PROCEDURE_TEST: name,
+    BETTER_AUTH_SECRET: "disposable-test-secret-at-least-32-characters",
+    BETTER_AUTH_URL: baseURL,
+    CORS_ORIGIN: baseURL,
+    VITE_SITE_URL: baseURL,
+    VITE_SUPABASE_URL: "http://127.0.0.1:54321",
+    VITE_SUPABASE_ANON_KEY: "disposable-verification",
+    NODE_ENV: "test",
+    ALINA_BROWSER_MODE: e2e ? "e2e" : "manual",
+    ALINA_E2E_AUTH_DIR: resolve(directory, "auth"),
+  };
+  const config = resolve(directory, "drizzle.config.ts");
+  await writeFile(
+    config,
+    `export default ${JSON.stringify({
+      schema: resolve(root, "packages/db/src/schema/!(*.test).ts"),
+      dialect: "postgresql",
+      dbCredentials: { url: env.DATABASE_URL },
+    })};`
+  );
+  await command(
+    [
+      "bun",
+      resolve(root, "packages/db/node_modules/drizzle-kit/bin.cjs"),
+      "push",
+      `--config=${config}`,
+      "--force",
+    ],
+    env
+  );
+  if (serve) {
+    await command(
+      ["bun", resolve(import.meta.dir, "browser-fixtures.ts")],
+      env
+    );
+    const server = spawn(
+      [
+        "bun",
+        "run",
+        "--cwd",
+        resolve(root, "apps/web"),
+        "dev",
+        "--port",
+        "3104",
+        "--strictPort",
+      ],
+      {
+        cwd: directory,
+        env,
+        stdout: "inherit",
+        stderr: "inherit",
+      }
+    );
+    process.on("SIGINT", () => server.kill());
+    process.on("SIGTERM", () => server.kill());
+    process.stdout.write(
+      `Disposable browser verification: ${baseURL} (admin@alina.com / Alina.312)\n`
+    );
+    if (e2e) {
+      try {
+        let available = false;
+        for (let attempt = 0; attempt < 60; attempt++) {
+          try {
+            available = (await fetch(`${baseURL}/login`)).ok;
+          } catch {
+            available = false;
+          }
+          if (available) {
+            break;
+          }
+          await sleep(500);
+        }
+        if (!available) {
+          throw new Error("Disposable web server did not become ready");
+        }
+        const playwrightConfig = resolve(directory, "playwright.config.ts");
+        await writeFile(
+          playwrightConfig,
+          `import base from ${JSON.stringify(resolve(root, "apps/web/playwright.config.ts"))};
+export default { ...base, webServer: undefined, globalSetup: ${JSON.stringify(resolve(root, "apps/web/e2e/global-setup.ts"))}, testDir: ${JSON.stringify(resolve(root, "apps/web/e2e/specs"))}, projects: base.projects.map(p => p.name === 'setup' ? {...p, testDir: ${JSON.stringify(resolve(root, "apps/web/e2e/fixtures"))}} : p), use: {...base.use, baseURL: ${JSON.stringify(baseURL)}}, outputDir: ${JSON.stringify(resolve(directory, "test-results"))}, reporter: [['list']] };`
+        );
+        const tests = spawn(
+          [
+            "bun",
+            resolve(root, "apps/web/node_modules/@playwright/test/cli.js"),
+            "test",
+            "--config",
+            playwrightConfig,
+          ],
+          {
+            cwd: resolve(root, "apps/web"),
+            env,
+            stdout: "inherit",
+            stderr: "inherit",
+          }
+        );
+        process.exitCode = await tests.exited;
+      } finally {
+        server.kill();
+        await server.exited;
+      }
+    } else {
+      process.exitCode = await server.exited;
+    }
+  } else {
+    const run = spawn(
+      ["bun", "test", resolve(import.meta.dir, "pricing.integration.ts")],
+      { cwd: directory, env, stdout: "inherit", stderr: "inherit" }
+    );
+    process.exitCode = await run.exited;
+  }
+} finally {
+  await cleanup();
+}

@@ -25,4 +25,5 @@ export const ROLE_LANDING: Record<Role, string> = {
 
 export const ROLES: Role[] = ["admin", "mesera", "cocina", "caja"];
 
-export const authStatePath = (role: Role): string => `e2e/.auth/${role}.json`;
+export const authStatePath = (role: Role): string =>
+  `${process.env.ALINA_E2E_AUTH_DIR ?? "e2e/.auth"}/${role}.json`;
