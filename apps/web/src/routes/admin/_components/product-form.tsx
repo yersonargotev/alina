@@ -1,4 +1,10 @@
 import { Button } from "@alina/ui/components/button";
+import {
+  Field,
+  FieldDescription,
+  FieldGroup,
+  FieldLabel,
+} from "@alina/ui/components/field";
 import { Input } from "@alina/ui/components/input";
 import { Label } from "@alina/ui/components/label";
 import { ResponsiveDialog } from "@alina/ui/components/responsive-dialog";
@@ -31,6 +37,7 @@ interface ProductFormDialogProps {
   onSetForm: (updater: (prev: ProductFormData) => ProductFormData) => void;
   onSubmit: (e: React.FormEvent) => void;
   open: boolean;
+  priceChanged: boolean;
   priceChangeReason: string;
 }
 
@@ -81,6 +88,7 @@ export function ProductFormDialog({
   isPending,
   categories,
   priceChangeReason,
+  priceChanged,
   onPriceChangeReason,
 }: ProductFormDialogProps) {
   const submitButton = (
@@ -137,20 +145,26 @@ export function ProductFormDialog({
         </div>
 
         {editingId ? (
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="product-price-reason">
-              Motivo del cambio de precio (opcional)
-            </Label>
-            <Input
-              id="product-price-reason"
-              maxLength={500}
-              onChange={(event) => onPriceChangeReason(event.target.value)}
-              value={priceChangeReason}
-            />
-            <p className="text-muted-foreground text-xs">
-              Se registra únicamente si cambia el precio.
-            </p>
-          </div>
+          <FieldGroup>
+            <Field data-disabled={isPending}>
+              <FieldLabel htmlFor="product-price-reason">
+                {priceChanged
+                  ? "Motivo del cambio de precio"
+                  : "Motivo del cambio de precio (opcional)"}
+              </FieldLabel>
+              <Input
+                disabled={isPending}
+                id="product-price-reason"
+                maxLength={500}
+                onChange={(event) => onPriceChangeReason(event.target.value)}
+                required={priceChanged}
+                value={priceChangeReason}
+              />
+              <FieldDescription>
+                Obligatorio únicamente si cambia el precio.
+              </FieldDescription>
+            </Field>
+          </FieldGroup>
         ) : null}
 
         <div className="grid gap-1.5">

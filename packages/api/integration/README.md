@@ -36,7 +36,8 @@ New entries record their initial value and actor. Actual price changes append
 history in the same transaction as the catalog write, locking the edited row.
 Option and actor IDs remain in history even if those entities are later removed.
 Existing API callers may omit the newly optional reason; the UI reports missing
-reasons explicitly. Renames and unchanged-price edits do not fabricate price events.
+reasons explicitly, and requires a reason for price changes submitted by the new
+admin editors. Renames and unchanged-price edits do not fabricate price events.
 
 Order reads preserve the nested product response shape but project its name,
 description and base amount from the recorded agreement. A legacy missing name

@@ -173,6 +173,7 @@ test("later catalog edits change new lines but preserve old descriptions and pai
   const later = agreement.items.find((item) => item.quantity === 1);
   expect(earlier).toMatchObject({
     unitPrice: 600,
+    currency: "USD",
     product: { name: "Original coffee", description: "Original description" },
     modifiers: [{ name: "Oat", priceDelta: 100 }],
   });
@@ -219,6 +220,15 @@ test("failed history writes roll back the catalog price and concurrent edits for
       categoryId: category.id,
     })
   );
+  const group = await admin.products.createModifierGroup({
+    productId: product.id,
+    name: "Atomic options",
+  });
+  const option = await admin.products.createModifier({
+    groupId: required(group.id),
+    name: "Extra",
+    priceDelta: 50,
+  });
   // Fault injection only in the disposable database; assertions remain at public procedures.
   await db.execute(
     sql`CREATE FUNCTION reject_price_history() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'injected history failure'; END $$`
@@ -237,7 +247,21 @@ test("failed history writes roll back the catalog price and concurrent edits for
     ).toBe(500);
     expect(
       await admin.products.priceHistory({ productId: product.id })
-    ).toHaveLength(1);
+    ).toHaveLength(2);
+    await expect(
+      admin.products.updateModifier({
+        id: required(option).id,
+        priceDelta: 100,
+      })
+    ).rejects.toThrow();
+    const catalog = await admin.products.list({ onlyAvailable: false });
+    expect(
+      catalog.find((item) => item.id === product.id)?.modifierGroups[0]
+        ?.modifiers[0]?.priceDelta
+    ).toBe(50);
+    expect(
+      await admin.products.priceHistory({ productId: product.id })
+    ).toHaveLength(2);
   } finally {
     await db.execute(sql`DROP TRIGGER reject_history ON price_history`);
     await db.execute(sql`DROP FUNCTION reject_price_history()`);
@@ -255,7 +279,7 @@ test("failed history writes roll back the catalog price and concurrent edits for
     }),
   ]);
   const history = await admin.products.priceHistory({ productId: product.id });
-  expect(history).toHaveLength(3);
+  expect(history).toHaveLength(4);
   const first = history.find((entry) => entry.previousAmount === 500);
   expect(first).toBeDefined();
   const second = history.find(

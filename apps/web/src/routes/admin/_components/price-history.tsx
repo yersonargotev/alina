@@ -1,3 +1,8 @@
+import {
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+} from "@alina/ui/components/empty";
 import { formatPrice } from "@alina/ui/lib/utils";
 
 interface PriceHistoryEntry {
@@ -25,9 +30,11 @@ export function PriceHistoryEntries({
 }) {
   if (entries.length === 0) {
     return (
-      <p className="py-4 text-muted-foreground text-sm">
-        No hay precios registrados.
-      </p>
+      <Empty>
+        <EmptyHeader>
+          <EmptyDescription>No hay precios registrados.</EmptyDescription>
+        </EmptyHeader>
+      </Empty>
     );
   }
 

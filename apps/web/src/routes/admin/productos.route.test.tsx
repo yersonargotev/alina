@@ -206,14 +206,33 @@ beforeEach(async () => {
       open,
       onSetForm,
       onSubmit,
+      onPriceChangeReason,
     }: {
       form: { fulfillmentMode: string };
       open: boolean;
       onSetForm: (updater: (prev: any) => any) => void;
       onSubmit: (e: React.FormEvent) => void;
+      onPriceChangeReason: (reason: string) => void;
     }) =>
       open ? (
         <div>
+          <button onClick={() => onPriceChangeReason("   ")} type="button">
+            Motivo vacío
+          </button>
+          <button
+            onClick={() => onPriceChangeReason(" Nuevo menú ")}
+            type="button"
+          >
+            Indicar motivo
+          </button>
+          <button
+            onClick={() =>
+              onSetForm((prev) => ({ ...prev, name: "Nuevo nombre" }))
+            }
+            type="button"
+          >
+            Renombrar
+          </button>
           <span data-testid="fulfillment-mode">{form.fulfillmentMode}</span>
           <button
             onClick={() =>
@@ -299,6 +318,33 @@ describe("AdminProductos route wiring", () => {
     expect(mutationRecord.update[0]).toMatchObject({
       fulfillmentMode: "ready_to_serve",
       id: "prod-1",
+    });
+  });
+  it("requires a nonblank reason only when the product price changes", () => {
+    const view = render(<RouteComponent />);
+    fireEvent.click(view.getByRole("button", { name: "Editar" }));
+    fireEvent.click(view.getByRole("button", { name: "Preparar creación" }));
+    fireEvent.click(view.getByRole("button", { name: "Motivo vacío" }));
+    fireEvent.click(view.getByRole("button", { name: "Guardar producto" }));
+    expect(mutationRecord.update).toHaveLength(0);
+    fireEvent.click(view.getByRole("button", { name: "Indicar motivo" }));
+    fireEvent.click(view.getByRole("button", { name: "Guardar producto" }));
+    expect(mutationRecord.update).toHaveLength(1);
+    expect(mutationRecord.update[0]).toMatchObject({
+      price: 1250,
+      reason: "Nuevo menú",
+    });
+  });
+
+  it("allows renaming without a price change or reason", () => {
+    const view = render(<RouteComponent />);
+    fireEvent.click(view.getByRole("button", { name: "Editar" }));
+    fireEvent.click(view.getByRole("button", { name: "Renombrar" }));
+    fireEvent.click(view.getByRole("button", { name: "Guardar producto" }));
+    expect(mutationRecord.update).toHaveLength(1);
+    expect(mutationRecord.update[0]).toMatchObject({
+      name: "Nuevo nombre",
+      price: 850,
     });
   });
 });

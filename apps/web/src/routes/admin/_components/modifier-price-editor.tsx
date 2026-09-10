@@ -1,6 +1,6 @@
 import { Button } from "@alina/ui/components/button";
+import { Field, FieldGroup, FieldLabel } from "@alina/ui/components/field";
 import { Input } from "@alina/ui/components/input";
-import { Label } from "@alina/ui/components/label";
 import { formatPrice } from "@alina/ui/lib/utils";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
@@ -14,6 +14,7 @@ export function ModifierPriceEditor({ modifier }: { modifier: ModifierData }) {
   const [editing, setEditing] = useState(false);
   const [price, setPrice] = useState(formatPrice(modifier.priceDelta));
   const [reason, setReason] = useState("");
+  const priceChanged = Math.round(Number(price) * 100) !== modifier.priceDelta;
   const update = useMutation(
     trpc.products.updateModifier.mutationOptions({
       onSuccess: async () => {
@@ -59,6 +60,10 @@ export function ModifierPriceEditor({ modifier }: { modifier: ModifierData }) {
           toast.error("Ingresa un precio válido");
           return;
         }
+        if (priceChanged && !reason.trim()) {
+          toast.error("Indica el motivo del cambio de precio");
+          return;
+        }
         update.mutate({
           id: modifier.id,
           priceDelta,
@@ -66,32 +71,37 @@ export function ModifierPriceEditor({ modifier }: { modifier: ModifierData }) {
         });
       }}
     >
-      <div className="flex flex-col gap-1.5">
-        <Label htmlFor={`option-price-${modifier.id}`}>
-          Precio extra de {modifier.name} (USD)
-        </Label>
-        <Input
-          disabled={update.isPending}
-          id={`option-price-${modifier.id}`}
-          onChange={(event) => setPrice(event.target.value)}
-          required
-          step="0.01"
-          type="number"
-          value={price}
-        />
-      </div>
-      <div className="flex flex-col gap-1.5">
-        <Label htmlFor={`option-reason-${modifier.id}`}>
-          Motivo del cambio de precio (opcional)
-        </Label>
-        <Input
-          disabled={update.isPending}
-          id={`option-reason-${modifier.id}`}
-          maxLength={500}
-          onChange={(event) => setReason(event.target.value)}
-          value={reason}
-        />
-      </div>
+      <FieldGroup>
+        <Field data-disabled={update.isPending}>
+          <FieldLabel htmlFor={`option-price-${modifier.id}`}>
+            Precio extra de {modifier.name} (USD)
+          </FieldLabel>
+          <Input
+            disabled={update.isPending}
+            id={`option-price-${modifier.id}`}
+            onChange={(event) => setPrice(event.target.value)}
+            required
+            step="0.01"
+            type="number"
+            value={price}
+          />
+        </Field>
+        <Field data-disabled={update.isPending}>
+          <FieldLabel htmlFor={`option-reason-${modifier.id}`}>
+            {priceChanged
+              ? "Motivo del cambio de precio"
+              : "Motivo del cambio de precio (opcional)"}
+          </FieldLabel>
+          <Input
+            disabled={update.isPending}
+            id={`option-reason-${modifier.id}`}
+            maxLength={500}
+            onChange={(event) => setReason(event.target.value)}
+            required={priceChanged}
+            value={reason}
+          />
+        </Field>
+      </FieldGroup>
       <div className="flex gap-2">
         <Button disabled={update.isPending} size="sm" type="submit">
           {update.isPending ? "Guardando…" : "Guardar precio"}

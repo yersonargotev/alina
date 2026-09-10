@@ -33,6 +33,7 @@ function AdminProductos() {
   } | null>(null);
   const [priceChangeReason, setPriceChangeReason] = useState("");
   const [dialogOpen, setDialogOpen] = useState(false);
+  const [originalPrice, setOriginalPrice] = useState<number | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState<ProductFormData>(EMPTY_PRODUCT_FORM);
 
@@ -181,6 +182,7 @@ function AdminProductos() {
 
   const handleOpenCreate = () => {
     setEditingId(null);
+    setOriginalPrice(null);
     setPriceChangeReason("");
     setForm(EMPTY_PRODUCT_FORM);
     setDialogOpen(true);
@@ -198,6 +200,7 @@ function AdminProductos() {
     stockCount: number | null;
   }) => {
     setEditingId(product.id);
+    setOriginalPrice(product.price);
     setPriceChangeReason("");
     setForm(toProductFormData(product));
     setDialogOpen(true);
@@ -247,6 +250,10 @@ function AdminProductos() {
     }
 
     if (editingId) {
+      if (payload.price !== originalPrice && !priceChangeReason.trim()) {
+        toast.error("Indica el motivo del cambio de precio");
+        return;
+      }
       updateProduct.mutate({
         id: editingId,
         ...payload,
@@ -334,6 +341,10 @@ function AdminProductos() {
         onSetForm={setForm}
         onSubmit={handleSubmit}
         open={dialogOpen}
+        priceChanged={
+          editingId !== null &&
+          Math.round(Number(form.price) * 100) !== originalPrice
+        }
         priceChangeReason={priceChangeReason}
       />
 
