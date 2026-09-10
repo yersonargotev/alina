@@ -22,7 +22,7 @@ import { and, eq, sql } from "drizzle-orm";
  */
 export async function truncateTransactionalTables(): Promise<void> {
   await db.execute(
-    sql`TRUNCATE TABLE "order_item_modifier", "order_item", "order" RESTART IDENTITY CASCADE`
+    sql`TRUNCATE TABLE "order_item_modifier", "order_item", "order", "cash_shift" RESTART IDENTITY CASCADE`
   );
 }
 
