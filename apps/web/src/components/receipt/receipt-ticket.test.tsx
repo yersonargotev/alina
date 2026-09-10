@@ -95,15 +95,19 @@ describe("ReceiptTicket", () => {
     expect(getAllByText("$20.00").length).toBeGreaterThanOrEqual(1);
   });
 
-  it("renders modifiers below the item with their price delta", () => {
+  it("shows option deltas as an included breakdown of the agreed line total", () => {
     const order: ReceiptOrder = {
       ...baseOrder,
       items: [
         {
           id: "i1",
-          modifiers: [{ name: "Queso extra", priceDelta: 200 }],
+          modifiers: [
+            { name: "Queso extra", priceDelta: 200 },
+            { name: "Descuento", priceDelta: -100 },
+            { name: "Sin salsa", priceDelta: 0 },
+          ],
           product: { name: "Empanadas" },
-          quantity: 1,
+          quantity: 2,
           unitPrice: 1000,
         },
       ],
@@ -112,8 +116,14 @@ describe("ReceiptTicket", () => {
       <ReceiptTicket order={order} settings={null} />
     );
 
-    expect(getByText("+ Queso extra")).toBeTruthy();
-    expect(getByText("+$2.00")).toBeTruthy();
+    expect(getByText("Queso extra")).toBeTruthy();
+    expect(getByText("+$4.00 (incluido)")).toBeTruthy();
+    expect(getByText("-$2.00 (incluido)")).toBeTruthy();
+    expect(getByText("+$0.00 (incluido)")).toBeTruthy();
+    expect(getByText("2x Empanadas").parentElement?.textContent).toBe(
+      "2x Empanadas$20.00"
+    );
+    expect(getByText("TOTAL").parentElement?.textContent).toBe("TOTAL$20.00");
   });
 
   it("computes the order total from items when totalAmount is null", () => {
@@ -139,8 +149,8 @@ describe("ReceiptTicket", () => {
     const { getByText } = render(
       <ReceiptTicket order={order} settings={null} />
     );
-    // total = 2*500 + 1*(200+100) = 1300 → $13.00
-    expect(getByText("$13.00")).toBeTruthy();
+    // Agreed unit prices already include the selected options.
+    expect(getByText("$12.00")).toBeTruthy();
   });
 
   it("uses totalAmount from the order when available", () => {

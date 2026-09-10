@@ -69,23 +69,33 @@ describe("itemLineTotal", () => {
     );
   });
 
-  it("adds modifier price deltas multiplied by the quantity", () => {
+  it("uses the agreed unit price with multiple included options", () => {
     expect(
       itemLineTotal({
         quantity: 2,
         unitPrice: 500,
         modifiers: [{ priceDelta: 100 }, { priceDelta: 50 }],
       })
-    ).toBe(2 * (500 + 100 + 50));
+    ).toBe(1000);
   });
 
-  it("handles negative modifier deltas (discounts)", () => {
+  it("does not subtract an included discount again", () => {
     expect(
       itemLineTotal({
         quantity: 1,
         unitPrice: 1000,
         modifiers: [{ priceDelta: -200 }],
       })
-    ).toBe(800);
+    ).toBe(1000);
   });
+});
+
+it("keeps a zero agreed unit price with included free options", () => {
+  expect(
+    itemLineTotal({
+      quantity: 3,
+      unitPrice: 0,
+      modifiers: [{ priceDelta: 0 }],
+    })
+  ).toBe(0);
 });

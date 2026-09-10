@@ -34,7 +34,9 @@ test("caja abre turno, cobra en efectivo y cierra sin diferencias", async ({
   await page.getByLabel(OPENING_CASH_LABEL).fill("100");
   await page.getByRole("button", { name: "Abrir turno" }).click();
   await expect(page.getByText("Efectivo esperado en caja")).toBeVisible();
-  await expect(page.getByText("$100.00")).toBeVisible();
+  await expect(
+    page.getByRole("paragraph").filter({ hasText: "$100.00" })
+  ).toBeVisible();
 
   // 2. Charge the seeded order in cash (default payment method)
   await page.goto("/caja");

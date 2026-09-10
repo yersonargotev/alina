@@ -6,31 +6,40 @@ import { z } from "zod";
 
 import { anyRoleProcedure, cajaProcedure } from "../../middleware/rbac";
 
+// Preserve the existing nested product contract while exposing the recorded agreement.
+function withAgreement<
+  T extends {
+    items: Array<{
+      productName: string | null;
+      productDescription: string | null;
+      unitPrice: number;
+      modifiers: Array<{ priceDelta: number }>;
+      product: { name: string; description: string | null; price: number };
+    }>;
+  },
+>(value: T): T {
+  return {
+    ...value,
+    items: value.items.map((item) => ({
+      ...item,
+      product: {
+        ...item.product,
+        name: item.productName ?? "Descripción histórica no registrada",
+        description: item.productDescription,
+        price:
+          item.unitPrice -
+          item.modifiers.reduce((sum, option) => sum + option.priceDelta, 0),
+      },
+    })),
+  };
+}
+
 export const ordersQueries = {
   /** Active orders (not paid or cancelled) */
   getActive: anyRoleProcedure.query(async () => {
-    return await db.query.order.findMany({
-      where: notInArray(order.status, ["paid", "cancelled"]),
-      with: {
-        items: {
-          with: { product: true, modifiers: true },
-        },
-        table: true,
-        waitress: true,
-      },
-      orderBy: (o, { desc }) => [desc(o.createdAt)],
-    });
-  }),
-
-  /** Orders by table */
-  getByTable: anyRoleProcedure
-    .input(z.object({ tableId: z.string().uuid() }))
-    .query(async ({ input }) => {
-      return await db.query.order.findMany({
-        where: and(
-          eq(order.tableId, input.tableId),
-          notInArray(order.status, ["paid", "cancelled"])
-        ),
+    return (
+      await db.query.order.findMany({
+        where: notInArray(order.status, ["paid", "cancelled"]),
         with: {
           items: {
             with: { product: true, modifiers: true },
@@ -39,7 +48,30 @@ export const ordersQueries = {
           waitress: true,
         },
         orderBy: (o, { desc }) => [desc(o.createdAt)],
-      });
+      })
+    ).map(withAgreement);
+  }),
+
+  /** Orders by table */
+  getByTable: anyRoleProcedure
+    .input(z.object({ tableId: z.string().uuid() }))
+    .query(async ({ input }) => {
+      return (
+        await db.query.order.findMany({
+          where: and(
+            eq(order.tableId, input.tableId),
+            notInArray(order.status, ["paid", "cancelled"])
+          ),
+          with: {
+            items: {
+              with: { product: true, modifiers: true },
+            },
+            table: true,
+            waitress: true,
+          },
+          orderBy: (o, { desc }) => [desc(o.createdAt)],
+        })
+      ).map(withAgreement);
     }),
 
   /** Get single order by id */
@@ -65,7 +97,7 @@ export const ordersQueries = {
         });
       }
 
-      return found;
+      return withAgreement(found);
     }),
 
   /** Order history (paid orders) for caja/admin */
@@ -115,7 +147,7 @@ export const ordersQueries = {
       const results = hasMore ? items.slice(0, input.limit) : items;
 
       return {
-        items: results,
+        items: results.map(withAgreement),
         nextCursor: hasMore ? results.at(-1)?.id : undefined,
       };
     }),

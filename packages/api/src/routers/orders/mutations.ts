@@ -139,6 +139,8 @@ export const ordersMutations = {
             productId: item.productId,
             quantity: item.quantity,
             unitPrice: price,
+            productName: p?.name,
+            productDescription: p?.description,
             notes: item.notes,
             fulfillmentMode: mode,
             preparationStatus:
@@ -255,6 +257,8 @@ export const ordersMutations = {
             productId: item.productId,
             quantity: item.quantity,
             unitPrice: price,
+            productName: p?.name,
+            productDescription: p?.description,
             notes: item.notes,
             fulfillmentMode: mode,
             preparationStatus:

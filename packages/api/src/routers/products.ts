@@ -1,13 +1,24 @@
 import { db } from "@alina/db";
 import { category, modifier, modifierGroup, product } from "@alina/db/schema";
+import { priceHistory } from "@alina/db/schema/price-history";
 import { TRPCError } from "@trpc/server";
-import { and, eq, type SQL } from "drizzle-orm";
+import { and, desc, eq, type SQL } from "drizzle-orm";
 import { z } from "zod";
 
 import { router } from "../index";
 import { adminProcedure, anyRoleProcedure } from "../middleware/rbac";
 
 export const productsRouter = router({
+  priceHistory: adminProcedure
+    .input(z.object({ productId: z.string().uuid() }))
+    .query(
+      async ({ input }) =>
+        await db
+          .select()
+          .from(priceHistory)
+          .where(eq(priceHistory.productId, input.productId))
+          .orderBy(desc(priceHistory.recordedAt), desc(priceHistory.id))
+    ),
   /** List products with optional filters */
   list: anyRoleProcedure
     .input(
@@ -57,7 +68,7 @@ export const productsRouter = router({
           .default("kitchen_required"),
       })
     )
-    .mutation(async ({ input }) => {
+    .mutation(async ({ ctx, input }) => {
       const cat = await db.query.category.findFirst({
         where: eq(category.id, input.categoryId),
       });
@@ -69,20 +80,36 @@ export const productsRouter = router({
         });
       }
 
-      const [created] = await db
-        .insert(product)
-        .values({
-          name: input.name,
-          description: input.description,
-          price: input.price,
-          categoryId: input.categoryId,
-          image: input.image,
-          sortOrder: input.sortOrder ?? 0,
-          fulfillmentMode: input.fulfillmentMode,
-        })
-        .returning();
+      return await db.transaction(async (tx) => {
+        const [created] = await tx
+          .insert(product)
+          .values({
+            name: input.name,
+            description: input.description,
+            price: input.price,
+            categoryId: input.categoryId,
+            image: input.image,
+            sortOrder: input.sortOrder ?? 0,
+            fulfillmentMode: input.fulfillmentMode,
+          })
+          .returning();
 
-      return created;
+        if (!created) {
+          throw new TRPCError({
+            code: "INTERNAL_SERVER_ERROR",
+            message: "No se pudo crear el registro",
+          });
+        }
+        await tx.insert(priceHistory).values({
+          productId: created.id,
+          subjectName: created.name,
+          previousAmount: null,
+          newAmount: created.price,
+          actorId: ctx.session.user.id,
+          reason: "Registro inicial del catálogo",
+        });
+        return created;
+      });
     }),
 
   /** Update a product (admin only) */
@@ -93,6 +120,7 @@ export const productsRouter = router({
         name: z.string().min(1).max(100).optional(),
         description: z.string().optional(),
         price: z.number().int().positive().optional(),
+        reason: z.string().trim().min(1).max(500).optional(),
         categoryId: z.string().uuid().optional(),
         image: z.string().url().optional(),
         sortOrder: z.number().int().min(0).optional(),
@@ -101,40 +129,53 @@ export const productsRouter = router({
           .optional(),
       })
     )
-    .mutation(async ({ input }) => {
-      const { id, ...fields } = input;
+    .mutation(async ({ ctx, input }) => {
+      const { id, reason, ...fields } = input;
+      return await db.transaction(async (tx) => {
+        const [existing] = await tx
+          .select()
+          .from(product)
+          .where(eq(product.id, id))
+          .for("update");
 
-      const existing = await db.query.product.findFirst({
-        where: eq(product.id, id),
-      });
-
-      if (!existing) {
-        throw new TRPCError({
-          code: "NOT_FOUND",
-          message: "Producto no encontrado",
-        });
-      }
-
-      if (fields.categoryId) {
-        const cat = await db.query.category.findFirst({
-          where: eq(category.id, fields.categoryId),
-        });
-
-        if (!cat) {
+        if (!existing) {
           throw new TRPCError({
-            code: "BAD_REQUEST",
-            message: "La categoría especificada no existe",
+            code: "NOT_FOUND",
+            message: "Producto no encontrado",
           });
         }
-      }
 
-      const [updated] = await db
-        .update(product)
-        .set(fields)
-        .where(eq(product.id, id))
-        .returning();
+        if (fields.categoryId) {
+          const cat = await tx.query.category.findFirst({
+            where: eq(category.id, fields.categoryId),
+          });
 
-      return updated;
+          if (!cat) {
+            throw new TRPCError({
+              code: "BAD_REQUEST",
+              message: "La categoría especificada no existe",
+            });
+          }
+        }
+
+        const [updated] = await tx
+          .update(product)
+          .set(fields)
+          .where(eq(product.id, id))
+          .returning();
+
+        if (fields.price !== undefined && fields.price !== existing.price) {
+          await tx.insert(priceHistory).values({
+            productId: id,
+            subjectName: existing.name,
+            previousAmount: existing.price,
+            newAmount: fields.price,
+            actorId: ctx.session.user.id,
+            reason,
+          });
+        }
+        return updated;
+      });
     }),
 
   /** Toggle product availability (admin only) */
@@ -306,7 +347,7 @@ export const productsRouter = router({
         sortOrder: z.number().int().min(0).optional(),
       })
     )
-    .mutation(async ({ input }) => {
+    .mutation(async ({ ctx, input }) => {
       const group = await db.query.modifierGroup.findFirst({
         where: eq(modifierGroup.id, input.groupId),
       });
@@ -318,17 +359,34 @@ export const productsRouter = router({
         });
       }
 
-      const [created] = await db
-        .insert(modifier)
-        .values({
-          groupId: input.groupId,
-          name: input.name,
-          priceDelta: input.priceDelta,
-          sortOrder: input.sortOrder ?? 0,
-        })
-        .returning();
+      return await db.transaction(async (tx) => {
+        const [created] = await tx
+          .insert(modifier)
+          .values({
+            groupId: input.groupId,
+            name: input.name,
+            priceDelta: input.priceDelta,
+            sortOrder: input.sortOrder ?? 0,
+          })
+          .returning();
 
-      return created;
+        if (!created) {
+          throw new TRPCError({
+            code: "INTERNAL_SERVER_ERROR",
+            message: "No se pudo crear el registro",
+          });
+        }
+        await tx.insert(priceHistory).values({
+          productId: group.productId,
+          modifierId: created.id,
+          subjectName: created.name,
+          previousAmount: null,
+          newAmount: created.priceDelta,
+          actorId: ctx.session.user.id,
+          reason: "Registro inicial del catálogo",
+        });
+        return created;
+      });
     }),
 
   /** Update a modifier (admin only) */
@@ -338,31 +396,58 @@ export const productsRouter = router({
         id: z.string().uuid(),
         name: z.string().min(1).max(100).optional(),
         priceDelta: z.number().int().optional(),
+        reason: z.string().trim().min(1).max(500).optional(),
         isAvailable: z.boolean().optional(),
         sortOrder: z.number().int().min(0).optional(),
       })
     )
-    .mutation(async ({ input }) => {
-      const { id, ...fields } = input;
+    .mutation(async ({ ctx, input }) => {
+      const { id, reason, ...fields } = input;
+      return await db.transaction(async (tx) => {
+        const [existing] = await tx
+          .select()
+          .from(modifier)
+          .where(eq(modifier.id, id))
+          .for("update");
 
-      const existing = await db.query.modifier.findFirst({
-        where: eq(modifier.id, id),
+        if (!existing) {
+          throw new TRPCError({
+            code: "NOT_FOUND",
+            message: "Modificador no encontrado",
+          });
+        }
+
+        const [updated] = await tx
+          .update(modifier)
+          .set(fields)
+          .where(eq(modifier.id, id))
+          .returning();
+
+        if (
+          fields.priceDelta !== undefined &&
+          fields.priceDelta !== existing.priceDelta
+        ) {
+          const group = await tx.query.modifierGroup.findFirst({
+            where: eq(modifierGroup.id, existing.groupId),
+          });
+          if (!group) {
+            throw new TRPCError({
+              code: "NOT_FOUND",
+              message: "Grupo no encontrado",
+            });
+          }
+          await tx.insert(priceHistory).values({
+            productId: group.productId,
+            modifierId: id,
+            subjectName: existing.name,
+            previousAmount: existing.priceDelta,
+            newAmount: fields.priceDelta,
+            actorId: ctx.session.user.id,
+            reason,
+          });
+        }
+        return updated;
       });
-
-      if (!existing) {
-        throw new TRPCError({
-          code: "NOT_FOUND",
-          message: "Modificador no encontrado",
-        });
-      }
-
-      const [updated] = await db
-        .update(modifier)
-        .set(fields)
-        .where(eq(modifier.id, id))
-        .returning();
-
-      return updated;
     }),
 
   /** Reorder modifier groups (admin only) */

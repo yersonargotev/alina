@@ -37,7 +37,26 @@ const mockDb = {
   })),
 };
 
-mock.module("@alina/db", () => ({ db: mockDb }));
+const transactionalDb = {
+  ...mockDb,
+  select: () => ({
+    from: () => ({
+      where: () => ({
+        for: async () =>
+          mockQueryResults.productFirst ? [mockQueryResults.productFirst] : [],
+      }),
+    }),
+  }),
+};
+
+mock.module("@alina/db", () => ({
+  db: {
+    ...mockDb,
+    transaction: async (
+      callback: (tx: typeof transactionalDb) => Promise<unknown>
+    ) => await callback(transactionalDb),
+  },
+}));
 
 mock.module("@alina/db/schema", () => ({
   product: {

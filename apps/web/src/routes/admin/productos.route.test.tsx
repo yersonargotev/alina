@@ -116,6 +116,12 @@ beforeEach(async () => {
           queryKey: () => ["products"],
           queryOptions: () => ({ queryKey: ["products"] }),
         },
+        priceHistory: {
+          queryKey: () => ["priceHistory"],
+          queryOptions: ({ productId }: { productId: string }) => ({
+            queryKey: ["priceHistory", productId],
+          }),
+        },
         toggleAvailability: {
           mutationOptions: (options: object) => ({
             ...options,
@@ -179,6 +185,9 @@ beforeEach(async () => {
     useQuery: (options: { queryKey?: string[] }) => {
       if (options.queryKey?.[0] === "products") {
         return { data: queryState.products, isLoading: false };
+      }
+      if (options.queryKey?.[0] === "priceHistory") {
+        return { data: [], isPending: false, isError: false };
       }
       return { data: queryState.categories, isLoading: false };
     },

@@ -27,9 +27,11 @@ interface ProductFormDialogProps {
   form: ProductFormData;
   isPending: boolean;
   onOpenChange: (open: boolean) => void;
+  onPriceChangeReason: (reason: string) => void;
   onSetForm: (updater: (prev: ProductFormData) => ProductFormData) => void;
   onSubmit: (e: React.FormEvent) => void;
   open: boolean;
+  priceChangeReason: string;
 }
 
 interface FulfillmentModeFieldProps {
@@ -78,6 +80,8 @@ export function ProductFormDialog({
   onSubmit,
   isPending,
   categories,
+  priceChangeReason,
+  onPriceChangeReason,
 }: ProductFormDialogProps) {
   const submitButton = (
     <Button
@@ -131,6 +135,23 @@ export function ProductFormDialog({
             value={form.price}
           />
         </div>
+
+        {editingId ? (
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="product-price-reason">
+              Motivo del cambio de precio (opcional)
+            </Label>
+            <Input
+              id="product-price-reason"
+              maxLength={500}
+              onChange={(event) => onPriceChangeReason(event.target.value)}
+              value={priceChangeReason}
+            />
+            <p className="text-muted-foreground text-xs">
+              Se registra únicamente si cambia el precio.
+            </p>
+          </div>
+        ) : null}
 
         <div className="grid gap-1.5">
           <Label htmlFor="product-category">Categoria</Label>

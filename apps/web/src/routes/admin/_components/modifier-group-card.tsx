@@ -5,6 +5,8 @@ import { Separator } from "@alina/ui/components/separator";
 import { formatPrice } from "@alina/ui/lib/utils";
 import { ChevronDown, ChevronRight, Plus, Trash2 } from "lucide-react";
 
+import { ModifierPriceEditor } from "./modifier-price-editor";
+
 export interface ModifierData {
   id: string;
   isAvailable: boolean;
@@ -109,7 +111,7 @@ export function ModifierGroupCard({
             <ul className="space-y-1">
               {group.modifiers.map((mod) => (
                 <li
-                  className="flex items-center justify-between py-1 text-sm"
+                  className="flex flex-wrap items-center justify-between gap-2 py-1 text-sm"
                   key={mod.id}
                 >
                   <div className="flex items-center gap-2">
@@ -123,7 +125,9 @@ export function ModifierGroupCard({
                       <Badge variant="destructive">No disponible</Badge>
                     )}
                   </div>
+                  <ModifierPriceEditor modifier={mod} />
                   <Button
+                    aria-label={`Eliminar opción ${mod.name}`}
                     className="size-7"
                     disabled={deleteModifier.isPending}
                     onClick={() => deleteModifier.mutate({ id: mod.id })}

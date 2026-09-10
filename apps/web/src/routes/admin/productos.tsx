@@ -9,6 +9,7 @@ import { toast } from "sonner";
 import { useTRPC } from "@/utils/trpc";
 import { ModifierDialog } from "./_components/modifier-dialog";
 import type { ModifierGroupData } from "./_components/modifier-group-card";
+import { PriceHistoryDialog } from "./_components/price-history-dialog";
 import { ProductCard } from "./_components/product-card";
 import { ProductFormDialog } from "./_components/product-form";
 import {
@@ -26,6 +27,11 @@ function AdminProductos() {
   const trpc = useTRPC();
   const queryClient = useQueryClient();
 
+  const [historyProduct, setHistoryProduct] = useState<{
+    id: string;
+    name: string;
+  } | null>(null);
+  const [priceChangeReason, setPriceChangeReason] = useState("");
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState<ProductFormData>(EMPTY_PRODUCT_FORM);
@@ -61,6 +67,9 @@ function AdminProductos() {
 
   const invalidateProducts = () => {
     queryClient.invalidateQueries({ queryKey: trpc.products.list.queryKey() });
+    queryClient.invalidateQueries({
+      queryKey: trpc.products.priceHistory.queryKey(),
+    });
   };
 
   const createProduct = useMutation(
@@ -172,6 +181,7 @@ function AdminProductos() {
 
   const handleOpenCreate = () => {
     setEditingId(null);
+    setPriceChangeReason("");
     setForm(EMPTY_PRODUCT_FORM);
     setDialogOpen(true);
   };
@@ -188,6 +198,7 @@ function AdminProductos() {
     stockCount: number | null;
   }) => {
     setEditingId(product.id);
+    setPriceChangeReason("");
     setForm(toProductFormData(product));
     setDialogOpen(true);
   };
@@ -236,7 +247,11 @@ function AdminProductos() {
     }
 
     if (editingId) {
-      updateProduct.mutate({ id: editingId, ...payload });
+      updateProduct.mutate({
+        id: editingId,
+        ...payload,
+        reason: priceChangeReason.trim() || undefined,
+      });
       submitStockUpdate(editingId);
     } else {
       createProduct.mutate(payload);
@@ -302,15 +317,24 @@ function AdminProductos() {
         </Button>
       </div>
 
+      {historyProduct ? (
+        <PriceHistoryDialog
+          onClose={() => setHistoryProduct(null)}
+          product={historyProduct}
+        />
+      ) : null}
+
       <ProductFormDialog
         categories={categories}
         editingId={editingId}
         form={form}
         isPending={createProduct.isPending || updateProduct.isPending}
         onOpenChange={setDialogOpen}
+        onPriceChangeReason={setPriceChangeReason}
         onSetForm={setForm}
         onSubmit={handleSubmit}
         open={dialogOpen}
+        priceChangeReason={priceChangeReason}
       />
 
       <ModifierDialog
@@ -353,6 +377,7 @@ function AdminProductos() {
               }
               key={product.id}
               onEdit={() => handleOpenEdit(product)}
+              onHistory={() => setHistoryProduct(product)}
               onModifiers={() =>
                 handleOpenModifiers(
                   product as {

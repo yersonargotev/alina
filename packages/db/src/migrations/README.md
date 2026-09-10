@@ -37,3 +37,8 @@ psql "$DATABASE_URL" -f packages/db/src/migrations/0003_enable_orders_realtime.s
 - `0002_add_payment_method.sql` — Adds `payment_method` to `order`.
 - `0003_enable_orders_realtime.sql` — Re-adds `public."order"` and
   `public.order_item` to `supabase_realtime` after resets/rebuilds.
+- `0006_catalog_price_history.sql` — Adds recorded agreement descriptions and
+  currency, append-only catalog price history, and known-price rollout baselines.
+  Existing unknown descriptions remain null. Apply before the new application
+  version, under separately authorized deployment; rehearsal is covered by
+  `bun -F @alina/api test:integration`.
