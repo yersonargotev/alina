@@ -170,3 +170,17 @@ bun -F web test:e2e:report
 ## Local Supabase
 
 Local stack setup, cloud↔local `.env` switch, and shutdown live in `docs/local-dev.md`. Reach for it when starting the local stack, changing which database `.env` points to, or after `supabase db reset`.
+
+## Agent skills
+
+### Issue tracker
+
+Issues and specs live in GitHub Issues. Before tracker operations, read `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Use the five canonical triage labels. Before triaging issues, read `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Use a single-context layout. Before exploring the codebase, read `docs/agents/domain.md`.
