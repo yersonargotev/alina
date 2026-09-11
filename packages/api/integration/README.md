@@ -6,6 +6,8 @@ working directory. It verifies the container label and loopback binding before
 schema setup, then rechecks ownership before stopping the container. It never
 uses the ordinary application's database URL or environment file. PostgreSQL
 storage is disposable and removed with the container, including after test failure.
+Readiness probes TCP: the official image's temporary socket-only bootstrap
+server can report ready before it stops and starts the final server.
 
 Tests run in a separate Bun process, so existing `mock.module` transaction mocks
 cannot leak into the real procedure suite. Fixtures create catalog and orders

@@ -110,6 +110,10 @@ try {
       "exec",
       containerId,
       "pg_isready",
+      // The image starts a temporary socket-only server during initialization.
+      // TCP readiness identifies the final server after that bootstrap restarts.
+      "-h",
+      "127.0.0.1",
       "-U",
       "postgres",
       "-d",
