@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
-import { sleep, spawn, spawnSync } from "bun";
+import { Glob, sleep, spawn, spawnSync } from "bun";
 import { z } from "zod";
 
 const e2e = process.argv.includes("--e2e");
@@ -110,6 +110,10 @@ try {
       "exec",
       containerId,
       "pg_isready",
+      // The image starts a temporary socket-only server during initialization.
+      // TCP readiness identifies the final server after that bootstrap restarts.
+      "-h",
+      "127.0.0.1",
       "-U",
       "postgres",
       "-d",
@@ -136,6 +140,7 @@ try {
     VITE_SUPABASE_URL: "http://127.0.0.1:54321",
     VITE_SUPABASE_ANON_KEY: "disposable-verification",
     NODE_ENV: "test",
+    TZ: "UTC",
     ALINA_BROWSER_MODE: e2e ? "e2e" : "manual",
     ALINA_E2E_AUTH_DIR: resolve(directory, "auth"),
   };
@@ -158,6 +163,42 @@ try {
     ],
     env
   );
+  // Rehearse the actual deployment DDL from empty inventory tables, then its retry,
+  // inside the already verified disposable container before any fixtures are created.
+  const inventoryMigration = await readFile(
+    resolve(root, "packages/db/src/migrations/0007_stock_receipts.sql"),
+    "utf8"
+  );
+  await command([
+    "docker",
+    "exec",
+    containerId,
+    "psql",
+    "-U",
+    "postgres",
+    "-d",
+    database,
+    "-v",
+    "ON_ERROR_STOP=1",
+    "-c",
+    "DROP TABLE stock_movement, stock_lot, stock_receipt, stock_item",
+  ]);
+  for (let attempt = 0; attempt < 2; attempt++) {
+    await command([
+      "docker",
+      "exec",
+      containerId,
+      "psql",
+      "-U",
+      "postgres",
+      "-d",
+      database,
+      "-v",
+      "ON_ERROR_STOP=1",
+      "-c",
+      inventoryMigration,
+    ]);
+  }
   if (serve) {
     await command(
       ["bun", resolve(import.meta.dir, "browser-fixtures.ts")],
@@ -234,7 +275,16 @@ export default { ...base, webServer: undefined, globalSetup: ${JSON.stringify(re
     }
   } else {
     const run = spawn(
-      ["bun", "test", resolve(import.meta.dir, "pricing.integration.ts")],
+      [
+        "bun",
+        "test",
+        ...Array.from(
+          new Glob("*.integration.ts").scanSync({
+            cwd: import.meta.dir,
+            absolute: true,
+          })
+        ).sort(),
+      ],
       { cwd: directory, env, stdout: "inherit", stderr: "inherit" }
     );
     process.exitCode = await run.exited;

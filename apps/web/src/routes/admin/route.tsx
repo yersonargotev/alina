@@ -42,6 +42,7 @@ export const Route = createFileRoute("/admin")({
 
 const NAV_LINKS = [
   { to: "/admin", label: "Dashboard", icon: LayoutDashboard, exact: true },
+  { to: "/admin/inventario", label: "Inventario", icon: Package, exact: false },
   { to: "/admin/productos", label: "Productos", icon: Package, exact: false },
   { to: "/admin/categorias", label: "Categorias", icon: Tags, exact: false },
   { to: "/admin/mesas", label: "Mesas", icon: Grid3X3, exact: false },

@@ -42,3 +42,11 @@ psql "$DATABASE_URL" -f packages/db/src/migrations/0003_enable_orders_realtime.s
   Existing unknown descriptions remain null. Apply before the new application
   version, under separately authorized deployment; rehearsal is covered by
   `bun -F @alina/api test:integration`.
+- `0007_stock_receipts.sql` — Adds independent stock items, purchase receipts,
+  lots and movements with exact decimal quantities and material valuations.
+  Retains references without cascading history deletion and enables RLS with
+  no browser-facing policies. Does not migrate legacy product counters or add
+  tables to realtime publication. Apply before using inventory routes, under
+  separately authorized deployment. The disposable integration harness
+  rehearses creation from this SQL and repeat application; see
+  [stock receipt validation](../../../../docs/validation/stock-receipts.md).

@@ -2,6 +2,7 @@
 export * from "./auth";
 export * from "./cash-shift";
 export * from "./enums";
+export * from "./inventory";
 export * from "./notification-config";
 export * from "./notifications";
 export * from "./orders";

@@ -1,0 +1,117 @@
+import { sql } from "drizzle-orm";
+import {
+  boolean,
+  date,
+  index,
+  integer,
+  jsonb,
+  numeric,
+  pgTable,
+  text,
+  timestamp,
+} from "drizzle-orm/pg-core";
+
+const quantity = (name: string) => numeric(name, { precision: 20, scale: 6 });
+const money = (name: string) => numeric(name, { precision: 28, scale: 10 });
+export const stockItem = pgTable("stock_item", {
+  id: text("id")
+    .primaryKey()
+    .$defaultFn(() => crypto.randomUUID()),
+  name: text("name").notNull(),
+  canonicalUnit: text("canonical_unit").$type<"g" | "ml" | "unit">().notNull(),
+  increment: quantity("increment").notNull(),
+  lowStockThreshold: quantity("low_stock_threshold").notNull(),
+  lotTracked: boolean("lot_tracked").notNull(),
+  expiryTracked: boolean("expiry_tracked").notNull(),
+  expiryAlertDays: integer("expiry_alert_days").notNull(),
+  purchaseUnits: jsonb("purchase_units")
+    .$type<{ name: string; factor: string }[]>()
+    .notNull(),
+  archived: boolean("archived").notNull().default(false),
+  physicalQuantity: quantity("physical_quantity").notNull().default("0"),
+  stockValue: money("stock_value").default("0"),
+  averageCost: money("average_cost").default("0"),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+}).enableRLS();
+export const stockReceipt = pgTable(
+  "stock_receipt",
+  {
+    id: text("id").primaryKey(),
+    itemId: text("item_id")
+      .notNull()
+      .references(() => stockItem.id),
+    payload: text("payload").notNull(),
+    enteredQuantity: quantity("entered_quantity").notNull(),
+    purchaseUnit: text("purchase_unit").notNull(),
+    factor: quantity("factor").notNull(),
+    canonicalQuantity: quantity("canonical_quantity").notNull(),
+    totalCost: money("total_cost"),
+    unitCost: money("unit_cost"),
+    currency: text("currency").notNull().default("USD"),
+    effectiveAt: timestamp("effective_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    source: text("source").notNull(),
+    actorId: text("actor_id").notNull(),
+    recordedAt: timestamp("recorded_at", { withTimezone: true })
+      .notNull()
+      .default(sql`clock_timestamp()`),
+  },
+  (table) => [index("stock_receipt_item_idx").on(table.itemId)]
+).enableRLS();
+export const stockLot = pgTable(
+  "stock_lot",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    itemId: text("item_id")
+      .notNull()
+      .references(() => stockItem.id),
+    receiptId: text("receipt_id")
+      .notNull()
+      .references(() => stockReceipt.id),
+    label: text("label").notNull(),
+    quantity: quantity("quantity").notNull(),
+    receivedDate: date("received_date").notNull(),
+    expiryDate: date("expiry_date"),
+  },
+  (table) => [
+    index("stock_lot_item_expiry_idx").on(table.itemId, table.expiryDate),
+    index("stock_lot_receipt_idx").on(table.receiptId),
+  ]
+).enableRLS();
+export const stockMovement = pgTable(
+  "stock_movement",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    itemId: text("item_id")
+      .notNull()
+      .references(() => stockItem.id),
+    receiptId: text("receipt_id")
+      .notNull()
+      .references(() => stockReceipt.id),
+    quantity: quantity("quantity").notNull(),
+    value: money("value"),
+    unitCost: money("unit_cost"),
+    currency: text("currency").notNull().default("USD"),
+    lotId: text("lot_id").references(() => stockLot.id),
+    effectiveAt: timestamp("effective_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    reason: text("reason").notNull().default("receipt"),
+    actorId: text("actor_id").notNull(),
+    recordedAt: timestamp("recorded_at", { withTimezone: true })
+      .notNull()
+      .default(sql`clock_timestamp()`),
+  },
+  (table) => [
+    index("stock_movement_item_idx").on(table.itemId),
+    index("stock_movement_receipt_idx").on(table.receiptId),
+    index("stock_movement_lot_idx").on(table.lotId),
+  ]
+).enableRLS();
