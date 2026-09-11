@@ -1,6 +1,6 @@
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
-import { costInput, Exact, quantityInput } from "./decimal";
+import { costInput, Exact, quantityInput, quantityString } from "./decimal";
 export const configuration = z.object({
   name: z.string().trim().min(1).max(200),
   canonicalUnit: z.enum(["g", "ml", "unit"]),
@@ -22,7 +22,7 @@ export const configuration = z.object({
 export function invalid(message: string): never {
   throw new TRPCError({ code: "BAD_REQUEST", message });
 }
-export function validateConfiguration(input: z.infer<typeof configuration>) {
+function validateConfiguration(input: z.infer<typeof configuration>) {
   if (new Exact(input.increment).lte(0)) {
     invalid("El incremento debe ser positivo");
   }
@@ -75,3 +75,14 @@ export const receiptInput = z.object({
     .max(500),
 });
 export type ReceiptInput = z.infer<typeof receiptInput>;
+
+export function prepareConfiguration(input: z.infer<typeof configuration>) {
+  validateConfiguration(input);
+  return {
+    ...input,
+    purchaseUnits: input.purchaseUnits.map((unit) => ({
+      ...unit,
+      factor: quantityString(new Exact(unit.factor)),
+    })),
+  };
+}

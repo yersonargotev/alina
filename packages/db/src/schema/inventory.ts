@@ -80,6 +80,7 @@ export const stockLot = pgTable(
   },
   (table) => [
     index("stock_lot_item_expiry_idx").on(table.itemId, table.expiryDate),
+    index("stock_lot_receipt_idx").on(table.receiptId),
   ]
 ).enableRLS();
 export const stockMovement = pgTable(
@@ -108,5 +109,9 @@ export const stockMovement = pgTable(
       .notNull()
       .default(sql`clock_timestamp()`),
   },
-  (table) => [index("stock_movement_item_idx").on(table.itemId)]
+  (table) => [
+    index("stock_movement_item_idx").on(table.itemId),
+    index("stock_movement_receipt_idx").on(table.receiptId),
+    index("stock_movement_lot_idx").on(table.lotId),
+  ]
 ).enableRLS();

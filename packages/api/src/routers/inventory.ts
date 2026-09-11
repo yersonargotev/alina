@@ -5,12 +5,12 @@ import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { router } from "../index";
 import { stockDetail, stockList } from "../lib/inventory/balance";
-import { Exact, quantityString } from "../lib/inventory/decimal";
+import { Exact } from "../lib/inventory/decimal";
 import { receiveStock } from "../lib/inventory/operations";
 import {
   configuration,
+  prepareConfiguration,
   receiptInput,
-  validateConfiguration,
 } from "../lib/inventory/validation";
 import { adminProcedure, anyRoleProcedure } from "../middleware/rbac";
 
@@ -28,16 +28,9 @@ export const inventoryRouter = router({
         await stockDetail(input.id, ctx.userRole === "admin")
     ),
   create: adminProcedure.input(configuration).mutation(async ({ input }) => {
-    validateConfiguration(input);
     const [item] = await db
       .insert(stockItem)
-      .values({
-        ...input,
-        purchaseUnits: input.purchaseUnits.map((unit) => ({
-          ...unit,
-          factor: quantityString(new Exact(unit.factor)),
-        })),
-      })
+      .values(prepareConfiguration(input))
       .returning();
     if (!item) {
       throw new Error("Stock item insert returned no row");
@@ -74,16 +67,9 @@ export const inventoryRouter = router({
               "La configuración de cantidades y lotes tiene historial; crea otro artículo",
           });
         }
-        validateConfiguration(input);
         await tx
           .update(stockItem)
-          .set({
-            ...input,
-            purchaseUnits: input.purchaseUnits.map((unit) => ({
-              ...unit,
-              factor: quantityString(new Exact(unit.factor)),
-            })),
-          })
+          .set(prepareConfiguration(input))
           .where(eq(stockItem.id, item.id));
       });
       return await stockDetail(input.id);

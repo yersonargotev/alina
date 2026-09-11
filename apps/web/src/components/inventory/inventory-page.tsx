@@ -5,6 +5,7 @@ import {
   Card,
   CardContent,
   CardDescription,
+  CardFooter,
   CardHeader,
   CardTitle,
 } from "@alina/ui/components/card";
@@ -201,40 +202,40 @@ export function InventoryPage({ isAdmin }: { isAdmin: boolean }) {
                     )}
                   </div>
                 ) : null}
-                <div className="flex flex-wrap gap-2">
-                  <Button
-                    onClick={() => open({ kind: "detail", item })}
-                    size="sm"
-                    variant="outline"
-                  >
-                    Ver detalle
-                  </Button>
-                  {isAdmin && !item.archived ? (
-                    <>
-                      <Button
-                        onClick={() => open({ kind: "receive", item })}
-                        size="sm"
-                      >
-                        Recibir
-                      </Button>
-                      <Button
-                        onClick={() => open({ kind: "edit", item })}
-                        size="sm"
-                        variant="outline"
-                      >
-                        Editar
-                      </Button>
-                      <Button
-                        onClick={() => open({ kind: "archive", item })}
-                        size="sm"
-                        variant="outline"
-                      >
-                        Archivar
-                      </Button>
-                    </>
-                  ) : null}
-                </div>
               </CardContent>
+              <CardFooter className="flex-wrap gap-2">
+                <Button
+                  onClick={() => open({ kind: "detail", item })}
+                  size="sm"
+                  variant="outline"
+                >
+                  Ver detalle
+                </Button>
+                {isAdmin && !item.archived ? (
+                  <>
+                    <Button
+                      onClick={() => open({ kind: "receive", item })}
+                      size="sm"
+                    >
+                      Recibir
+                    </Button>
+                    <Button
+                      onClick={() => open({ kind: "edit", item })}
+                      size="sm"
+                      variant="outline"
+                    >
+                      Editar
+                    </Button>
+                    <Button
+                      onClick={() => open({ kind: "archive", item })}
+                      size="sm"
+                      variant="outline"
+                    >
+                      Archivar
+                    </Button>
+                  </>
+                ) : null}
+              </CardFooter>
             </Card>
           </article>
         ))}

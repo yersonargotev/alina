@@ -6,7 +6,7 @@ import {
   stockReceipt,
 } from "@alina/db/schema";
 import { TRPCError } from "@trpc/server";
-import { asc, desc, eq } from "drizzle-orm";
+import { asc, desc, eq, inArray } from "drizzle-orm";
 import { Exact, quantityString } from "./decimal";
 import type { InventoryTransaction } from "./operations";
 
@@ -31,6 +31,15 @@ export async function stockBalance(
     .from(stockLot)
     .where(eq(stockLot.itemId, item.id))
     .orderBy(asc(stockLot.expiryDate), asc(stockLot.id));
+  return projectBalance(item, lots, asOf, includeCosts);
+}
+
+function projectBalance(
+  item: typeof stockItem.$inferSelect,
+  lots: (typeof stockLot.$inferSelect)[],
+  asOf: string,
+  includeCosts: boolean
+) {
   const alertDate = new Date(`${asOf}T12:00:00Z`);
   alertDate.setUTCDate(alertDate.getUTCDate() + item.expiryAlertDays);
   const alertEnd = alertDate.toISOString().slice(0, 10);
@@ -171,12 +180,32 @@ export async function stockList(includeArchived = false, includeCosts = true) {
         .from(stockItem)
         .where(includeArchived ? undefined : eq(stockItem.archived, false))
         .orderBy(asc(stockItem.name), asc(stockItem.id));
-      const asOf = businessDate();
-      const balances: Awaited<ReturnType<typeof stockBalance>>[] = [];
-      for (const item of items) {
-        balances.push(await stockBalance(tx, item, asOf, includeCosts));
+      if (items.length === 0) {
+        return [];
       }
-      return balances;
+      const lots = await tx
+        .select()
+        .from(stockLot)
+        .where(
+          inArray(
+            stockLot.itemId,
+            items.map((item) => item.id)
+          )
+        )
+        .orderBy(asc(stockLot.expiryDate), asc(stockLot.id));
+      const lotsByItem = new Map<string, (typeof stockLot.$inferSelect)[]>();
+      for (const lot of lots) {
+        const itemLots = lotsByItem.get(lot.itemId);
+        if (itemLots) {
+          itemLots.push(lot);
+        } else {
+          lotsByItem.set(lot.itemId, [lot]);
+        }
+      }
+      const asOf = businessDate();
+      return items.map((item) =>
+        projectBalance(item, lotsByItem.get(item.id) ?? [], asOf, includeCosts)
+      );
     },
     { isolationLevel: "repeatable read", accessMode: "read only" }
   );

@@ -1,3 +1,4 @@
+import type { AppRouter } from "@alina/api/routers/index";
 import { Button } from "@alina/ui/components/button";
 import {
   FieldDescription,
@@ -5,24 +6,12 @@ import {
   FieldLegend,
   FieldSet,
 } from "@alina/ui/components/field";
+import type { inferRouterInputs } from "@trpc/server";
 import { useState } from "react";
 import { CheckField, ChoiceField, TextField } from "./fields";
 import type { ItemConfiguration } from "./item-form";
 
-interface ReceiptInput {
-  itemId: string;
-  lots: {
-    label: string;
-    quantity: string;
-    receivedDate: string;
-    expiryDate: string | null;
-  }[];
-  operationId: string;
-  purchaseUnit: string;
-  quantity: string;
-  source: string;
-  totalCost: string | null;
-}
+type ReceiptInput = inferRouterInputs<AppRouter>["inventory"]["receive"];
 
 const newLot = () => ({
   key: crypto.randomUUID(),
@@ -132,6 +121,10 @@ export function ReceiptForm({
           {lots.length > 0 ? (
             <FieldSet>
               <FieldLegend>Lotes recibidos</FieldLegend>
+              <FieldDescription>
+                La fecha de vencimiento es el último día disponible en Bogotá
+                (America/Bogota); el lote vence al comenzar el día siguiente.
+              </FieldDescription>
               <FieldDescription>
                 Reparte el total convertido entre los lotes en{" "}
                 {item.canonicalUnit}. La suma debe coincidir con la recepción.

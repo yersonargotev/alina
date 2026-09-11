@@ -56,6 +56,12 @@ test("lot eligibility stays explicit and operational users cannot see purchase c
   await item.getByRole("button", { name: "Recibir" }).click();
   await page.getByLabel("Cantidad recibida").fill("3");
   await page.getByLabel("Proveedor o referencia").fill("Recepción por lotes");
+  await expect(
+    page.getByText(
+      "La fecha de vencimiento es el último día disponible en Bogotá (America/Bogota); el lote vence al comenzar el día siguiente.",
+      { exact: true }
+    )
+  ).toBeVisible();
   await page.getByLabel("Identificación del lote 1").fill("Vencido");
   await page.getByLabel("Cantidad del lote 1 (g)").fill("1");
   await page.getByLabel("Fecha de recepción del lote 1").fill("2020-01-01");
@@ -103,6 +109,12 @@ test("lot eligibility stays explicit and operational users cannot see purchase c
   await operationalItem.getByRole("button", { name: "Ver detalle" }).click();
   await expect(
     operationalPage.getByText("Elegibilidad desconocida", { exact: true })
+  ).toBeVisible();
+  await expect(
+    operationalPage.getByText(
+      "La fecha de vencimiento es el último día disponible en Bogotá (America/Bogota); el lote vence al comenzar el día siguiente.",
+      { exact: true }
+    )
   ).toBeVisible();
   await expect(
     operationalPage.getByText("Costo incompleto", { exact: true })

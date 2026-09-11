@@ -1,5 +1,6 @@
 import type { AppRouter } from "@alina/api/routers/index";
 import { Badge } from "@alina/ui/components/badge";
+import { Empty, EmptyHeader, EmptyTitle } from "@alina/ui/components/empty";
 import type { inferRouterOutputs } from "@trpc/server";
 
 type StockDetail = inferRouterOutputs<AppRouter>["inventory"]["detail"];
@@ -19,10 +20,16 @@ export function StockDetailView({
     <div className="flex flex-col gap-5">
       <section aria-label="Lotes">
         <h3 className="mb-2 font-semibold">Lotes y vencimientos</h3>
+        <p className="mb-2 text-muted-foreground text-sm">
+          La fecha de vencimiento es el último día disponible en Bogotá
+          (America/Bogota); el lote vence al comenzar el día siguiente.
+        </p>
         {item.lots.length === 0 ? (
-          <p className="text-muted-foreground text-sm">
-            Sin lotes registrados.
-          </p>
+          <Empty>
+            <EmptyHeader>
+              <EmptyTitle>Sin lotes registrados.</EmptyTitle>
+            </EmptyHeader>
+          </Empty>
         ) : (
           <ul className="flex flex-col gap-3">
             {item.lots.map((lot) => (
@@ -53,9 +60,11 @@ export function StockDetailView({
       <section aria-label="Recepciones">
         <h3 className="mb-2 font-semibold">Historial de recepciones</h3>
         {item.receipts.length === 0 ? (
-          <p className="text-muted-foreground text-sm">
-            Sin recepciones registradas.
-          </p>
+          <Empty>
+            <EmptyHeader>
+              <EmptyTitle>Sin recepciones registradas.</EmptyTitle>
+            </EmptyHeader>
+          </Empty>
         ) : (
           <ul className="flex flex-col gap-3">
             {item.receipts.map((receipt) => (
@@ -91,9 +100,11 @@ export function StockDetailView({
       <section aria-label="Movimientos">
         <h3 className="mb-2 font-semibold">Movimientos</h3>
         {item.movements.length === 0 ? (
-          <p className="text-muted-foreground text-sm">
-            Sin movimientos registrados.
-          </p>
+          <Empty>
+            <EmptyHeader>
+              <EmptyTitle>Sin movimientos registrados.</EmptyTitle>
+            </EmptyHeader>
+          </Empty>
         ) : (
           <ul className="flex flex-col gap-3">
             {item.movements.map((movement) => (

@@ -64,6 +64,9 @@ CREATE TABLE IF NOT EXISTS stock_movement (
 CREATE INDEX IF NOT EXISTS stock_receipt_item_idx ON stock_receipt(item_id);
 CREATE INDEX IF NOT EXISTS stock_lot_item_expiry_idx ON stock_lot(item_id, expiry_date);
 CREATE INDEX IF NOT EXISTS stock_movement_item_idx ON stock_movement(item_id);
+CREATE INDEX IF NOT EXISTS stock_lot_receipt_idx ON stock_lot(receipt_id);
+CREATE INDEX IF NOT EXISTS stock_movement_receipt_idx ON stock_movement(receipt_id);
+CREATE INDEX IF NOT EXISTS stock_movement_lot_idx ON stock_movement(lot_id);
 
 -- No browser-facing policies or realtime publication: only the server's
 -- privileged connection may access these tables. Role-filtered tRPC projections
