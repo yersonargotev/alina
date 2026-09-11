@@ -158,8 +158,10 @@ const getPeriodSummary = async (
       o.items.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0);
     totalRevenue += orderTotal;
 
-    if (o.paymentMethod && o.paymentMethod in byPaymentMethod) {
-      byPaymentMethod[o.paymentMethod] += 1;
+    const paymentMethod = o.paymentMethod;
+    if (paymentMethod && paymentMethod in byPaymentMethod) {
+      byPaymentMethod[paymentMethod] =
+        (byPaymentMethod[paymentMethod] ?? 0) + 1;
     }
   }
 

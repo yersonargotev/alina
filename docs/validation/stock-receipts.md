@@ -32,11 +32,8 @@ owned server and database.
 The ordinary repository checks are `bun run check` and `bun run check-types`.
 Unit tests run one tracked file per Bun process, matching CI, with explicit
 test-only Vite variables; the separate processes prevent module-mock leakage.
-At baseline `3ad28b5`, the repository type-check task runs only the UI package.
-An explicit `bun x tsc --noEmit -p apps/web` reports 83 pre-existing diagnostics
-(70 in tests and 13 in production code, including imported API/auth files).
-Compare new diagnostics against that baseline rather than describing the
-ordinary task as a complete application type check.
+`bun run check-types` typechecks the TypeScript packages and `apps/web`.
+Compare new diagnostics against a clean run of that task.
 
 The disposable runner fixes its process timezone to UTC, matching CI.
 Inventory expiry independently uses `America/Bogota`. This prevents the

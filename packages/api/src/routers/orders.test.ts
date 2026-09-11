@@ -411,7 +411,7 @@ describe("orders.markDelivered", () => {
     const caller = createCaller("mesera");
     const result = await caller.orders.markDelivered({ orderId: UUID });
     expect(result).toBeDefined();
-    expect(result.status).toBe("delivered");
+    expect(result?.status).toBe("delivered");
   });
 
   it("rejects marking a pending order as delivered", async () => {
@@ -790,7 +790,7 @@ describe("orders.processPayment", () => {
       paymentMethod: "efectivo",
     });
     expect(result).toBeDefined();
-    expect(result.status).toBe("paid");
+    expect(result?.status).toBe("paid");
     // S1: verify paymentMethod is included in the update set
     const setValues = mockUpdateValues[0] as Record<string, unknown>;
     expect(setValues.paymentMethod).toBe("efectivo");
@@ -1036,7 +1036,7 @@ describe("orders.cancel", () => {
     const caller = createCaller("mesera");
     const result = await caller.orders.cancel({ orderId: UUID });
     expect(result).toBeDefined();
-    expect(result.status).toBe("cancelled");
+    expect(result?.status).toBe("cancelled");
   });
 
   it("allows admin to cancel an in_progress order", async () => {
@@ -1051,7 +1051,7 @@ describe("orders.cancel", () => {
     const caller = createCaller("admin");
     const result = await caller.orders.cancel({ orderId: UUID });
     expect(result).toBeDefined();
-    expect(result.status).toBe("cancelled");
+    expect(result?.status).toBe("cancelled");
   });
 
   it("rejects mesera cancelling in_progress order", async () => {

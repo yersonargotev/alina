@@ -171,6 +171,9 @@ export async function insertModifiersAndDecrementStock(
   for (let i = 0; i < inputItems.length; i++) {
     const item = inputItems[i];
     const oItem = orderItems[i];
+    if (!(item && oItem)) {
+      throw new Error("Order item insert count mismatch");
+    }
     for (const sel of item.modifiers ?? []) {
       const mod = modifierMap.get(sel.modifierId);
       if (mod) {
@@ -216,7 +219,7 @@ export async function insertModifiersAndDecrementStock(
     }
 
     // Auto-set isAvailable = false when stock reaches 0
-    if (result[0].stockCount === 0) {
+    if (result[0]?.stockCount === 0) {
       await tx
         .update(product)
         .set({ isAvailable: false })

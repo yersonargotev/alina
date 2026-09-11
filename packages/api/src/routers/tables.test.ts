@@ -95,7 +95,7 @@ describe("tables.create", () => {
       capacity: 4,
     });
     expect(result).toBeDefined();
-    expect(result.number).toBe(5);
+    expect(result?.number).toBe(5);
   });
 
   it("creates a table with label", async () => {
@@ -111,7 +111,7 @@ describe("tables.create", () => {
       capacity: 8,
     });
     expect(result).toBeDefined();
-    expect(result.label).toBe("VIP");
+    expect(result?.label).toBe("VIP");
   });
 
   it("rejects create with duplicate number", async () => {
@@ -187,8 +187,8 @@ describe("tables.update", () => {
       label: "Terraza",
     });
     expect(result).toBeDefined();
-    expect(result.capacity).toBe(8);
-    expect(result.label).toBe("Terraza");
+    expect(result?.capacity).toBe(8);
+    expect(result?.label).toBe("Terraza");
   });
 
   it("deactivates a table as admin", async () => {
@@ -203,7 +203,7 @@ describe("tables.update", () => {
       isActive: false,
     });
     expect(result).toBeDefined();
-    expect(result.isActive).toBe(false);
+    expect(result?.isActive).toBe(false);
   });
 
   it("rejects update when table not found", async () => {
@@ -246,8 +246,8 @@ describe("tables.getWithActiveOrders", () => {
     const result = await caller.tables.getWithActiveOrders();
     expect(result).toBeArray();
     expect(result.length).toBe(1);
-    expect(result[0].orders).toBeArray();
-    expect(result[0].orders.length).toBe(1);
+    expect(result[0]?.orders).toBeArray();
+    expect(result[0]?.orders.length).toBe(1);
   });
 
   it("returns empty orders array for table with no active orders", async () => {
@@ -257,6 +257,6 @@ describe("tables.getWithActiveOrders", () => {
 
     const caller = createCaller("mesera");
     const result = await caller.tables.getWithActiveOrders();
-    expect(result[0].orders.length).toBe(0);
+    expect(result[0]?.orders.length).toBe(0);
   });
 });
