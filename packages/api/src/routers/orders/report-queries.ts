@@ -11,7 +11,7 @@ import { cajaProcedure } from "../../middleware/rbac";
 const validateDateRange = (
   dateFrom: string,
   dateTo: string,
-  ctx: { addIssue: (issue: z.IssueData) => void }
+  ctx: z.core.$RefinementCtx
 ) => {
   const from = new Date(dateFrom);
   const to = new Date(dateTo);
@@ -20,7 +20,8 @@ const validateDateRange = (
 
   if (from > to) {
     ctx.addIssue({
-      code: z.ZodIssueCode.custom,
+      code: "custom",
+      input: dateFrom,
       message: "dateFrom debe ser anterior o igual a dateTo",
       path: ["dateFrom"],
     });
@@ -28,7 +29,8 @@ const validateDateRange = (
 
   if (diffDays > 90) {
     ctx.addIssue({
-      code: z.ZodIssueCode.custom,
+      code: "custom",
+      input: dateTo,
       message: "El rango de fechas no puede exceder 90 días",
       path: ["dateTo"],
     });
@@ -70,7 +72,8 @@ export const comparativeInputSchema = z
     const overlaps = aFrom <= bTo && bFrom <= aTo;
     if (overlaps) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: "custom",
+        input: data.periodB,
         message: "Los períodos no pueden solaparse",
         path: ["periodB"],
       });
@@ -148,7 +151,6 @@ const getPeriodSummary = async (
     tarjeta: 0,
     transferencia: 0,
   };
-  const _productTotals: Record<string, { name: string; qty: number }> = {};
 
   for (const o of paidOrders) {
     const orderTotal =

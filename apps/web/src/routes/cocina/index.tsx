@@ -25,7 +25,11 @@ import { toast } from "sonner";
 import { createOptimisticHandlers } from "@/utils/optimistic";
 import { useTRPC } from "@/utils/trpc";
 
-import { filterKitchenOrders } from "./helpers";
+import {
+  filterKitchenOrders,
+  type KitchenBoardItem,
+  type KitchenBoardOrder,
+} from "./helpers";
 
 export const Route = createFileRoute("/cocina/")({
   component: CocinaIndex,
@@ -47,41 +51,6 @@ const getElapsedColor = (createdAt: Date | string): string => {
   }
   return "text-muted-foreground";
 };
-
-interface OrderItemModifier {
-  id: string;
-  name: string;
-  priceDelta: number;
-}
-
-interface OrderItem {
-  deliveryStatus: "pending" | "delivered";
-  fulfillmentMode: "kitchen_required" | "ready_to_serve";
-  id: string;
-  modifiers: OrderItemModifier[];
-  notes: string | null;
-  preparationStatus: "pending" | "preparing" | "ready";
-  product: {
-    name: string;
-  };
-  quantity: number;
-  unitPrice: number;
-}
-
-interface Order {
-  createdAt: Date | string;
-  id: string;
-  items: OrderItem[];
-  notes: string | null;
-  status: string;
-  table: {
-    label: string | null;
-    number: number;
-  };
-  waitress: {
-    name: string;
-  };
-}
 
 function CocinaIndex() {
   const trpc = useTRPC();
@@ -119,7 +88,9 @@ function CocinaIndex() {
       return;
     }
 
-    const currentIds = new Set(ordersQuery.data.map((o: Order) => o.id));
+    const currentIds = new Set(
+      ordersQuery.data.map((order: KitchenBoardOrder) => order.id)
+    );
     const previousIds = previousOrderIdsRef.current;
 
     let hasNewOrder = false;
@@ -138,7 +109,7 @@ function CocinaIndex() {
   }, [ordersQuery.data]);
 
   const optimistic = createOptimisticHandlers<
-    Order[],
+    KitchenBoardOrder[],
     { itemId: string; status: string }
   >({
     queryClient,
@@ -150,7 +121,8 @@ function CocinaIndex() {
           item.id === itemId
             ? {
                 ...item,
-                preparationStatus: status as OrderItem["preparationStatus"],
+                preparationStatus:
+                  status as KitchenBoardItem["preparationStatus"],
               }
             : item
         ),
@@ -191,7 +163,7 @@ function CocinaIndex() {
     );
   }
 
-  const orders = (ordersQuery.data ?? []) as Order[];
+  const orders = (ordersQuery.data ?? []) as KitchenBoardOrder[];
 
   const ordersWithKitchenItems = filterKitchenOrders(orders);
 
@@ -205,7 +177,10 @@ function CocinaIndex() {
     (o) => o.status === "ready" || o.status === "partially_ready"
   );
 
-  const renderOrderList = (orderList: Order[], emptyMessage: string) =>
+  const renderOrderList = (
+    orderList: KitchenBoardOrder[],
+    emptyMessage: string
+  ) =>
     orderList.length === 0 ? (
       <p className="py-8 text-center text-muted-foreground">{emptyMessage}</p>
     ) : (
@@ -311,7 +286,7 @@ function KitchenOrderCard({
 }: {
   onPrepare: (itemId: string) => void;
   onReady: (itemId: string) => void;
-  order: Order;
+  order: KitchenBoardOrder;
 }) {
   const tableLabel = order.table.label ?? `Mesa ${order.table.number}`;
   const elapsed = getElapsedTime(order.createdAt);

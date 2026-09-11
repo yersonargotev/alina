@@ -64,7 +64,7 @@ export const auth = betterAuth({
         "/admin/remove-user",
       ];
       if (!selfMutationPaths.includes(ctx.path)) {
-        return;
+        return Promise.resolve();
       }
       const session = ctx.context.session;
       const targetUserId = ctx.body?.userId as string | undefined;
@@ -73,6 +73,7 @@ export const auth = betterAuth({
           message: "No puedes realizar esta acción sobre tu propia cuenta",
         });
       }
+      return Promise.resolve();
     }),
   },
   plugins: [
