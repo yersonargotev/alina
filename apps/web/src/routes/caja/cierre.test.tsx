@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, mock } from "bun:test";
 import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
-import { JSDOM } from "jsdom";
 import React from "react";
+
+import { installJsdom } from "@/test/jsdom";
 
 const noop = () => {
   // noop
@@ -53,22 +54,6 @@ const setQueryData = (key: readonly unknown[], value: unknown) => {
   notify(serializedKey);
 };
 
-const assignDomGlobals = (window: Window) => {
-  globalThis.window = window as typeof globalThis.window;
-  globalThis.document = window.document;
-  globalThis.navigator = window.navigator;
-  globalThis.HTMLElement = window.HTMLElement;
-  globalThis.HTMLInputElement = window.HTMLInputElement;
-  globalThis.Element = window.Element;
-  globalThis.Node = window.Node;
-  globalThis.Event = window.Event;
-  globalThis.MouseEvent = window.MouseEvent;
-  globalThis.KeyboardEvent = window.KeyboardEvent;
-  globalThis.FocusEvent = window.FocusEvent;
-  globalThis.getComputedStyle = window.getComputedStyle.bind(window);
-  globalThis.MutationObserver = window.MutationObserver;
-};
-
 const openShiftPayload = {
   shift: {
     id: "shift-1",
@@ -88,8 +73,7 @@ const openShiftPayload = {
 };
 
 beforeEach(async () => {
-  const dom = new JSDOM("<!doctype html><html><body></body></html>");
-  assignDomGlobals(dom.window);
+  installJsdom();
   store.clear();
   listeners.clear();
   invalidateCalls.length = 0;

@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, mock } from "bun:test";
 import { cleanup, fireEvent, render } from "@testing-library/react";
-import { JSDOM } from "jsdom";
 import type React from "react";
+
+import { installJsdom } from "@/test/jsdom";
 
 import { ModifierDialog } from "./_components/modifier-dialog";
 import {
@@ -48,42 +49,10 @@ const makeMutationOptions = (kind: "create" | "update" | "misc") => ({
   __kind: kind,
 });
 
-const assignDomGlobals = (window: Window) => {
-  globalThis.window = window as typeof globalThis.window;
-  globalThis.document = window.document;
-  globalThis.navigator = window.navigator;
-  globalThis.HTMLElement = window.HTMLElement;
-  globalThis.Element = window.Element;
-  globalThis.Node = window.Node;
-  globalThis.Event = window.Event;
-  globalThis.MouseEvent = window.MouseEvent;
-  globalThis.KeyboardEvent = window.KeyboardEvent;
-  globalThis.FocusEvent = window.FocusEvent;
-  globalThis.getComputedStyle = window.getComputedStyle.bind(window);
-  globalThis.matchMedia = window.matchMedia
-    ? window.matchMedia.bind(window)
-    : (query: string) =>
-        ({
-          matches: false,
-          media: query,
-          onchange: null,
-          addEventListener: noop,
-          removeEventListener: noop,
-          addListener: noop,
-          removeListener: noop,
-          dispatchEvent: () => false,
-        }) as MediaQueryList;
-  globalThis.requestAnimationFrame = (cb: FrameRequestCallback) =>
-    setTimeout(cb, 0);
-  globalThis.cancelAnimationFrame = (id: number) => clearTimeout(id);
-  globalThis.MutationObserver = window.MutationObserver;
-};
-
 let RouteComponent: React.ComponentType;
 
 beforeEach(async () => {
-  const dom = new JSDOM("<!doctype html><html><body></body></html>");
-  assignDomGlobals(dom.window);
+  installJsdom();
   mutationRecord.create = [];
   mutationRecord.update = [];
   mock.module("@/utils/trpc", () => ({

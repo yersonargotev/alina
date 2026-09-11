@@ -1,7 +1,14 @@
+export interface KitchenBoardItemModifier {
+  id: string;
+  name: string;
+  priceDelta: number;
+}
+
 export interface KitchenBoardItem {
   deliveryStatus: "pending" | "delivered";
   fulfillmentMode: "kitchen_required" | "ready_to_serve";
   id: string;
+  modifiers: KitchenBoardItemModifier[];
   notes: string | null;
   preparationStatus: "pending" | "preparing" | "ready";
   product: {

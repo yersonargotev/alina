@@ -148,24 +148,25 @@ export function useOrderNotifications({
 
   const handleOrderInsert = useCallback(
     (newOrder: RealtimeOrderPayload) => {
-      if (!(newOrder?.id && newOrder.waitress_id)) {
+      const orderId = newOrder?.id;
+      if (!(orderId && newOrder.waitress_id)) {
         return;
       }
 
-      recentlyCreatedOrderIds.current.add(newOrder.id);
+      recentlyCreatedOrderIds.current.add(orderId);
 
-      const existingTimeout = promotionTimeouts.current.get(newOrder.id);
+      const existingTimeout = promotionTimeouts.current.get(orderId);
       if (existingTimeout) {
         clearTimeout(existingTimeout);
       }
 
       const timeoutId = setTimeout(() => {
-        recentlyCreatedOrderIds.current.delete(newOrder.id);
-        knownOrderIds.current.add(newOrder.id);
-        promotionTimeouts.current.delete(newOrder.id);
+        recentlyCreatedOrderIds.current.delete(orderId);
+        knownOrderIds.current.add(orderId);
+        promotionTimeouts.current.delete(orderId);
       }, ORDER_CREATION_PROMOTION_MS);
 
-      promotionTimeouts.current.set(newOrder.id, timeoutId);
+      promotionTimeouts.current.set(orderId, timeoutId);
 
       if (newOrder.waitress_id === userId) {
         return;

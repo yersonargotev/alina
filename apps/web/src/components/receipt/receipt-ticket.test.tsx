@@ -1,17 +1,12 @@
 import { afterEach, describe, expect, it } from "bun:test";
 import { cleanup, render } from "@testing-library/react";
-import { JSDOM } from "jsdom";
+
+import { installJsdom } from "@/test/jsdom";
 
 import type { ReceiptOrder, ReceiptSettings } from "./receipt-ticket";
 import { ReceiptTicket } from "./receipt-ticket";
 
-const dom = new JSDOM("<!doctype html><html><body></body></html>");
-const g = globalThis as unknown as Record<string, unknown>;
-g.window = dom.window;
-g.document = dom.window.document;
-g.HTMLElement = dom.window.HTMLElement;
-g.Node = dom.window.Node;
-g.navigator = dom.window.navigator;
+installJsdom();
 
 afterEach(() => {
   cleanup();

@@ -1,22 +1,17 @@
 import { afterEach, describe, expect, it, mock } from "bun:test";
 import { act, cleanup, render } from "@testing-library/react";
-import { JSDOM } from "jsdom";
+
+import { installJsdom } from "@/test/jsdom";
 
 import type { ReceiptOrder, ReceiptSettings } from "./receipt-ticket";
 import { ReceiptPrintProvider, usePrintReceipt } from "./use-print-receipt";
 
-const dom = new JSDOM("<!doctype html><html><body></body></html>");
-const g = globalThis as unknown as Record<string, unknown>;
-g.window = dom.window;
-g.document = dom.window.document;
-g.HTMLElement = dom.window.HTMLElement;
-g.Node = dom.window.Node;
-g.navigator = dom.window.navigator;
-g.requestAnimationFrame = (cb: FrameRequestCallback) => {
-  cb(0);
+const dom = installJsdom();
+globalThis.requestAnimationFrame = (callback: FrameRequestCallback) => {
+  callback(0);
   return 0;
 };
-g.cancelAnimationFrame = () => undefined;
+globalThis.cancelAnimationFrame = () => undefined;
 
 afterEach(() => {
   cleanup();

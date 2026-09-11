@@ -8,8 +8,9 @@ import {
   RouterProvider,
 } from "@tanstack/react-router";
 import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
-import { JSDOM } from "jsdom";
 import React from "react";
+
+import { installJsdom } from "@/test/jsdom";
 
 const noop = () => {
   // noop
@@ -50,42 +51,8 @@ const setQueryData = (key: readonly unknown[], value: unknown) => {
   notify(serializedKey);
 };
 
-const assignDomGlobals = (window: Window) => {
-  globalThis.window = window as typeof globalThis.window;
-  globalThis.document = window.document;
-  globalThis.navigator = window.navigator;
-  globalThis.HTMLElement = window.HTMLElement;
-  globalThis.HTMLInputElement = window.HTMLInputElement;
-  globalThis.Element = window.Element;
-  globalThis.Node = window.Node;
-  globalThis.Event = window.Event;
-  globalThis.MouseEvent = window.MouseEvent;
-  globalThis.PointerEvent = window.PointerEvent ?? window.MouseEvent;
-  globalThis.KeyboardEvent = window.KeyboardEvent;
-  globalThis.FocusEvent = window.FocusEvent;
-  globalThis.getComputedStyle = window.getComputedStyle.bind(window);
-  globalThis.matchMedia = window.matchMedia
-    ? window.matchMedia.bind(window)
-    : (query: string) =>
-        ({
-          addEventListener: noop,
-          addListener: noop,
-          dispatchEvent: () => false,
-          matches: false,
-          media: query,
-          onchange: null,
-          removeEventListener: noop,
-          removeListener: noop,
-        }) as MediaQueryList;
-  globalThis.requestAnimationFrame = (callback: FrameRequestCallback) =>
-    setTimeout(callback, 0);
-  globalThis.cancelAnimationFrame = (id: number) => clearTimeout(id);
-  globalThis.MutationObserver = window.MutationObserver;
-};
-
 beforeEach(async () => {
-  const dom = new JSDOM("<!doctype html><html><body></body></html>");
-  assignDomGlobals(dom.window);
+  installJsdom();
   store.clear();
   listeners.clear();
   mutationBehavior.updateSetting = "error";
@@ -211,9 +178,9 @@ beforeEach(async () => {
   }));
 
   const routeModule = await import("./route");
-  routeModule.Route.useRouteContext = () => ({
+  routeModule.Route.useRouteContext = (() => ({
     session: { user: { id: "user-1", name: "Ana" } },
-  });
+  })) as typeof routeModule.Route.useRouteContext;
   RouteComponent = routeModule.Route.options.component as React.ComponentType;
 });
 
