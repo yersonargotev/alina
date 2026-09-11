@@ -1,6 +1,7 @@
 import { protectedProcedure, publicProcedure, router } from "../index";
 import { cashShiftsRouter } from "./cash-shifts";
 import { categoriesRouter } from "./categories";
+import { inventoryRouter } from "./inventory";
 import { notificationConfigRouter } from "./notification-config";
 import { notificationsRouter } from "./notifications";
 import { ordersRouter } from "./orders";
@@ -19,6 +20,7 @@ export const appRouter = router({
       user: ctx.session.user,
     };
   }),
+  inventory: inventoryRouter,
   orders: ordersRouter,
   cashShifts: cashShiftsRouter,
   products: productsRouter,

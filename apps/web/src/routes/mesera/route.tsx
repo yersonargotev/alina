@@ -12,7 +12,7 @@ import {
   Outlet,
   useMatches,
 } from "@tanstack/react-router";
-import { ClipboardList, Grid3X3, LogOut, Menu } from "lucide-react";
+import { ClipboardList, Grid3X3, LogOut, Menu, Package } from "lucide-react";
 import { useState } from "react";
 
 import { NotificationBell } from "@/components/notification-bell";
@@ -30,6 +30,12 @@ export const Route = createFileRoute("/mesera")({
 
 const NAV_LINKS = [
   { to: "/mesera", label: "Mesas", icon: Grid3X3, exact: true },
+  {
+    to: "/mesera/inventario",
+    label: "Inventario",
+    icon: Package,
+    exact: false,
+  },
   {
     to: "/mesera/nuevo-pedido",
     label: "Nuevo Pedido",
