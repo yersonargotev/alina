@@ -91,8 +91,8 @@ describe("settings.update", () => {
       value: true,
     });
 
-    expect(result.value).toBe(true);
-    expect(result.updatedById).toBe("user-1");
+    expect(result?.value).toBe(true);
+    expect(result?.updatedById).toBe("user-1");
     expect(mockInsertValues[0]).toMatchObject({
       key: "caja_can_manage_orders",
       updatedById: "user-1",

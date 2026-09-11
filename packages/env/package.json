@@ -12,6 +12,9 @@
     "dotenv": "catalog:",
     "zod": "catalog:"
   },
+  "scripts": {
+    "check-types": "tsc --noEmit"
+  },
   "devDependencies": {
     "@alina/config": "workspace:*",
     "@types/bun": "catalog:",

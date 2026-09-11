@@ -1,16 +1,13 @@
 import { beforeEach, describe, expect, it, mock } from "bun:test";
 
 const createChannelMock = () => {
-  return {
-    on: mock(function () {
-      return this;
-    }),
+  const channel = {
+    on: mock(() => channel),
     send: mock(async () => undefined),
-    subscribe: mock(function () {
-      return this;
-    }),
+    subscribe: mock(() => channel),
     unsubscribe: mock(() => undefined),
   };
+  return channel;
 };
 
 const mockChannelFactory = mock(() => createChannelMock());

@@ -54,10 +54,9 @@ app environment and normal local database are untouched. The initial catalog
 has no options because the existing generic order-creation journey expects an
 immediately addable product. The manual mode supplies the priced option instead.
 
-The configured `bun run check-types` currently checks only `@alina/ui`. Direct
-API and web `tsc --noEmit` checks have existing baseline diagnostics; the pricing
-change was compared against `82d356f` and introduced none. CI retains the configured
-check and executes the full unit, real-procedure and browser suites separately.
+`bun run check-types` typechecks the TypeScript packages and `apps/web`.
+CI retains that check and executes the full unit, real-procedure and browser
+suites separately.
 
 CI runs each tracked unit-test file in its own Bun process, with explicit dummy
 web environment values and environment-file loading disabled. Existing module

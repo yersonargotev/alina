@@ -334,7 +334,7 @@ describe("products.toggleAvailability", () => {
     const caller = createCaller("admin");
     const result = await caller.products.toggleAvailability({ id: UUID });
     expect(result).toBeDefined();
-    expect(result.isAvailable).toBe(false);
+    expect(result?.isAvailable).toBe(false);
   });
 
   it("rejects toggle when product not found", async () => {
@@ -380,7 +380,7 @@ describe("products.update", () => {
       price: 18_000,
     });
     expect(result).toBeDefined();
-    expect(result.name).toBe("Torta Especial");
+    expect(result?.name).toBe("Torta Especial");
   });
 
   it("updates fulfillmentMode as admin", async () => {
@@ -400,7 +400,7 @@ describe("products.update", () => {
       fulfillmentMode: "ready_to_serve",
     });
 
-    expect(result.fulfillmentMode).toBe("ready_to_serve");
+    expect(result?.fulfillmentMode).toBe("ready_to_serve");
     expect(mockUpdateValues[0]).toMatchObject({
       fulfillmentMode: "ready_to_serve",
     });

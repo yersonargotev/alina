@@ -113,7 +113,7 @@ describe("notifications.listMine", () => {
     const caller = createCaller("user-1");
     const result = await caller.notifications.listMine({ limit: 2 });
 
-    expect(result.items).toEqual([{ id: "n1" }, { id: "n2" }]);
+    expect(result.items).toMatchObject([{ id: "n1" }, { id: "n2" }]);
     expect(result.nextCursor).toBe("n2");
   });
 });
@@ -139,7 +139,7 @@ describe("notifications.markRead", () => {
     });
 
     expect(markReadPayloads).toHaveLength(1);
-    expect(result).toEqual({ id: "n1", isRead: true });
+    expect(result).toMatchObject({ id: "n1", isRead: true });
   });
 
   it("throws NOT_FOUND when notification is missing", async () => {

@@ -187,8 +187,10 @@ export const ordersQueries = {
           );
         totalSales += orderTotal;
 
-        if (o.paymentMethod && o.paymentMethod in byPaymentMethod) {
-          byPaymentMethod[o.paymentMethod] += 1;
+        const paymentMethod = o.paymentMethod;
+        if (paymentMethod && paymentMethod in byPaymentMethod) {
+          byPaymentMethod[paymentMethod] =
+            (byPaymentMethod[paymentMethod] ?? 0) + 1;
         }
       }
 

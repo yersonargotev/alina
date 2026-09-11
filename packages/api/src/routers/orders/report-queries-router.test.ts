@@ -20,7 +20,7 @@ let mockSelectRows: unknown[] = [];
 // Because some queries end with .orderBy() and others with .orderBy().limit(), we
 // make BOTH .orderBy and .limit async terminals that return mockSelectRows, and
 // additionally .orderBy returns an object with a .limit async terminal.
-const createSelectChain = () => {
+const createSelectChain = (): Record<string, unknown> => {
   const terminalFn = mock(async () => mockSelectRows);
 
   // orderBy returns both a Promise (when awaited directly) AND has a .limit on it
@@ -70,9 +70,7 @@ const mockDb = {
       findMany: mock(async () => mockOrderMany),
     },
   },
-  select: mock(
-    () => createSelectChain() as unknown as ReturnType<typeof mockDb.select>
-  ),
+  select: mock((): Record<string, unknown> => createSelectChain()),
 };
 
 mock.module("@alina/db", () => ({

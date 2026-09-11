@@ -101,8 +101,8 @@ describe("categories.create", () => {
       color: "#3498DB",
     });
     expect(result).toBeDefined();
-    expect(result.name).toBe("Bebidas");
-    expect(result.color).toBe("#3498DB");
+    expect(result?.name).toBe("Bebidas");
+    expect(result?.color).toBe("#3498DB");
   });
 
   it("creates a category without optional color", async () => {
@@ -113,7 +113,7 @@ describe("categories.create", () => {
     const caller = createCaller("admin");
     const result = await caller.categories.create({ name: "Snacks" });
     expect(result).toBeDefined();
-    expect(result.name).toBe("Snacks");
+    expect(result?.name).toBe("Snacks");
   });
 
   it("rejects empty name via zod validation", async () => {
@@ -174,7 +174,7 @@ describe("categories.update", () => {
       name: "Pasteles y Tortas",
     });
     expect(result).toBeDefined();
-    expect(result.name).toBe("Pasteles y Tortas");
+    expect(result?.name).toBe("Pasteles y Tortas");
   });
 
   it("rejects update when category not found", async () => {

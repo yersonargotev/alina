@@ -10,6 +10,7 @@
     }
   },
   "scripts": {
+    "check-types": "tsc --noEmit",
     "test:integration": "bun integration/run.ts"
   },
   "dependencies": {

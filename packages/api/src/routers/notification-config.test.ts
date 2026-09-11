@@ -108,7 +108,7 @@ describe("notificationConfig.listByRole", () => {
       role: "mesera",
     });
 
-    expect(result).toEqual([{ role: "mesera", event: "order_ready" }]);
+    expect(result).toMatchObject([{ role: "mesera", event: "order_ready" }]);
   });
 
   it("returns empty array when a non-admin queries another role", async () => {
@@ -147,7 +147,15 @@ describe("notificationConfig.upsertMany", () => {
     });
 
     expect(updatePayloads).toHaveLength(1);
-    expect(result).toEqual(mockQueryResults.updatedRows);
+    expect(result).toMatchObject([
+      {
+        ephemeral: true,
+        event: "order_created",
+        persisted: false,
+        role: "cocina",
+        sound: false,
+      },
+    ]);
   });
 
   it("rejects non-admin writes", async () => {
