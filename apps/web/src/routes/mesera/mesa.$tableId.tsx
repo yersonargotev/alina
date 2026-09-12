@@ -27,8 +27,10 @@ import { ArrowLeft, Plus, ShoppingCart } from "lucide-react";
 import { useCallback, useMemo, useState } from "react";
 import { toast } from "sonner";
 
+import { OrderReservationsDialog } from "@/components/inventory/order-reservations-dialog";
 import { createOptimisticHandlers } from "@/utils/optimistic";
 import { useTRPC } from "@/utils/trpc";
+import { useOperationId } from "@/utils/use-operation-id";
 
 export const Route = createFileRoute("/mesera/mesa/$tableId")({
   component: MesaView,
@@ -49,8 +51,12 @@ function MesaView() {
   const trpc = useTRPC();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  const submission = useOperationId();
 
   // Sheet state for adding items to an existing order
+  const [reservationOrder, setReservationOrder] = useState<OrderData | null>(
+    null
+  );
   const [editingOrderId, setEditingOrderId] = useState<string | null>(null);
   const [simpleItems, setSimpleItems] = useState<SelectedItem[]>([]);
   const [modifiedItems, setModifiedItems] = useState<OrderLineItem[]>([]);
@@ -126,7 +132,10 @@ function MesaView() {
   // Queries for product selector sheet
   const categoriesQuery = useQuery(trpc.categories.list.queryOptions());
   const productsQuery = useQuery(
-    trpc.products.list.queryOptions({ onlyAvailable: true })
+    trpc.products.list.queryOptions(
+      { onlyAvailable: true },
+      { refetchInterval: 5000 }
+    )
   );
 
   const categoriesWithProducts = useMemo(() => {
@@ -146,6 +155,7 @@ function MesaView() {
           image: p.image,
           isAvailable: p.isAvailable,
           stockCount: p.stockCount,
+          availableUnits: p.availableUnits,
           lowStockThreshold: p.lowStockThreshold,
           modifierGroups: (p.modifierGroups ?? [])
             .filter((g) => g.isActive)
@@ -168,6 +178,7 @@ function MesaView() {
   const addItems = useMutation(
     trpc.orders.addItems.mutationOptions({
       onSuccess: () => {
+        submission.reset();
         queryClient.invalidateQueries({
           queryKey: trpc.orders.getByTable.queryKey({ tableId }),
         });
@@ -319,7 +330,11 @@ function MesaView() {
       toast.error("Agregue al menos un producto");
       return;
     }
-    addItems.mutate({ orderId: editingOrderId, items: allItems });
+    const payload = { orderId: editingOrderId, items: allItems };
+    addItems.mutate({
+      ...payload,
+      operationId: submission.forPayload(payload),
+    });
   };
 
   const totalSelectedItems =
@@ -367,17 +382,30 @@ function MesaView() {
       ) : (
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2 md:gap-4">
           {orders.map((orderData) => (
-            <OrderCard
-              key={orderData.id}
-              onAction={handleAction}
-              onItemAction={handleItemAction}
-              order={orderData}
-              role={MESERA_ROLE}
-            />
+            <div className="flex flex-col gap-2" key={orderData.id}>
+              <OrderCard
+                onAction={handleAction}
+                onItemAction={handleItemAction}
+                order={orderData}
+                role={MESERA_ROLE}
+              />
+              <Button
+                onClick={() => setReservationOrder(orderData)}
+                variant="outline"
+              >
+                Reservas y lotes
+              </Button>
+            </div>
           ))}
         </div>
       )}
 
+      {reservationOrder ? (
+        <OrderReservationsDialog
+          onClose={() => setReservationOrder(null)}
+          order={reservationOrder}
+        />
+      ) : null}
       <Sheet
         onOpenChange={(open) => {
           if (!open) {

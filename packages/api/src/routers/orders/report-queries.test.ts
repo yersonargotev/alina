@@ -5,28 +5,6 @@ mock.module("@alina/db", () => ({
   db: {},
 }));
 
-mock.module("@alina/db/schema", () => ({
-  order: {
-    id: "order.id",
-    status: "order.status",
-    createdAt: "order.createdAt",
-    paymentMethod: "order.paymentMethod",
-    totalAmount: "order.totalAmount",
-  },
-  orderItem: {
-    id: "orderItem.id",
-    orderId: "orderItem.orderId",
-    productId: "orderItem.productId",
-    quantity: "orderItem.quantity",
-    unitPrice: "orderItem.unitPrice",
-  },
-  product: {
-    id: "product.id",
-    name: "product.name",
-    categoryId: "product.categoryId",
-  },
-}));
-
 // Dynamic import after mocks are registered
 const { comparativeInputSchema, reportFiltersSchema } = await import(
   "./report-queries"

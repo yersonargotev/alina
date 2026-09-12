@@ -39,6 +39,7 @@ interface ProductFormDialogProps {
   open: boolean;
   priceChanged: boolean;
   priceChangeReason: string;
+  sharedStock?: boolean;
 }
 
 interface FulfillmentModeFieldProps {
@@ -87,6 +88,7 @@ export function ProductFormDialog({
   onSubmit,
   isPending,
   categories,
+  sharedStock = false,
   priceChangeReason,
   priceChanged,
   onPriceChangeReason,
@@ -224,13 +226,16 @@ export function ProductFormDialog({
         {/* Stock fields */}
         <Separator className="my-1" />
         <p className="font-medium text-muted-foreground text-xs">
-          Inventario (opcional — dejar vacio para stock ilimitado)
+          {sharedStock
+            ? "Existencias gestionadas en Inventario compartido"
+            : "Inventario (opcional — dejar vacio para stock ilimitado)"}
         </p>
 
         <div className="grid grid-cols-2 gap-3">
           <div className="grid gap-1.5">
             <Label htmlFor="product-stock">Stock actual</Label>
             <Input
+              disabled={sharedStock}
               id="product-stock"
               min="0"
               onChange={(e) =>
@@ -246,6 +251,7 @@ export function ProductFormDialog({
           <div className="grid gap-1.5">
             <Label htmlFor="product-low-stock">Alerta baja</Label>
             <Input
+              disabled={sharedStock}
               id="product-low-stock"
               min="0"
               onChange={(e) =>

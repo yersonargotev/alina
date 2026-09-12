@@ -1,6 +1,7 @@
 // biome-ignore lint/performance/noBarrelFile: package entry point
 export * from "./auth";
 export * from "./cash-shift";
+export * from "./direct-stock";
 export * from "./enums";
 export * from "./inventory";
 export * from "./notification-config";

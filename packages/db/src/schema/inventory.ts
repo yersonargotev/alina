@@ -13,6 +13,9 @@ import {
   uniqueIndex,
 } from "drizzle-orm/pg-core";
 
+import { stockReservation } from "./direct-stock";
+import { orderItem } from "./orders";
+
 const quantity = (name: string) => numeric(name, { precision: 20, scale: 6 });
 const money = (name: string) => numeric(name, { precision: 28, scale: 10 });
 export const stockItem = pgTable("stock_item", {
@@ -131,6 +134,10 @@ export const stockMovement = pgTable(
       .references(() => stockItem.id),
     receiptId: text("receipt_id").references(() => stockReceipt.id),
     removalId: text("removal_id").references(() => stockRemoval.id),
+    orderItemId: text("order_item_id").references(() => orderItem.id),
+    reservationId: text("reservation_id").references(
+      (): AnyPgColumn => stockReservation.id
+    ),
     quantity: quantity("quantity").notNull(),
     value: money("value"),
     unitCost: money("unit_cost"),
@@ -146,6 +153,7 @@ export const stockMovement = pgTable(
       .default(sql`clock_timestamp()`),
   },
   (table) => [
+    uniqueIndex("stock_movement_reservation_idx").on(table.reservationId),
     index("stock_movement_item_idx").on(table.itemId),
     index("stock_movement_receipt_idx").on(table.receiptId),
     index("stock_movement_removal_idx").on(table.removalId),

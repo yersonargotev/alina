@@ -1,7 +1,7 @@
 import { db } from "@alina/db";
-import { order } from "@alina/db/schema";
+import { order, orderItem } from "@alina/db/schema";
 import { TRPCError } from "@trpc/server";
-import { and, eq, gte, lt, notInArray } from "drizzle-orm";
+import { and, eq, gte, isNull, lt, notInArray } from "drizzle-orm";
 import { z } from "zod";
 
 import { anyRoleProcedure, cajaProcedure } from "../../middleware/rbac";
@@ -42,6 +42,7 @@ export const ordersQueries = {
         where: notInArray(order.status, ["paid", "cancelled"]),
         with: {
           items: {
+            where: isNull(orderItem.removedAt),
             with: { product: true, modifiers: true },
           },
           table: true,
@@ -64,6 +65,7 @@ export const ordersQueries = {
           ),
           with: {
             items: {
+              where: isNull(orderItem.removedAt),
               with: { product: true, modifiers: true },
             },
             table: true,
@@ -82,6 +84,7 @@ export const ordersQueries = {
         where: eq(order.id, input.id),
         with: {
           items: {
+            where: isNull(orderItem.removedAt),
             with: { product: true, modifiers: true },
           },
           table: true,
@@ -133,6 +136,7 @@ export const ordersQueries = {
         where: and(...conditions),
         with: {
           items: {
+            where: isNull(orderItem.removedAt),
             with: { product: true, modifiers: true },
           },
           table: true,

@@ -1,6 +1,6 @@
 import { db } from "@alina/db";
 import { order, orderItem, product } from "@alina/db/schema";
-import { and, eq, gte, lt, sql } from "drizzle-orm";
+import { and, eq, gte, isNull, lt, sql } from "drizzle-orm";
 import { z } from "zod";
 
 import { cajaProcedure } from "../../middleware/rbac";
@@ -142,7 +142,7 @@ const getPeriodSummary = async (
 
   const paidOrders = await db.query.order.findMany({
     where: and(...conditions),
-    with: { items: true },
+    with: { items: { where: isNull(orderItem.removedAt) } },
   });
 
   let totalRevenue = 0;
@@ -178,6 +178,7 @@ const getPeriodSummary = async (
     .where(
       and(
         eq(order.status, "paid"),
+        isNull(orderItem.removedAt),
         gte(order.createdAt, dayStart),
         lt(order.createdAt, dayEnd)
       )
@@ -236,6 +237,7 @@ export const reportQueries = {
         .where(
           and(
             ...orderConditions,
+            isNull(orderItem.removedAt),
             ...(input.categoryId
               ? [eq(product.categoryId, input.categoryId)]
               : [])
@@ -289,6 +291,7 @@ export const reportQueries = {
               eq(order.status, "paid"),
               gte(order.createdAt, dayStart),
               lt(order.createdAt, dayEnd),
+              isNull(orderItem.removedAt),
               eq(product.categoryId, input.categoryId)
             )
           )

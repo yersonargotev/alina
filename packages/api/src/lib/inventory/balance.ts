@@ -5,9 +5,10 @@ import {
   stockMovement,
   stockReceipt,
   stockRemoval,
+  stockReservation,
 } from "@alina/db/schema";
 import { TRPCError } from "@trpc/server";
-import { asc, desc, eq, inArray } from "drizzle-orm";
+import { and, asc, desc, eq } from "drizzle-orm";
 import { Exact, quantityString } from "./decimal";
 import type { InventoryTransaction } from "./operations";
 
@@ -32,14 +33,24 @@ export async function stockBalance(
     .from(stockLot)
     .where(eq(stockLot.itemId, item.id))
     .orderBy(asc(stockLot.expiryDate), asc(stockLot.id));
-  return projectBalance(item, lots, asOf, includeCosts);
+  const reservations = await tx
+    .select()
+    .from(stockReservation)
+    .where(
+      and(
+        eq(stockReservation.itemId, item.id),
+        eq(stockReservation.status, "active")
+      )
+    );
+  return projectBalance(item, lots, asOf, includeCosts, reservations);
 }
 
 function projectBalance(
   item: typeof stockItem.$inferSelect,
   lots: (typeof stockLot.$inferSelect)[],
   asOf: string,
-  includeCosts: boolean
+  includeCosts: boolean,
+  reservations: (typeof stockReservation.$inferSelect)[] = []
 ) {
   const alertDate = new Date(`${asOf}T12:00:00Z`);
   alertDate.setUTCDate(alertDate.getUTCDate() + item.expiryAlertDays);
@@ -71,13 +82,25 @@ function projectBalance(
         new Exact(lot.remainingQuantity).gt(0),
     };
   });
+  let reserved = new Exact(0);
+  for (const row of reservations) {
+    reserved = reserved.add(row.quantity);
+    if (
+      !row.lotId ||
+      projectedLots.some(
+        (lot) => lot.id === row.lotId && lot.eligibility === "eligible"
+      )
+    ) {
+      eligible = eligible.sub(row.quantity);
+    }
+  }
   const { stockValue, averageCost, ...configuration } = item;
   return {
     ...configuration,
     availableQuantity: quantityString(eligible),
     expiredQuantity: quantityString(expired),
     unknownEligibilityQuantity: quantityString(unknown),
-    reservedQuantity: "0.000000",
+    reservedQuantity: quantityString(reserved),
     lowStock: eligible.lte(item.lowStockThreshold),
     lots: projectedLots,
     valuation: includeCosts
@@ -221,29 +244,11 @@ export async function stockList(includeArchived = false, includeCosts = true) {
       if (items.length === 0) {
         return [];
       }
-      const lots = await tx
-        .select()
-        .from(stockLot)
-        .where(
-          inArray(
-            stockLot.itemId,
-            items.map((item) => item.id)
-          )
-        )
-        .orderBy(asc(stockLot.expiryDate), asc(stockLot.id));
-      const lotsByItem = new Map<string, (typeof stockLot.$inferSelect)[]>();
-      for (const lot of lots) {
-        const itemLots = lotsByItem.get(lot.itemId);
-        if (itemLots) {
-          itemLots.push(lot);
-        } else {
-          lotsByItem.set(lot.itemId, [lot]);
-        }
+      const result: Awaited<ReturnType<typeof stockBalance>>[] = [];
+      for (const item of items) {
+        result.push(await stockBalance(tx, item, businessDate(), includeCosts));
       }
-      const asOf = businessDate();
-      return items.map((item) =>
-        projectBalance(item, lotsByItem.get(item.id) ?? [], asOf, includeCosts)
-      );
+      return result;
     },
     { isolationLevel: "repeatable read", accessMode: "read only" }
   );

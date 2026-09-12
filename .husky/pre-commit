@@ -1,5 +1,9 @@
-bun test
-
-# ultracite
 #!/bin/sh
+
+# Match CI: Bun module mocks must not leak between independent test files.
+export VITE_SITE_URL=http://127.0.0.1:3104
+export VITE_SUPABASE_URL=http://127.0.0.1:54321
+export VITE_SUPABASE_ANON_KEY=unit-test-placeholder
+git ls-files -z '*.test.ts' '*.test.tsx' | xargs -0 -n 1 bun test --no-env-file || exit $?
+
 bun x lint-staged

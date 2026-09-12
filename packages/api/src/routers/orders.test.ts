@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, mock } from "bun:test";
 import { TRPCError } from "@trpc/server";
+import { getTableName, type SQL } from "drizzle-orm";
+import { PgDialect, type PgTable } from "drizzle-orm/pg-core";
 
 /**
  * Orders router tests.
@@ -15,6 +17,58 @@ let mockInsertValues: unknown[] = [];
 let mockUpdateValues: unknown[] = [];
 
 const createMockTx = () => ({
+  select: (fields?: { count?: unknown }) => ({
+    from: (table: PgTable) => {
+      const name = getTableName(table);
+      let rows: unknown[] = [];
+      const firstItem = mockQueryResults.orderItemFirst as
+        | { order?: unknown }
+        | undefined;
+      const firstOrder = mockQueryResults.orderFirst as
+        | { items?: unknown[] }
+        | undefined;
+      if (name === "order") {
+        const parentOrder = firstOrder ?? firstItem?.order;
+        rows = parentOrder ? [parentOrder] : [];
+      }
+      if (name === "product") {
+        rows = (mockQueryResults.productMany ?? []) as unknown[];
+      }
+      if (name === "order_item") {
+        rows = firstOrder?.items ?? [
+          ...(firstItem ? [firstItem] : []),
+          ...((mockQueryResults.orderItemMany ?? []) as unknown[]),
+        ];
+        rows = [
+          ...new Map(
+            rows.map((row) => [(row as { id: string }).id, row])
+          ).values(),
+        ];
+      }
+      if (fields?.count) {
+        rows = (mockQueryResults.selectCount ?? [{ count: 2 }]) as unknown[];
+      }
+      const result = Object.assign(Promise.resolve(rows), {
+        for: async () => rows,
+      });
+      return Object.assign(result, {
+        where: (condition: SQL) => {
+          const query = new PgDialect().sqlToQuery(condition);
+          const selected =
+            name === "order_item" && query.sql.includes('"order_item"."id" in')
+              ? rows.filter((row) =>
+                  query.params.includes((row as { id: string }).id)
+                )
+              : rows;
+          const filtered = Object.assign(Promise.resolve(selected), {
+            for: async () => selected,
+          });
+          return Object.assign(filtered, { orderBy: () => filtered });
+        },
+        orderBy: () => result,
+      });
+    },
+  }),
   query: {
     orderItem: {
       findFirst: mock(async () => mockQueryResults.orderItemFirst ?? null),
@@ -112,63 +166,6 @@ mock.module("@alina/db", () => ({
 }));
 
 // Mock the schema module (need table references for eq/notInArray etc.)
-mock.module("@alina/db/schema", () => ({
-  notification: {
-    id: "notification.id",
-  },
-  notificationConfig: {
-    event: "notificationConfig.event",
-    role: "notificationConfig.role",
-  },
-  order: {
-    id: "order.id",
-    tableId: "order.tableId",
-    status: "order.status",
-    waitressId: "order.waitressId",
-    cashierId: "order.cashierId",
-    paymentMethod: "order.paymentMethod",
-    createdAt: "order.createdAt",
-  },
-  orderItem: {
-    id: "orderItem.id",
-    orderId: "orderItem.orderId",
-    fulfillmentMode: "orderItem.fulfillmentMode",
-    preparationStatus: "orderItem.preparationStatus",
-    deliveryStatus: "orderItem.deliveryStatus",
-  },
-  storeSettings: {
-    id: "storeSettings.id",
-    key: "storeSettings.key",
-    value: "storeSettings.value",
-    updatedAt: "storeSettings.updatedAt",
-    updatedById: "storeSettings.updatedById",
-  },
-  product: {
-    id: "product.id",
-    isAvailable: "product.isAvailable",
-    categoryId: "product.categoryId",
-  },
-  storeTable: {
-    id: "storeTable.id",
-    isActive: "storeTable.isActive",
-    number: "storeTable.number",
-  },
-  category: {
-    id: "category.id",
-  },
-  modifierGroup: {
-    id: "modifierGroup.id",
-    productId: "modifierGroup.productId",
-  },
-  orderItemModifier: {
-    id: "orderItemModifier.id",
-    orderItemId: "orderItemModifier.orderItemId",
-  },
-  user: {
-    id: "user.id",
-    role: "user.role",
-  },
-}));
 
 // Import after mocking
 const { ordersRouter } = await import("./orders");
@@ -1068,7 +1065,7 @@ describe("orders.cancel", () => {
       expect(true).toBe(false);
     } catch (error) {
       expect(error).toBeInstanceOf(TRPCError);
-      expect((error as TRPCError).code).toBe("BAD_REQUEST");
+      expect((error as TRPCError).code).toBe("CONFLICT");
     }
   });
 
@@ -1086,7 +1083,7 @@ describe("orders.cancel", () => {
       expect(true).toBe(false);
     } catch (error) {
       expect(error).toBeInstanceOf(TRPCError);
-      expect((error as TRPCError).code).toBe("BAD_REQUEST");
+      expect((error as TRPCError).code).toBe("CONFLICT");
     }
   });
 
@@ -1104,7 +1101,7 @@ describe("orders.cancel", () => {
       expect(true).toBe(false);
     } catch (error) {
       expect(error).toBeInstanceOf(TRPCError);
-      expect((error as TRPCError).code).toBe("BAD_REQUEST");
+      expect((error as TRPCError).code).toBe("CONFLICT");
     }
   });
 

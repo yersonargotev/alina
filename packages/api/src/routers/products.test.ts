@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, mock } from "bun:test";
 import { TRPCError } from "@trpc/server";
+import { getTableName } from "drizzle-orm";
+import type { PgTable } from "drizzle-orm/pg-core";
 
 // ── Mock state ──────────────────────────────────────────────────────────
 
@@ -40,12 +42,16 @@ const mockDb = {
 const transactionalDb = {
   ...mockDb,
   select: () => ({
-    from: () => ({
-      where: () => ({
-        for: async () =>
-          mockQueryResults.productFirst ? [mockQueryResults.productFirst] : [],
-      }),
-    }),
+    from: (table: PgTable) => {
+      const rows =
+        getTableName(table) === "product" && mockQueryResults.productFirst
+          ? [mockQueryResults.productFirst]
+          : [];
+      const result = Object.assign(Promise.resolve(rows), {
+        for: async () => rows,
+      });
+      return Object.assign(result, { where: () => result });
+    },
   }),
 };
 
@@ -56,32 +62,6 @@ mock.module("@alina/db", () => ({
       callback: (tx: typeof transactionalDb) => Promise<unknown>
     ) => await callback(transactionalDb),
   },
-}));
-
-mock.module("@alina/db/schema", () => ({
-  product: {
-    id: "product.id",
-    categoryId: "product.categoryId",
-    isAvailable: "product.isAvailable",
-    sortOrder: "product.sortOrder",
-  },
-  category: {
-    id: "category.id",
-    sortOrder: "category.sortOrder",
-  },
-  modifier: {
-    id: "modifier.id",
-    modifierGroupId: "modifier.modifierGroupId",
-    sortOrder: "modifier.sortOrder",
-  },
-  modifierGroup: {
-    id: "modifierGroup.id",
-    productId: "modifierGroup.productId",
-    sortOrder: "modifierGroup.sortOrder",
-  },
-  order: { status: "order.status" },
-  orderItem: { id: "orderItem.id" },
-  storeTable: { id: "storeTable.id" },
 }));
 
 const { productsRouter } = await import("./products");

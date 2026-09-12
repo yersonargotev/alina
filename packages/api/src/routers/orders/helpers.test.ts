@@ -4,7 +4,8 @@ import { TRPCError } from "@trpc/server";
 /**
  * Unit tests for orders/helpers.ts
  *
- * Mocks @alina/db and @alina/db/schema to avoid a real database.
+ * Mocks @alina/db while using the real schema. Real database reservation
+ * behavior is covered by the disposable procedure integration suite.
  * Tests cover: validateSelectedModifiers, validateGroupConstraints, getTableLabel,
  * validateModifiersAndComputePrices, insertModifiersAndDecrementStock.
  */
@@ -16,6 +17,7 @@ let mockUpdateValues: unknown[] = [];
 let mockInsertValues: unknown[] = [];
 
 const createMockTx = () => ({
+  select: () => ({ from: async () => [] }),
   insert: mock(() => ({
     values: mock((vals: unknown) => {
       mockInsertValues.push(vals);
@@ -43,22 +45,6 @@ const mockDb = {
 };
 
 mock.module("@alina/db", () => ({ db: mockDb }));
-
-mock.module("@alina/db/schema", () => ({
-  modifierGroup: {
-    id: "modifierGroup.id",
-    productId: "modifierGroup.productId",
-  },
-  orderItemModifier: {
-    id: "orderItemModifier.id",
-    orderItemId: "orderItemModifier.orderItemId",
-  },
-  product: {
-    id: "product.id",
-    isAvailable: "product.isAvailable",
-    stockCount: "product.stockCount",
-  },
-}));
 
 // ── Import after mocks ─────────────────────────────────────────────────────
 

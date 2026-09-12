@@ -211,8 +211,8 @@ export function OrderCard({
                     {item.deliveryStatus !== "delivered" &&
                       (item.preparationStatus === "ready" ||
                         item.fulfillmentMode === "ready_to_serve") && (
-                        <Badge
-                          className="cursor-pointer border-green-500/30 bg-green-500/15 text-green-700 dark:text-green-400"
+                        <Button
+                          aria-label={`Entregar ${item.product.name}`}
                           onClick={() =>
                             onItemAction?.(
                               "markItemDelivered",
@@ -220,10 +220,11 @@ export function OrderCard({
                               order.id
                             )
                           }
+                          size="sm"
                           variant="outline"
                         >
                           Entregar
-                        </Badge>
+                        </Button>
                       )}
                     {item.deliveryStatus === "delivered" && onItemAction && (
                       <Button

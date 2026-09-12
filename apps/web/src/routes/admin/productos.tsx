@@ -12,6 +12,7 @@ import type { ModifierGroupData } from "./_components/modifier-group-card";
 import { PriceHistoryDialog } from "./_components/price-history-dialog";
 import { ProductCard } from "./_components/product-card";
 import { ProductFormDialog } from "./_components/product-form";
+import { StockMappingDialog } from "./_components/stock-mapping-dialog";
 import {
   buildProductMutationPayload,
   EMPTY_PRODUCT_FORM,
@@ -27,6 +28,10 @@ function AdminProductos() {
   const trpc = useTRPC();
   const queryClient = useQueryClient();
 
+  const [mappingProduct, setMappingProduct] = useState<{
+    id: string;
+    name: string;
+  } | null>(null);
   const [historyProduct, setHistoryProduct] = useState<{
     id: string;
     name: string;
@@ -58,7 +63,10 @@ function AdminProductos() {
   const [newModifierPrice, setNewModifierPrice] = useState("0");
 
   const productsQuery = useQuery(
-    trpc.products.list.queryOptions({ onlyAvailable: false })
+    trpc.products.list.queryOptions(
+      { onlyAvailable: false },
+      { refetchInterval: 5000 }
+    )
   );
   const categoriesQuery = useQuery(trpc.categories.list.queryOptions());
 
@@ -218,6 +226,12 @@ function AdminProductos() {
   };
 
   const submitStockUpdate = (productId: string) => {
+    if (
+      products.find((product) => product.id === productId)?.inventoryPolicy ===
+      "direct_stock"
+    ) {
+      return;
+    }
     const stockCountVal = form.stockCount.trim();
     if (stockCountVal === "") {
       return;
@@ -324,6 +338,12 @@ function AdminProductos() {
         </Button>
       </div>
 
+      {mappingProduct ? (
+        <StockMappingDialog
+          onClose={() => setMappingProduct(null)}
+          product={mappingProduct}
+        />
+      ) : null}
       {historyProduct ? (
         <PriceHistoryDialog
           onClose={() => setHistoryProduct(null)}
@@ -346,6 +366,10 @@ function AdminProductos() {
           Math.round(Number(form.price) * 100) !== originalPrice
         }
         priceChangeReason={priceChangeReason}
+        sharedStock={
+          products.find((product) => product.id === editingId)
+            ?.inventoryPolicy === "direct_stock"
+        }
       />
 
       <ModifierDialog
@@ -398,6 +422,7 @@ function AdminProductos() {
                   }
                 )
               }
+              onStockMapping={() => setMappingProduct(product)}
               onToggleAvailability={() =>
                 toggleAvailability.mutate({ id: product.id })
               }

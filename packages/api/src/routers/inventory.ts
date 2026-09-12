@@ -1,5 +1,5 @@
 import { db } from "@alina/db";
-import { stockItem, stockReceipt } from "@alina/db/schema";
+import { productStockMapping, stockItem, stockReceipt } from "@alina/db/schema";
 import { TRPCError } from "@trpc/server";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
@@ -7,10 +7,19 @@ import { router } from "../index";
 import { stockDetail, stockList } from "../lib/inventory/balance";
 import { Exact } from "../lib/inventory/decimal";
 import {
+  activateDirectStock,
+  activationPreview,
+  mappingInput,
+} from "../lib/inventory/mapping";
+import {
   correctRemoval,
   receiveStock,
   recordRemoval,
 } from "../lib/inventory/operations";
+import {
+  orderCommitments,
+  substituteReservation,
+} from "../lib/inventory/reservations";
 import {
   configuration,
   prepareConfiguration,
@@ -21,10 +30,32 @@ import {
 import {
   adminProcedure,
   anyRoleProcedure,
+  meseraProcedure,
   operationsProcedure,
 } from "../middleware/rbac";
-
 export const inventoryRouter = router({
+  orderCommitments: anyRoleProcedure
+    .input(z.object({ orderId: z.string().uuid() }))
+    .query(async ({ input }) => await orderCommitments(input.orderId)),
+  substituteReservation: meseraProcedure
+    .input(
+      z.object({
+        operationId: z.string().uuid(),
+        reservationId: z.string().uuid(),
+        lotId: z.string().uuid(),
+        reason: z.string().trim().min(1).max(500),
+      })
+    )
+    .mutation(
+      async ({ input, ctx }) =>
+        await substituteReservation(input, ctx.session.user.id)
+    ),
+  activationPreview: adminProcedure
+    .input(mappingInput)
+    .query(async ({ input }) => await activationPreview(input)),
+  activateDirectStock: adminProcedure
+    .input(mappingInput.extend({ operationId: z.string().uuid() }))
+    .mutation(async ({ input }) => await activateDirectStock(input)),
   list: anyRoleProcedure
     .input(z.object({ includeArchived: z.boolean().optional() }))
     .query(
@@ -64,8 +95,13 @@ export const inventoryRouter = router({
           .from(stockReceipt)
           .where(eq(stockReceipt.itemId, item.id))
           .limit(1);
+        const [mapping] = await tx
+          .select({ productId: productStockMapping.productId })
+          .from(productStockMapping)
+          .where(eq(productStockMapping.itemId, item.id))
+          .limit(1);
         if (
-          history &&
+          (history || mapping) &&
           (item.canonicalUnit !== input.canonicalUnit ||
             !new Exact(item.increment).eq(input.increment) ||
             item.lotTracked !== input.lotTracked ||

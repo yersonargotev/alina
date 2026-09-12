@@ -231,12 +231,17 @@ export function InventoryPage({
   const [includeArchived, setIncludeArchived] = useState(false);
   const [editor, setEditor] = useState<Editor>(null);
   const [error, setError] = useState<string | null>(null);
-  const items = useQuery(trpc.inventory.list.queryOptions({ includeArchived }));
+  const items = useQuery(
+    trpc.inventory.list.queryOptions(
+      { includeArchived },
+      { refetchInterval: 5000 }
+    )
+  );
   const detailId = editor?.kind === "detail" ? editor.item.id : "";
   const detail = useQuery(
     trpc.inventory.detail.queryOptions(
       { id: detailId },
-      { enabled: Boolean(detailId) }
+      { enabled: Boolean(detailId), refetchInterval: 5000 }
     )
   );
   const finish = async () => {

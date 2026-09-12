@@ -1,0 +1,539 @@
+import { db } from "@alina/db";
+import {
+  order,
+  orderItem,
+  orderOperation,
+  product,
+  productStockMapping,
+  stockItem,
+  stockLot,
+  stockMovement,
+  stockReservation,
+} from "@alina/db/schema";
+import { TRPCError } from "@trpc/server";
+import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { businessDate } from "./balance";
+import {
+  Exact,
+  quantityString,
+  signedCostString,
+  signedQuantityString,
+} from "./decimal";
+import {
+  type InventoryTransaction,
+  lockStockItem,
+  priceRemoval,
+} from "./operations";
+
+function conflict(message: string): never {
+  throw new TRPCError({ code: "CONFLICT", message });
+}
+
+export async function lockOrder(tx: InventoryTransaction, id: string) {
+  const [found] = await tx
+    .select()
+    .from(order)
+    .where(eq(order.id, id))
+    .for("update");
+  if (!found) {
+    throw new TRPCError({ code: "NOT_FOUND", message: "Orden no encontrada" });
+  }
+  return found;
+}
+
+export async function lockProducts(tx: InventoryTransaction, ids: string[]) {
+  return await tx
+    .select()
+    .from(product)
+    .where(inArray(product.id, [...new Set(ids)].sort()))
+    .orderBy(asc(product.id))
+    .for("update");
+}
+
+export async function reserveOrderItems(
+  tx: InventoryTransaction,
+  lines: { id: string; productId: string; quantity: number }[],
+  actorId: string
+) {
+  const mappings = await tx
+    .select()
+    .from(productStockMapping)
+    .where(
+      inArray(
+        productStockMapping.productId,
+        lines.map((row) => row.productId)
+      )
+    );
+  for (const itemId of [...new Set(mappings.map((row) => row.itemId))].sort()) {
+    const item = await lockStockItem(tx, itemId);
+    if (item.archived) {
+      conflict("Artículo archivado");
+    }
+    for (const line of lines) {
+      const mapping = mappings.find(
+        (row) => row.productId === line.productId && row.itemId === itemId
+      );
+      if (!mapping) {
+        continue;
+      }
+      await allocate(
+        tx,
+        item,
+        line.id,
+        quantityString(new Exact(mapping.quantityPerUnit).mul(line.quantity)),
+        actorId,
+        true
+      );
+    }
+  }
+}
+
+async function allocate(
+  tx: InventoryTransaction,
+  item: typeof stockItem.$inferSelect,
+  orderItemId: string,
+  quantity: string,
+  actorId: string,
+  strict: boolean,
+  preferredLotId?: string,
+  replacesReservationId?: string,
+  resolutionReason?: string
+) {
+  const reservations = await tx
+    .select()
+    .from(stockReservation)
+    .where(
+      and(
+        eq(stockReservation.itemId, item.id),
+        eq(stockReservation.status, "active")
+      )
+    );
+  const lots = item.lotTracked
+    ? await tx
+        .select()
+        .from(stockLot)
+        .where(eq(stockLot.itemId, item.id))
+        .orderBy(asc(stockLot.expiryDate), asc(stockLot.id))
+    : [];
+  const candidates = item.lotTracked
+    ? lots
+        .filter(
+          (lot) =>
+            (!item.expiryTracked || lot.expiryDate !== null) &&
+            (!lot.expiryDate || lot.expiryDate >= businessDate()) &&
+            (!preferredLotId || lot.id === preferredLotId)
+        )
+        .map((lot) => ({ id: lot.id, quantity: lot.remainingQuantity }))
+    : [{ id: null, quantity: item.physicalQuantity }];
+  let remaining = new Exact(quantity);
+  for (const candidate of candidates) {
+    let available = new Exact(candidate.quantity);
+    for (const reservation of reservations) {
+      if (reservation.lotId === candidate.id) {
+        available = available.sub(reservation.quantity);
+      }
+    }
+    const taken = Exact.min(available, remaining);
+    if (taken.lte(0)) {
+      continue;
+    }
+    await tx.insert(stockReservation).values({
+      orderItemId,
+      itemId: item.id,
+      lotId: candidate.id,
+      quantity: quantityString(taken),
+      status: "active",
+      replacesReservationId,
+      resolutionReason,
+      actorId,
+    });
+    remaining = remaining.sub(taken);
+    if (remaining.isZero()) {
+      break;
+    }
+  }
+  if (remaining.gt(0)) {
+    if (strict) {
+      conflict(
+        "Stock elegible insuficiente para reservar la cantidad completa"
+      );
+    }
+    await tx.insert(stockReservation).values({
+      orderItemId,
+      itemId: item.id,
+      lotId: null,
+      quantity: quantityString(remaining),
+      status: "shortage",
+      replacesReservationId,
+      resolutionReason,
+      actorId,
+    });
+  }
+}
+
+export async function releaseOrderItems(
+  tx: InventoryTransaction,
+  ids: string[],
+  actorId: string,
+  reason: string
+) {
+  if (!ids.length) {
+    return;
+  }
+  const reservations = await tx
+    .select()
+    .from(stockReservation)
+    .where(inArray(stockReservation.orderItemId, ids));
+  for (const id of [...new Set(reservations.map((row) => row.itemId))].sort()) {
+    await lockStockItem(tx, id);
+  }
+  await tx
+    .update(stockReservation)
+    .set({
+      status: "released",
+      resolvedAt: new Date(),
+      resolvedBy: actorId,
+      resolutionReason: reason,
+    })
+    .where(
+      and(
+        inArray(stockReservation.orderItemId, ids),
+        inArray(stockReservation.status, ["active", "shortage"])
+      )
+    );
+}
+
+export async function consumeOrderItems(
+  tx: InventoryTransaction,
+  ids: string[],
+  actorId: string
+) {
+  if (!ids.length) {
+    return;
+  }
+  const lines = await tx
+    .select()
+    .from(orderItem)
+    .where(and(inArray(orderItem.id, ids), isNull(orderItem.removedAt)));
+  if (lines.length !== new Set(ids).size) {
+    conflict("Ítem retirado");
+  }
+  if (lines.some((line) => line.preparationStatus !== "ready")) {
+    conflict("Ítem no listo para entregar");
+  }
+  const reservations = await tx
+    .select()
+    .from(stockReservation)
+    .where(inArray(stockReservation.orderItemId, ids));
+  for (const itemId of [
+    ...new Set(reservations.map((row) => row.itemId)),
+  ].sort()) {
+    let item = await lockStockItem(tx, itemId);
+    for (const orderItemId of ids) {
+      const current = await tx
+        .select()
+        .from(stockReservation)
+        .where(
+          and(
+            eq(stockReservation.itemId, itemId),
+            eq(stockReservation.orderItemId, orderItemId),
+            inArray(stockReservation.status, ["active", "shortage"])
+          )
+        );
+      if (!current.length) {
+        continue;
+      }
+      await repairCommitments(tx, itemId, actorId);
+      const [shortage] = await tx
+        .select()
+        .from(stockReservation)
+        .where(
+          and(
+            eq(stockReservation.itemId, itemId),
+            eq(stockReservation.orderItemId, orderItemId),
+            eq(stockReservation.status, "shortage")
+          )
+        );
+      if (shortage) {
+        conflict("Stock elegible insuficiente para entregar");
+      }
+      const assigned = await tx
+        .select()
+        .from(stockReservation)
+        .where(
+          and(
+            eq(stockReservation.itemId, itemId),
+            eq(stockReservation.orderItemId, orderItemId),
+            eq(stockReservation.status, "active")
+          )
+        );
+      for (const reservation of assigned) {
+        item = await consumeAllocation(tx, item, reservation, actorId);
+      }
+    }
+  }
+}
+
+async function consumeAllocation(
+  tx: InventoryTransaction,
+  item: typeof stockItem.$inferSelect,
+  reservation: typeof stockReservation.$inferSelect,
+  actorId: string
+) {
+  const itemId = item.id;
+  const orderItemId = reservation.orderItemId;
+  const priced = priceRemoval(item, reservation.quantity);
+  await tx.insert(stockMovement).values({
+    itemId,
+    orderItemId,
+    reservationId: reservation.id,
+    lotId: reservation.lotId,
+    quantity: signedQuantityString(new Exact(reservation.quantity).neg()),
+    value:
+      priced.value === null
+        ? null
+        : signedCostString(new Exact(priced.value).neg()),
+    unitCost: priced.unitCost,
+    reason: "sale",
+    actorId,
+  });
+  if (reservation.lotId) {
+    await tx
+      .update(stockLot)
+      .set({
+        remainingQuantity: sql`${stockLot.remainingQuantity} - ${reservation.quantity}`,
+      })
+      .where(eq(stockLot.id, reservation.lotId));
+  }
+  await tx
+    .update(stockItem)
+    .set({
+      physicalQuantity: priced.physicalQuantity,
+      stockValue: priced.stockValue,
+      averageCost: priced.averageCost,
+    })
+    .where(eq(stockItem.id, itemId));
+  await tx
+    .update(stockReservation)
+    .set({
+      status: "consumed",
+      resolvedAt: new Date(),
+      resolvedBy: actorId,
+      resolutionReason: "Customer handover",
+    })
+    .where(eq(stockReservation.id, reservation.id));
+  return { ...item, ...priced };
+}
+
+export async function protectRemoval(
+  tx: InventoryTransaction,
+  item: typeof stockItem.$inferSelect,
+  lotId: string | null,
+  quantity: string,
+  reason: "waste" | "own_consumption"
+) {
+  const active = await tx
+    .select()
+    .from(stockReservation)
+    .where(
+      and(
+        eq(stockReservation.itemId, item.id),
+        eq(stockReservation.status, "active")
+      )
+    );
+  const affected = active.filter((row) => row.lotId === lotId);
+  let reserved = new Exact(0);
+  for (const row of affected) {
+    reserved = reserved.add(row.quantity);
+  }
+  let physical = item.physicalQuantity;
+  if (lotId) {
+    const [lot] = await tx
+      .select()
+      .from(stockLot)
+      .where(eq(stockLot.id, lotId));
+    if (lot) {
+      physical = lot.remainingQuantity;
+    }
+  }
+  if (
+    reason === "own_consumption" &&
+    new Exact(physical).sub(reserved).lt(quantity)
+  ) {
+    conflict("La cantidad está reservada para otra operación");
+  }
+}
+
+export async function repairCommitments(
+  tx: InventoryTransaction,
+  itemId: string,
+  actorId: string
+) {
+  const item = await lockStockItem(tx, itemId);
+  const active = await tx
+    .select()
+    .from(stockReservation)
+    .where(
+      and(
+        eq(stockReservation.itemId, itemId),
+        inArray(stockReservation.status, ["active", "shortage"])
+      )
+    )
+    .orderBy(asc(stockReservation.createdAt), asc(stockReservation.id));
+  const lots = await tx
+    .select()
+    .from(stockLot)
+    .where(eq(stockLot.itemId, itemId));
+  const capacity = new Map<string | null, InstanceType<typeof Exact>>();
+  if (!item.lotTracked) {
+    capacity.set(null, new Exact(item.physicalQuantity));
+  }
+  for (const lot of lots) {
+    const eligible =
+      (!item.expiryTracked || lot.expiryDate !== null) &&
+      (!lot.expiryDate || lot.expiryDate >= businessDate());
+    capacity.set(lot.id, new Exact(eligible ? lot.remainingQuantity : "0"));
+  }
+  const displaced: (typeof stockReservation.$inferSelect)[] = [];
+  for (const row of active) {
+    const available = capacity.get(row.lotId) ?? new Exact(0);
+    if (row.status === "active" && available.gte(row.quantity)) {
+      capacity.set(row.lotId, available.sub(row.quantity));
+    } else {
+      displaced.push(row);
+    }
+  }
+  if (!displaced.length) {
+    return;
+  }
+  await tx
+    .update(stockReservation)
+    .set({
+      status: "released",
+      resolvedAt: new Date(),
+      resolvedBy: actorId,
+      resolutionReason: "Eligibility or physical balance changed",
+    })
+    .where(
+      inArray(
+        stockReservation.id,
+        displaced.map((row) => row.id)
+      )
+    );
+  for (const row of displaced) {
+    await allocate(
+      tx,
+      item,
+      row.orderItemId,
+      row.quantity,
+      actorId,
+      false,
+      undefined,
+      row.id,
+      "Reassignment after eligibility or physical balance changed"
+    );
+  }
+}
+
+export async function orderCommitments(orderId: string) {
+  return await db
+    .select({
+      id: stockReservation.id,
+      orderItemId: stockReservation.orderItemId,
+      itemId: stockReservation.itemId,
+      lotId: stockReservation.lotId,
+      quantity: stockReservation.quantity,
+      status: stockReservation.status,
+      createdAt: stockReservation.createdAt,
+      resolvedAt: stockReservation.resolvedAt,
+      resolvedBy: stockReservation.resolvedBy,
+      resolutionReason: stockReservation.resolutionReason,
+      replacesReservationId: stockReservation.replacesReservationId,
+      lotLabel: stockLot.label,
+      expiryDate: stockLot.expiryDate,
+    })
+    .from(stockReservation)
+    .innerJoin(orderItem, eq(orderItem.id, stockReservation.orderItemId))
+    .leftJoin(stockLot, eq(stockLot.id, stockReservation.lotId))
+    .where(eq(orderItem.orderId, orderId));
+}
+
+export async function substituteReservation(
+  input: {
+    operationId: string;
+    reservationId: string;
+    lotId: string;
+    reason: string;
+  },
+  actorId: string
+) {
+  return await db.transaction(async (tx) => {
+    await tx.execute(
+      sql`SELECT pg_advisory_xact_lock(hashtextextended(${input.operationId},0))`
+    );
+    const [existing] = await tx
+      .select()
+      .from(orderOperation)
+      .where(eq(orderOperation.id, input.operationId));
+    if (existing) {
+      if (existing.payload !== JSON.stringify(input)) {
+        conflict("Operación con otros datos");
+      }
+      return { operationId: input.operationId };
+    }
+    const [reference] = await tx
+      .select({ reservation: stockReservation, orderId: orderItem.orderId })
+      .from(stockReservation)
+      .innerJoin(orderItem, eq(orderItem.id, stockReservation.orderItemId))
+      .where(eq(stockReservation.id, input.reservationId));
+    if (!reference) {
+      throw new TRPCError({
+        code: "NOT_FOUND",
+        message: "Reserva no encontrada",
+      });
+    }
+    await lockOrder(tx, reference.orderId);
+    const item = await lockStockItem(tx, reference.reservation.itemId);
+    const [current] = await tx
+      .select()
+      .from(stockReservation)
+      .where(eq(stockReservation.id, input.reservationId));
+    if (
+      !current ||
+      (current.status !== "active" && current.status !== "shortage")
+    ) {
+      conflict("Reserva no activa");
+    }
+    await tx
+      .update(stockReservation)
+      .set({
+        status: "released",
+        resolvedAt: new Date(),
+        resolvedBy: actorId,
+        resolutionReason: input.reason,
+      })
+      .where(eq(stockReservation.id, current.id));
+    await allocate(
+      tx,
+      item,
+      current.orderItemId,
+      current.quantity,
+      actorId,
+      true,
+      input.lotId,
+      current.id,
+      input.reason
+    );
+    await tx.insert(orderOperation).values({
+      id: input.operationId,
+      payload: JSON.stringify(input),
+      result: {
+        reservationId: current.id,
+        lotId: input.lotId,
+        reason: input.reason,
+        actorId,
+      },
+    });
+    return { operationId: input.operationId };
+  });
+}

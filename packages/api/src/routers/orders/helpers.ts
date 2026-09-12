@@ -1,5 +1,10 @@
 import { db } from "@alina/db";
-import { modifierGroup, orderItemModifier, product } from "@alina/db/schema";
+import {
+  modifierGroup,
+  orderItemModifier,
+  product,
+  productStockMapping,
+} from "@alina/db/schema";
 import { TRPCError } from "@trpc/server";
 import { and, eq, gte, sql } from "drizzle-orm";
 
@@ -191,10 +196,15 @@ export async function insertModifiersAndDecrementStock(
     await tx.insert(orderItemModifier).values(modifierInserts);
   }
 
+  const mappings = await tx.select().from(productStockMapping);
   // Decrement stock for each product (skip if stockCount is null = unlimited)
   for (const item of inputItems) {
     const p = productMap.get(item.productId);
-    if (!p || p.stockCount === null) {
+    if (
+      !p ||
+      p.stockCount === null ||
+      mappings.some((mapping) => mapping.productId === item.productId)
+    ) {
       continue;
     }
 

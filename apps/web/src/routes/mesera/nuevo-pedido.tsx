@@ -32,6 +32,7 @@ import { useCallback, useMemo, useState } from "react";
 import { toast } from "sonner";
 
 import { useTRPC } from "@/utils/trpc";
+import { useOperationId } from "@/utils/use-operation-id";
 
 interface NuevoPedidoSearch {
   tableId?: string;
@@ -58,6 +59,7 @@ function NuevoPedido() {
   const trpc = useTRPC();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  const submission = useOperationId();
 
   const [selectedTableId, setSelectedTableId] = useState<string | undefined>(
     initialTableId
@@ -78,7 +80,10 @@ function NuevoPedido() {
   // Fetch categories with products
   const categoriesQuery = useQuery(trpc.categories.list.queryOptions());
   const productsQuery = useQuery(
-    trpc.products.list.queryOptions({ onlyAvailable: true })
+    trpc.products.list.queryOptions(
+      { onlyAvailable: true },
+      { refetchInterval: 5000 }
+    )
   );
 
   // Realtime: refresh products availability
@@ -106,6 +111,7 @@ function NuevoPedido() {
           image: p.image,
           isAvailable: p.isAvailable,
           stockCount: p.stockCount,
+          availableUnits: p.availableUnits,
           lowStockThreshold: p.lowStockThreshold,
           modifierGroups: (p.modifierGroups ?? [])
             .filter((g) => g.isActive)
@@ -236,6 +242,7 @@ function NuevoPedido() {
   const createOrder = useMutation(
     trpc.orders.create.mutationOptions({
       onSuccess: (data) => {
+        submission.reset();
         toast.success("Pedido creado exitosamente");
         queryClient.invalidateQueries({
           queryKey: trpc.orders.getByTable.queryKey(),
@@ -279,10 +286,14 @@ function NuevoPedido() {
       })),
     ];
 
-    createOrder.mutate({
+    const payload = {
       tableId: selectedTableId,
       items,
       notes: orderNotes || undefined,
+    };
+    createOrder.mutate({
+      ...payload,
+      operationId: submission.forPayload(payload),
     });
   };
 
