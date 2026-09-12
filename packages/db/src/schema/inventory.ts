@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
+  type AnyPgColumn,
   boolean,
   date,
   index,
@@ -9,6 +10,7 @@ import {
   pgTable,
   text,
   timestamp,
+  uniqueIndex,
 } from "drizzle-orm/pg-core";
 
 const quantity = (name: string) => numeric(name, { precision: 20, scale: 6 });
@@ -75,12 +77,47 @@ export const stockLot = pgTable(
       .references(() => stockReceipt.id),
     label: text("label").notNull(),
     quantity: quantity("quantity").notNull(),
+    remainingQuantity: quantity("remaining_quantity").notNull(),
     receivedDate: date("received_date").notNull(),
     expiryDate: date("expiry_date"),
   },
   (table) => [
     index("stock_lot_item_expiry_idx").on(table.itemId, table.expiryDate),
     index("stock_lot_receipt_idx").on(table.receiptId),
+  ]
+).enableRLS();
+export const stockRemoval = pgTable(
+  "stock_removal",
+  {
+    id: text("id").primaryKey(),
+    itemId: text("item_id")
+      .notNull()
+      .references(() => stockItem.id),
+    lotId: text("lot_id").references(() => stockLot.id),
+    payload: text("payload").notNull(),
+    quantity: quantity("quantity").notNull(),
+    reason: text("reason").$type<"waste" | "own_consumption">().notNull(),
+    unitCost: money("unit_cost"),
+    value: money("value"),
+    currency: text("currency").notNull().default("USD"),
+    effectiveAt: timestamp("effective_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    correctsRemovalId: text("corrects_removal_id").references(
+      (): AnyPgColumn => stockRemoval.id
+    ),
+    actorId: text("actor_id").notNull(),
+    recordedAt: timestamp("recorded_at", { withTimezone: true })
+      .notNull()
+      .default(sql`clock_timestamp()`),
+  },
+  (table) => [
+    index("stock_removal_item_idx").on(table.itemId),
+    index("stock_removal_lot_idx").on(table.lotId),
+    // One audited correction per removal; NULL (ordinary removals) stays unrestricted.
+    uniqueIndex("stock_removal_corrects_removal_uidx").on(
+      table.correctsRemovalId
+    ),
   ]
 ).enableRLS();
 export const stockMovement = pgTable(
@@ -92,9 +129,8 @@ export const stockMovement = pgTable(
     itemId: text("item_id")
       .notNull()
       .references(() => stockItem.id),
-    receiptId: text("receipt_id")
-      .notNull()
-      .references(() => stockReceipt.id),
+    receiptId: text("receipt_id").references(() => stockReceipt.id),
+    removalId: text("removal_id").references(() => stockRemoval.id),
     quantity: quantity("quantity").notNull(),
     value: money("value"),
     unitCost: money("unit_cost"),
@@ -112,6 +148,7 @@ export const stockMovement = pgTable(
   (table) => [
     index("stock_movement_item_idx").on(table.itemId),
     index("stock_movement_receipt_idx").on(table.receiptId),
+    index("stock_movement_removal_idx").on(table.removalId),
     index("stock_movement_lot_idx").on(table.lotId),
   ]
 ).enableRLS();

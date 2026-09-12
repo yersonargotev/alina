@@ -25,12 +25,16 @@ import { useTRPC } from "@/utils/trpc";
 import { CheckField } from "./fields";
 import { ItemForm } from "./item-form";
 import { ReceiptForm } from "./receipt-form";
+import { RemovalForm } from "./removal-form";
 import { displayQuantity, StockDetailView } from "./stock-detail";
 
 type StockItem = inferRouterOutputs<AppRouter>["inventory"]["list"][number];
 type Editor =
   | { kind: "create" }
-  | { kind: "edit" | "receive" | "detail" | "archive"; item: StockItem }
+  | {
+      kind: "edit" | "receive" | "remove" | "detail" | "archive";
+      item: StockItem;
+    }
   | null;
 
 function editorTitle(editor: Editor): string {
@@ -44,13 +48,180 @@ function editorTitle(editor: Editor): string {
   if (editor?.kind === "receive") {
     title = `Recibir ${editor.item.name}`;
   }
+  if (editor?.kind === "remove") {
+    title = `Retirar ${editor.item.name}`;
+  }
   if (editor?.kind === "archive") {
     title = `Archivar ${editor.item.name}`;
   }
   return title;
 }
 
-export function InventoryPage({ isAdmin }: { isAdmin: boolean }) {
+function InventoryItemCard({
+  item,
+  isAdmin,
+  canRecordRemoval,
+  onOpen,
+}: {
+  item: StockItem;
+  isAdmin: boolean;
+  canRecordRemoval: boolean;
+  onOpen: (editor: Editor) => void;
+}) {
+  return (
+    <article aria-label={item.name}>
+      <Card className="h-full">
+        <CardHeader>
+          <CardTitle>{item.name}</CardTitle>
+          <CardDescription>
+            Unidad: {item.canonicalUnit} · Incremento:{" "}
+            {displayQuantity(item.increment)}
+          </CardDescription>
+          <div className="flex flex-wrap gap-2">
+            {item.archived ? (
+              <Badge variant="secondary">Archivado</Badge>
+            ) : null}
+            {item.lowStock ? (
+              <Badge variant="destructive">Stock bajo</Badge>
+            ) : null}
+            {item.lots.some((lot) => lot.upcomingExpiry) ? (
+              <Badge variant="secondary">Próximo a vencer</Badge>
+            ) : null}
+          </div>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-3">
+          <div className="flex flex-col gap-1 text-sm">
+            <p>
+              Físico: {displayQuantity(item.physicalQuantity)}{" "}
+              {item.canonicalUnit}
+            </p>
+            <p>
+              Disponible: {displayQuantity(item.availableQuantity)}{" "}
+              {item.canonicalUnit}
+            </p>
+            <p>
+              Reservado: {displayQuantity(item.reservedQuantity)}{" "}
+              {item.canonicalUnit}
+            </p>
+            <p>
+              Vencido: {displayQuantity(item.expiredQuantity)}{" "}
+              {item.canonicalUnit}
+            </p>
+            <p>
+              Elegibilidad desconocida:{" "}
+              {displayQuantity(item.unknownEligibilityQuantity)}{" "}
+              {item.canonicalUnit}
+            </p>
+            <p>
+              Mínimo: {displayQuantity(item.lowStockThreshold)}{" "}
+              {item.canonicalUnit}
+            </p>
+            <p>Alerta de vencimiento: {item.expiryAlertDays} días</p>
+          </div>
+          {isAdmin && item.valuation ? (
+            <div className="text-sm">
+              {item.valuation.status === "incomplete" ? (
+                <p>Valoración incompleta</p>
+              ) : (
+                <>
+                  <p>
+                    Valor: {displayQuantity(item.valuation.stockValue ?? "0")}{" "}
+                    centavos USD
+                  </p>
+                  <p>
+                    Costo promedio:{" "}
+                    {displayQuantity(item.valuation.averageCost ?? "0")}{" "}
+                    centavos USD / {item.canonicalUnit}
+                  </p>
+                </>
+              )}
+            </div>
+          ) : null}
+        </CardContent>
+        <CardFooter className="flex-wrap gap-2">
+          <Button
+            onClick={() => onOpen({ kind: "detail", item })}
+            size="sm"
+            variant="outline"
+          >
+            Ver detalle
+          </Button>
+          {isAdmin && !item.archived ? (
+            <>
+              <Button
+                onClick={() => onOpen({ kind: "receive", item })}
+                size="sm"
+              >
+                Recibir
+              </Button>
+              <Button
+                onClick={() => onOpen({ kind: "edit", item })}
+                size="sm"
+                variant="outline"
+              >
+                Editar
+              </Button>
+              <Button
+                onClick={() => onOpen({ kind: "archive", item })}
+                size="sm"
+                variant="outline"
+              >
+                Archivar
+              </Button>
+            </>
+          ) : null}
+          {canRecordRemoval && !item.archived ? (
+            <Button
+              onClick={() => onOpen({ kind: "remove", item })}
+              size="sm"
+              variant="outline"
+            >
+              Retirar
+            </Button>
+          ) : null}
+        </CardFooter>
+      </Card>
+    </article>
+  );
+}
+
+function useInventoryMutations(
+  onSuccess: () => Promise<void>,
+  onError: (failure: { message: string }) => void
+) {
+  const trpc = useTRPC();
+  const create = useMutation(
+    trpc.inventory.create.mutationOptions({ onSuccess, onError })
+  );
+  const update = useMutation(
+    trpc.inventory.update.mutationOptions({ onSuccess, onError })
+  );
+  const receive = useMutation(
+    trpc.inventory.receive.mutationOptions({ onSuccess, onError })
+  );
+  const archive = useMutation(
+    trpc.inventory.archive.mutationOptions({ onSuccess, onError })
+  );
+  const remove = useMutation(
+    trpc.inventory.remove.mutationOptions({ onSuccess, onError })
+  );
+  const correctRemoval = useMutation(
+    trpc.inventory.correctRemoval.mutationOptions({ onSuccess, onError })
+  );
+  const pending =
+    create.isPending ||
+    update.isPending ||
+    receive.isPending ||
+    archive.isPending ||
+    remove.isPending ||
+    correctRemoval.isPending;
+  return { create, update, receive, archive, remove, correctRemoval, pending };
+}
+
+export function InventoryPage({ userRole }: { userRole: string }) {
+  const isAdmin = userRole === "admin";
+  const canRecordRemoval =
+    userRole === "admin" || userRole === "cocina" || userRole === "caja";
   const trpc = useTRPC();
   const queryClient = useQueryClient();
   const [includeArchived, setIncludeArchived] = useState(false);
@@ -70,24 +241,10 @@ export function InventoryPage({ isAdmin }: { isAdmin: boolean }) {
     setError(null);
     toast.success("Inventario actualizado");
   };
-  const fail = (failure: { message: string }) => setError(failure.message);
-  const create = useMutation(
-    trpc.inventory.create.mutationOptions({ onSuccess: finish, onError: fail })
+  const mutations = useInventoryMutations(finish, (failure) =>
+    setError(failure.message)
   );
-  const update = useMutation(
-    trpc.inventory.update.mutationOptions({ onSuccess: finish, onError: fail })
-  );
-  const receive = useMutation(
-    trpc.inventory.receive.mutationOptions({ onSuccess: finish, onError: fail })
-  );
-  const archive = useMutation(
-    trpc.inventory.archive.mutationOptions({ onSuccess: finish, onError: fail })
-  );
-  const pending =
-    create.isPending ||
-    update.isPending ||
-    receive.isPending ||
-    archive.isPending;
+  const { pending } = mutations;
   const open = (next: Editor) => {
     setError(null);
     setEditor(next);
@@ -133,111 +290,13 @@ export function InventoryPage({ isAdmin }: { isAdmin: boolean }) {
       ) : null}
       <div className="grid gap-3 lg:grid-cols-2 xl:grid-cols-3">
         {items.data?.map((item) => (
-          <article aria-label={item.name} key={item.id}>
-            <Card className="h-full">
-              <CardHeader>
-                <CardTitle>{item.name}</CardTitle>
-                <CardDescription>
-                  Unidad: {item.canonicalUnit} · Incremento:{" "}
-                  {displayQuantity(item.increment)}
-                </CardDescription>
-                <div className="flex flex-wrap gap-2">
-                  {item.archived ? (
-                    <Badge variant="secondary">Archivado</Badge>
-                  ) : null}
-                  {item.lowStock ? (
-                    <Badge variant="destructive">Stock bajo</Badge>
-                  ) : null}
-                  {item.lots.some((lot) => lot.upcomingExpiry) ? (
-                    <Badge variant="secondary">Próximo a vencer</Badge>
-                  ) : null}
-                </div>
-              </CardHeader>
-              <CardContent className="flex flex-col gap-3">
-                <div className="flex flex-col gap-1 text-sm">
-                  <p>
-                    Físico: {displayQuantity(item.physicalQuantity)}{" "}
-                    {item.canonicalUnit}
-                  </p>
-                  <p>
-                    Disponible: {displayQuantity(item.availableQuantity)}{" "}
-                    {item.canonicalUnit}
-                  </p>
-                  <p>
-                    Reservado: {displayQuantity(item.reservedQuantity)}{" "}
-                    {item.canonicalUnit}
-                  </p>
-                  <p>
-                    Vencido: {displayQuantity(item.expiredQuantity)}{" "}
-                    {item.canonicalUnit}
-                  </p>
-                  <p>
-                    Elegibilidad desconocida:{" "}
-                    {displayQuantity(item.unknownEligibilityQuantity)}{" "}
-                    {item.canonicalUnit}
-                  </p>
-                  <p>
-                    Mínimo: {displayQuantity(item.lowStockThreshold)}{" "}
-                    {item.canonicalUnit}
-                  </p>
-                  <p>Alerta de vencimiento: {item.expiryAlertDays} días</p>
-                </div>
-                {isAdmin && item.valuation ? (
-                  <div className="text-sm">
-                    {item.valuation.status === "incomplete" ? (
-                      <p>Valoración incompleta</p>
-                    ) : (
-                      <>
-                        <p>
-                          Valor:{" "}
-                          {displayQuantity(item.valuation.stockValue ?? "0")}{" "}
-                          centavos USD
-                        </p>
-                        <p>
-                          Costo promedio:{" "}
-                          {displayQuantity(item.valuation.averageCost ?? "0")}{" "}
-                          centavos USD / {item.canonicalUnit}
-                        </p>
-                      </>
-                    )}
-                  </div>
-                ) : null}
-              </CardContent>
-              <CardFooter className="flex-wrap gap-2">
-                <Button
-                  onClick={() => open({ kind: "detail", item })}
-                  size="sm"
-                  variant="outline"
-                >
-                  Ver detalle
-                </Button>
-                {isAdmin && !item.archived ? (
-                  <>
-                    <Button
-                      onClick={() => open({ kind: "receive", item })}
-                      size="sm"
-                    >
-                      Recibir
-                    </Button>
-                    <Button
-                      onClick={() => open({ kind: "edit", item })}
-                      size="sm"
-                      variant="outline"
-                    >
-                      Editar
-                    </Button>
-                    <Button
-                      onClick={() => open({ kind: "archive", item })}
-                      size="sm"
-                      variant="outline"
-                    >
-                      Archivar
-                    </Button>
-                  </>
-                ) : null}
-              </CardFooter>
-            </Card>
-          </article>
+          <InventoryItemCard
+            canRecordRemoval={canRecordRemoval}
+            isAdmin={isAdmin}
+            item={item}
+            key={item.id}
+            onOpen={open}
+          />
         ))}
       </div>
       <ResponsiveDialog
@@ -259,7 +318,7 @@ export function InventoryPage({ isAdmin }: { isAdmin: boolean }) {
           {editor?.kind === "create" ? (
             <ItemForm
               onCancel={() => open(null)}
-              onSubmit={(input) => create.mutate(input)}
+              onSubmit={(input) => mutations.create.mutate(input)}
               pending={pending}
             />
           ) : null}
@@ -268,7 +327,7 @@ export function InventoryPage({ isAdmin }: { isAdmin: boolean }) {
               initial={editor.item}
               onCancel={() => open(null)}
               onSubmit={(input) =>
-                update.mutate({ ...input, id: editor.item.id })
+                mutations.update.mutate({ ...input, id: editor.item.id })
               }
               pending={pending}
             />
@@ -277,7 +336,15 @@ export function InventoryPage({ isAdmin }: { isAdmin: boolean }) {
             <ReceiptForm
               item={editor.item}
               onCancel={() => open(null)}
-              onSubmit={(input) => receive.mutate(input)}
+              onSubmit={(input) => mutations.receive.mutate(input)}
+              pending={pending}
+            />
+          ) : null}
+          {editor?.kind === "remove" ? (
+            <RemovalForm
+              item={editor.item}
+              onCancel={() => open(null)}
+              onSubmit={(input) => mutations.remove.mutate(input)}
               pending={pending}
             />
           ) : null}
@@ -288,7 +355,20 @@ export function InventoryPage({ isAdmin }: { isAdmin: boolean }) {
             <p role="alert">{detail.error.message}</p>
           ) : null}
           {editor?.kind === "detail" && detail.data ? (
-            <StockDetailView isAdmin={isAdmin} item={detail.data} />
+            <StockDetailView
+              correctionPending={mutations.correctRemoval.isPending}
+              isAdmin={isAdmin}
+              item={detail.data}
+              onCorrectRemoval={
+                isAdmin
+                  ? (removalId) =>
+                      mutations.correctRemoval.mutate({
+                        operationId: crypto.randomUUID(),
+                        removalId,
+                      })
+                  : undefined
+              }
+            />
           ) : null}
           {editor?.kind === "archive" ? (
             <div className="flex flex-col gap-4">
@@ -298,7 +378,7 @@ export function InventoryPage({ isAdmin }: { isAdmin: boolean }) {
               </p>
               <Button
                 disabled={pending}
-                onClick={() => archive.mutate({ id: editor.item.id })}
+                onClick={() => mutations.archive.mutate({ id: editor.item.id })}
               >
                 Confirmar archivo
               </Button>

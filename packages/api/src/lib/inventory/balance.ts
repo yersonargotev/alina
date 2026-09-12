@@ -4,6 +4,7 @@ import {
   stockLot,
   stockMovement,
   stockReceipt,
+  stockRemoval,
 } from "@alina/db/schema";
 import { TRPCError } from "@trpc/server";
 import { asc, desc, eq, inArray } from "drizzle-orm";
@@ -54,11 +55,11 @@ function projectBalance(
       eligibility = "expired";
     }
     if (eligibility === "eligible") {
-      eligible = eligible.add(lot.quantity);
+      eligible = eligible.add(lot.remainingQuantity);
     } else if (eligibility === "expired") {
-      expired = expired.add(lot.quantity);
+      expired = expired.add(lot.remainingQuantity);
     } else {
-      unknown = unknown.add(lot.quantity);
+      unknown = unknown.add(lot.remainingQuantity);
     }
     return {
       ...lot,
@@ -67,7 +68,7 @@ function projectBalance(
         eligibility === "eligible" &&
         lot.expiryDate !== null &&
         lot.expiryDate <= alertEnd &&
-        new Exact(lot.quantity).gt(0),
+        new Exact(lot.remainingQuantity).gt(0),
     };
   });
   const { stockValue, averageCost, ...configuration } = item;
@@ -113,6 +114,17 @@ async function readDetail(
     .from(stockMovement)
     .where(eq(stockMovement.itemId, id))
     .orderBy(desc(stockMovement.recordedAt));
+  const removals = await tx
+    .select()
+    .from(stockRemoval)
+    .where(eq(stockRemoval.itemId, id))
+    .orderBy(desc(stockRemoval.recordedAt));
+  const correctedByRemovalId = new Map<string, string>();
+  for (const removal of removals) {
+    if (removal.correctsRemovalId !== null) {
+      correctedByRemovalId.set(removal.correctsRemovalId, removal.id);
+    }
+  }
   return {
     ...(await stockBalance(tx, item, businessDate(), includeCosts)),
     receipts: receipts.map(
@@ -150,6 +162,32 @@ async function readDetail(
         valuationStatus?: "complete" | "incomplete";
       } => ({
         ...movement,
+        ...(includeCosts
+          ? {
+              value,
+              unitCost,
+              valuationStatus:
+                value === null
+                  ? ("incomplete" as const)
+                  : ("complete" as const),
+            }
+          : {}),
+      })
+    ),
+    removals: removals.map(
+      ({
+        payload: _payload,
+        value,
+        unitCost,
+        ...removal
+      }): typeof removal & {
+        value?: string | null;
+        unitCost?: string | null;
+        valuationStatus?: "complete" | "incomplete";
+        correctedByRemovalId?: string | null;
+      } => ({
+        ...removal,
+        correctedByRemovalId: correctedByRemovalId.get(removal.id) ?? null,
         ...(includeCosts
           ? {
               value,

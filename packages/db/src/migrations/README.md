@@ -50,3 +50,9 @@ psql "$DATABASE_URL" -f packages/db/src/migrations/0003_enable_orders_realtime.s
   separately authorized deployment. The disposable integration harness
   rehearses creation from this SQL and repeat application; see
   [stock receipt validation](../../../../docs/validation/stock-receipts.md).
+- `0008_stock_removals.sql` — Adds non-sale stock removals (waste and own
+  consumption) with per-lot remaining balances, removal-sourced ledger
+  movements, and linked audited corrections. Existing lots start with their
+  full received quantity available. Apply after `0007_stock_receipts.sql`,
+  under separately authorized deployment; rehearsal is covered by
+  `bun -F @alina/api test:integration`.
