@@ -590,3 +590,67 @@ test("mapped added quantities and both handover interfaces require identities wh
     "2.000000"
   );
 });
+
+test("concurrent identical handover requests all recover one accepted result", async () => {
+  for (const bulk of [false, true]) {
+    const { product, item, table } = await offering();
+    const created = await admin.orders.create({
+      operationId: crypto.randomUUID(),
+      tableId: table.id,
+      items: [{ productId: product.id, quantity: 1 }],
+    });
+    const operationId = crypto.randomUUID();
+    const request = () =>
+      bulk
+        ? admin.orders.markDelivered({ operationId, orderId: created.id })
+        : admin.orders.markItemsDelivered({
+            operationId,
+            orderId: created.id,
+            itemIds: created.items.map((row) => row.id),
+          });
+    const results = await Promise.all(Array.from({ length: 20 }, request));
+    for (const result of results) {
+      expect(result).toEqual(required(results[0]));
+    }
+    expect(
+      (await admin.inventory.detail({ id: item.id })).movements.filter(
+        (row) => row.reason === "sale"
+      )
+    ).toHaveLength(1);
+  }
+});
+
+test("concurrent confirmation and added-quantity retries survive later catalog and order changes", async () => {
+  const { product, item, table } = await offering();
+  const input = {
+    operationId: crypto.randomUUID(),
+    tableId: table.id,
+    items: [{ productId: product.id, quantity: 1 }],
+  };
+  const creates = await Promise.all(
+    Array.from({ length: 20 }, () => admin.orders.create(input))
+  );
+  const created = required(creates[0]);
+  for (const result of creates) {
+    expect(result).toEqual(created);
+  }
+  const addedInput = {
+    operationId: crypto.randomUUID(),
+    orderId: created.id,
+    items: [{ productId: product.id, quantity: 1 }],
+  };
+  const adds = await Promise.all(
+    Array.from({ length: 20 }, () => admin.orders.addItems(addedInput))
+  );
+  for (const result of adds) {
+    expect(result).toEqual(required(adds[0]));
+  }
+  await admin.orders.cancel({ orderId: created.id });
+  await admin.products.toggleAvailability({ id: product.id });
+  expect(await admin.orders.create(input)).toEqual(created);
+  expect(await admin.orders.addItems(addedInput)).toEqual(required(adds[0]));
+  expect(await admin.inventory.detail({ id: item.id })).toMatchObject({
+    physicalQuantity: "3.000000",
+    reservedQuantity: "0.000000",
+  });
+});

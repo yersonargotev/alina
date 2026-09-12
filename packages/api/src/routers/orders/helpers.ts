@@ -17,8 +17,11 @@ type ModifierGroupWithModifiers = Awaited<
 type ModifierRow = ModifierGroupWithModifiers["modifiers"][number];
 
 /** Fetch modifier groups + modifiers and build lookup maps for a set of product IDs. */
-export async function fetchModifierLookups(productIds: string[]) {
-  const groups = await db.query.modifierGroup.findMany({
+export async function fetchModifierLookups(
+  productIds: string[],
+  reader: Pick<typeof db, "query"> = db
+) {
+  const groups = await reader.query.modifierGroup.findMany({
     where: sql`${modifierGroup.productId} IN (${sql.join(
       productIds.map((id) => sql`${id}`),
       sql`, `
@@ -115,11 +118,14 @@ export async function validateModifiersAndComputePrices(
     productId: string;
     modifiers?: Array<{ modifierId: string }>;
   }>,
-  productMap: Map<string, typeof product.$inferSelect>
+  productMap: Map<string, typeof product.$inferSelect>,
+  reader: Pick<typeof db, "query"> = db
 ) {
   const productIds = [...new Set(items.map((i) => i.productId))];
-  const { groups, groupsByProduct, modifierMap } =
-    await fetchModifierLookups(productIds);
+  const { groups, groupsByProduct, modifierMap } = await fetchModifierLookups(
+    productIds,
+    reader
+  );
 
   const itemPrices: number[] = [];
   for (const item of items) {

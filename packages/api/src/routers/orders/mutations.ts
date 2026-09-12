@@ -60,9 +60,12 @@ export const orderItemInput = z.object({
 });
 
 /** Fetch and validate products from a list of item inputs. */
-async function fetchAndValidateProducts(items: Array<{ productId: string }>) {
+async function fetchAndValidateProducts(
+  items: Array<{ productId: string }>,
+  reader: Pick<typeof db, "query"> = db
+) {
   const productIds = items.map((i) => i.productId);
-  const products = await db.query.product.findMany({
+  const products = await reader.query.product.findMany({
     where: sql`${product.id} IN (${sql.join(
       productIds.map((id) => sql`${id}`),
       sql`, `
@@ -108,33 +111,35 @@ export const ordersMutations = {
       if (previous) {
         return createdSnapshot.parse(previous);
       }
-      // Verify table exists and is active
-      const table = await db.query.storeTable.findFirst({
-        where: and(
-          eq(storeTable.id, input.tableId),
-          eq(storeTable.isActive, true)
-        ),
-      });
-
-      if (!table) {
-        throw new TRPCError({
-          code: "BAD_REQUEST",
-          message: "La mesa no existe o no está activa",
-        });
-      }
-
-      const productMap = await fetchAndValidateProducts(input.items);
-
-      // Validate modifiers and compute unit prices
-      const { itemPrices, modifierMap } =
-        await validateModifiersAndComputePrices(input.items, productMap);
-
+      let tableLabel: string | undefined;
       // Create order and items in a transaction
       const result = await db.transaction(async (tx) => {
         const retry = await beginOrderOperation(tx, input.operationId, input);
         if (retry) {
           return createdSnapshot.parse(retry);
         }
+        // Verify table exists and is active
+        const table = await tx.query.storeTable.findFirst({
+          where: and(
+            eq(storeTable.id, input.tableId),
+            eq(storeTable.isActive, true)
+          ),
+        });
+
+        if (!table) {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: "La mesa no existe o no está activa",
+          });
+        }
+
+        const productMap = await fetchAndValidateProducts(input.items, tx);
+
+        // Validate modifiers and compute unit prices
+        const { itemPrices, modifierMap } =
+          await validateModifiersAndComputePrices(input.items, productMap, tx);
+
+        tableLabel = getTableLabel(table);
         const currentProducts = await lockProducts(
           tx,
           input.items.map((item) => item.productId)
@@ -230,15 +235,17 @@ export const ordersMutations = {
       });
 
       // Fire-and-forget: notify cocina + admin about new order
-      emitNotification({
-        event: "order_created",
-        orderId: result.id,
-        actorUserId: ctx.session.user.id,
-        orderContext: {
-          tableLabel: getTableLabel(table),
-          waitressId: ctx.session.user.id,
-        },
-      }).catch(console.error);
+      if (tableLabel) {
+        emitNotification({
+          event: "order_created",
+          orderId: result.id,
+          actorUserId: ctx.session.user.id,
+          orderContext: {
+            tableLabel,
+            waitressId: ctx.session.user.id,
+          },
+        }).catch(console.error);
+      }
 
       return result;
     }),
@@ -270,30 +277,6 @@ export const ordersMutations = {
       if (previous) {
         return addedSnapshot.parse(previous);
       }
-      const existingOrder = await db.query.order.findFirst({
-        where: eq(order.id, input.orderId),
-      });
-
-      if (!existingOrder) {
-        throw new TRPCError({
-          code: "NOT_FOUND",
-          message: "Orden no encontrada",
-        });
-      }
-
-      if (!canEditOrder(existingOrder.status)) {
-        throw new TRPCError({
-          code: "BAD_REQUEST",
-          message: "Solo se pueden agregar ítems a órdenes activas",
-        });
-      }
-
-      const productMap = await fetchAndValidateProducts(input.items);
-
-      // Validate modifiers and compute unit prices
-      const { itemPrices, modifierMap } =
-        await validateModifiersAndComputePrices(input.items, productMap);
-
       const newItems = await db.transaction(async (tx) => {
         const retry = await beginOrderOperation(tx, input.operationId, input);
         if (retry) {
@@ -301,8 +284,14 @@ export const ordersMutations = {
         }
         const locked = await lockOrder(tx, input.orderId);
         if (!canEditOrder(locked.status)) {
-          throw new TRPCError({ code: "CONFLICT", message: "Orden no activa" });
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: "Solo se pueden agregar ítems a órdenes activas",
+          });
         }
+        const productMap = await fetchAndValidateProducts(input.items, tx);
+        const { itemPrices, modifierMap } =
+          await validateModifiersAndComputePrices(input.items, productMap, tx);
         const currentProducts = await lockProducts(
           tx,
           input.items.map((item) => item.productId)
@@ -693,31 +682,9 @@ export const ordersMutations = {
       if (previous) {
         return deliveredOrderSnapshot.parse(previous);
       }
-      const existingOrder = await db.query.order.findFirst({
-        where: eq(order.id, input.orderId),
-        with: { table: true, items: { where: isNull(orderItem.removedAt) } },
-      });
-
-      if (!existingOrder) {
-        throw new TRPCError({
-          code: "NOT_FOUND",
-          message: "Orden no encontrada",
-        });
-      }
-
-      const deliverableIds = existingOrder.items
-        .filter(
-          (i) => isItemReadyForDelivery(i) && i.deliveryStatus === "pending"
-        )
-        .map((i) => i.id);
-
-      if (deliverableIds.length === 0) {
-        throw new TRPCError({
-          code: "BAD_REQUEST",
-          message: "No hay ítems listos para entregar",
-        });
-      }
-
+      let notificationContext:
+        | { tableLabel: string; waitressId: string }
+        | undefined;
       const updated = await db.transaction(async (tx) => {
         const previous = await beginOrderOperation(
           tx,
@@ -728,6 +695,35 @@ export const ordersMutations = {
           return deliveredOrderSnapshot.parse(previous);
         }
         const locked = await lockOrder(tx, input.orderId);
+        const existingOrder = await tx.query.order.findFirst({
+          where: eq(order.id, input.orderId),
+          with: { table: true, items: { where: isNull(orderItem.removedAt) } },
+        });
+
+        if (!existingOrder) {
+          throw new TRPCError({
+            code: "NOT_FOUND",
+            message: "Orden no encontrada",
+          });
+        }
+
+        const deliverableIds = existingOrder.items
+          .filter(
+            (i) => isItemReadyForDelivery(i) && i.deliveryStatus === "pending"
+          )
+          .map((i) => i.id);
+
+        if (deliverableIds.length === 0) {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: "No hay ítems listos para entregar",
+          });
+        }
+
+        notificationContext = {
+          tableLabel: getTableLabel(existingOrder.table),
+          waitressId: existingOrder.waitressId,
+        };
         if (!canEditOrder(locked.status)) {
           throw new TRPCError({ code: "CONFLICT", message: "Orden no activa" });
         }
@@ -771,15 +767,14 @@ export const ordersMutations = {
         return result;
       });
 
-      emitNotification({
-        event: "order_delivered",
-        orderId: input.orderId,
-        actorUserId: ctx.session.user.id,
-        orderContext: {
-          tableLabel: getTableLabel(existingOrder.table),
-          waitressId: existingOrder.waitressId,
-        },
-      }).catch(console.error);
+      if (notificationContext) {
+        emitNotification({
+          event: "order_delivered",
+          orderId: input.orderId,
+          actorUserId: ctx.session.user.id,
+          orderContext: notificationContext,
+        }).catch(console.error);
+      }
 
       return updated;
     }),
@@ -804,41 +799,9 @@ export const ordersMutations = {
       });
       const cajaCanManageOrders = settingRow?.value === true;
 
-      const existingOrder = await db.query.order.findFirst({
-        where: eq(order.id, input.orderId),
-        with: { table: true, items: { where: isNull(orderItem.removedAt) } },
-      });
-
-      if (!existingOrder) {
-        throw new TRPCError({
-          code: "NOT_FOUND",
-          message: "Orden no encontrada",
-        });
-      }
-
-      const orderItemIds = new Set(existingOrder.items.map((i) => i.id));
-      for (const id of input.itemIds) {
-        if (!orderItemIds.has(id)) {
-          throw new TRPCError({
-            code: "BAD_REQUEST",
-            message: `Ítem ${id} no pertenece a esta orden`,
-          });
-        }
-      }
-
-      const targetItems = existingOrder.items.filter((i) =>
-        input.itemIds.includes(i.id)
-      );
-      for (const item of targetItems) {
-        validateItemDeliveryTransition(
-          item.deliveryStatus,
-          "delivered",
-          item.preparationStatus,
-          userRole,
-          cajaCanManageOrders
-        );
-      }
-
+      let notificationContext:
+        | { tableLabel: string; waitressId: string }
+        | undefined;
       const result = await db.transaction(async (tx) => {
         const previous = await beginOrderOperation(
           tx,
@@ -849,6 +812,45 @@ export const ordersMutations = {
           return deliveredItemsSnapshot.parse(previous);
         }
         const locked = await lockOrder(tx, input.orderId);
+        const existingOrder = await tx.query.order.findFirst({
+          where: eq(order.id, input.orderId),
+          with: { table: true, items: { where: isNull(orderItem.removedAt) } },
+        });
+
+        if (!existingOrder) {
+          throw new TRPCError({
+            code: "NOT_FOUND",
+            message: "Orden no encontrada",
+          });
+        }
+
+        const orderItemIds = new Set(existingOrder.items.map((i) => i.id));
+        for (const id of input.itemIds) {
+          if (!orderItemIds.has(id)) {
+            throw new TRPCError({
+              code: "BAD_REQUEST",
+              message: `Ítem ${id} no pertenece a esta orden`,
+            });
+          }
+        }
+
+        const targetItems = existingOrder.items.filter((i) =>
+          input.itemIds.includes(i.id)
+        );
+        for (const item of targetItems) {
+          validateItemDeliveryTransition(
+            item.deliveryStatus,
+            "delivered",
+            item.preparationStatus,
+            userRole,
+            cajaCanManageOrders
+          );
+        }
+
+        notificationContext = {
+          tableLabel: getTableLabel(existingOrder.table),
+          waitressId: existingOrder.waitressId,
+        };
         if (!canEditOrder(locked.status) && locked.status !== "delivered") {
           throw new TRPCError({ code: "CONFLICT", message: "Orden no activa" });
         }
@@ -891,8 +893,9 @@ export const ordersMutations = {
       });
 
       if (
-        result.derivedStatus === "partially_delivered" ||
-        result.derivedStatus === "delivered"
+        notificationContext &&
+        (result.derivedStatus === "partially_delivered" ||
+          result.derivedStatus === "delivered")
       ) {
         const event =
           result.derivedStatus === "delivered"
@@ -902,10 +905,7 @@ export const ordersMutations = {
           event,
           orderId: input.orderId,
           actorUserId: ctx.session.user.id,
-          orderContext: {
-            tableLabel: getTableLabel(existingOrder.table),
-            waitressId: existingOrder.waitressId,
-          },
+          orderContext: notificationContext,
         }).catch(console.error);
       }
 

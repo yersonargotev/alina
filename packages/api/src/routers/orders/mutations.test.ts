@@ -75,6 +75,15 @@ const createMockTx = () => ({
     },
   }),
   query: {
+    product: {
+      findMany: mock(async () => mockQueryResults.productMany ?? []),
+    },
+    modifierGroup: {
+      findMany: mock(async () => mockQueryResults.modifierGroupMany ?? []),
+    },
+    storeTable: {
+      findFirst: mock(async () => mockQueryResults.tableFirst ?? null),
+    },
     orderItem: {
       findFirst: mock(async () => mockQueryResults.orderItemFirst ?? null),
       findMany: mock(async () => mockQueryResults.orderItemMany ?? []),

@@ -18,6 +18,8 @@ const RESOLUTION_LABELS: Record<string, string> = {
   "Customer handover": "Entrega al cliente",
   "Eligibility or physical balance changed":
     "Cambio de elegibilidad o existencias",
+  "Reassignment after eligibility or physical balance changed":
+    "Reasignación por cambio de elegibilidad o existencias",
   "Order line removed": "Línea retirada del pedido",
   "Order cancelled": "Pedido cancelado",
 };
