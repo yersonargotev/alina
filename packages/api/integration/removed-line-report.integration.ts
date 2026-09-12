@@ -107,6 +107,7 @@ test("sales reports exclude a removed line retained for reservation history", as
   }
   await admin.orders.removeItem({ orderItemId: removedLine.id });
   await admin.orders.markItemsDelivered({
+    operationId: crypto.randomUUID(),
     orderId: order.id,
     itemIds: [retainedLine.id],
   });

@@ -52,6 +52,7 @@ function MesaView() {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const submission = useOperationId();
+  const delivery = useOperationId();
 
   // Sheet state for adding items to an existing order
   const [reservationOrder, setReservationOrder] = useState<OrderData | null>(
@@ -93,7 +94,8 @@ function MesaView() {
   const markDelivered = useMutation(
     trpc.orders.markDelivered.mutationOptions({
       ...deliverOptimistic,
-      onSuccess: () => {
+      onSuccess: (_data, variables) => {
+        delivery.reset(variables.operationId);
         toast.success("Pedido marcado como entregado");
       },
       onError: (err, vars, ctx) => {
@@ -213,7 +215,8 @@ function MesaView() {
 
   const markItemsDelivered = useMutation(
     trpc.orders.markItemsDelivered.mutationOptions({
-      onSuccess: () => {
+      onSuccess: (_data, variables) => {
+        delivery.reset(variables.operationId);
         queryClient.invalidateQueries({
           queryKey: trpc.orders.getByTable.queryKey({ tableId }),
         });
@@ -245,7 +248,7 @@ function MesaView() {
 
   const handleAction = (action: string, orderId: string) => {
     if (action === "markDelivered") {
-      markDelivered.mutate({ orderId });
+      markDelivered.mutate(delivery.withId({ orderId }));
     } else if (action === "cancel") {
       cancelOrder.mutate({ orderId });
     } else if (action === "addItems") {
@@ -263,7 +266,9 @@ function MesaView() {
     if (action === "removeItem") {
       removeItem.mutate({ orderItemId: itemId });
     } else if (action === "markItemDelivered") {
-      markItemsDelivered.mutate({ orderId, itemIds: [itemId] });
+      markItemsDelivered.mutate(
+        delivery.withId({ orderId, itemIds: [itemId] })
+      );
     } else if (action === "unmarkItemDelivered") {
       unmarkItemsDelivered.mutate({ orderId, itemIds: [itemId] });
     }

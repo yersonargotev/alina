@@ -133,6 +133,7 @@ test("direct order reserves FEFO across lots without consuming physical stock", 
 test("handover respects the recorded substituted lot and status correction never consumes twice", async () => {
   const { product, item, table } = await offering();
   const created = await admin.orders.create({
+    operationId: crypto.randomUUID(),
     tableId: table.id,
     items: [{ productId: product.id, quantity: 1 }],
   });
@@ -162,9 +163,17 @@ test("handover respects the recorded substituted lot and status correction never
     lotId: later.id,
   });
   const itemIds = created.items.map((line) => line.id);
-  await admin.orders.markItemsDelivered({ orderId: created.id, itemIds });
+  await admin.orders.markItemsDelivered({
+    operationId: crypto.randomUUID(),
+    orderId: created.id,
+    itemIds,
+  });
   await admin.orders.unmarkItemsDelivered({ orderId: created.id, itemIds });
-  await admin.orders.markItemsDelivered({ orderId: created.id, itemIds });
+  await admin.orders.markItemsDelivered({
+    operationId: crypto.randomUUID(),
+    orderId: created.id,
+    itemIds,
+  });
   const after = await admin.inventory.detail({ id: item.id });
   expect(after.physicalQuantity).toBe("2.000000");
   expect(after.movements.filter((row) => row.reason === "sale")).toMatchObject([
@@ -175,6 +184,7 @@ test("handover respects the recorded substituted lot and status correction never
 test("waste repairs affected promises and own consumption cannot spend reserved stock", async () => {
   const { product, item, table } = await offering();
   const created = await admin.orders.create({
+    operationId: crypto.randomUUID(),
     tableId: table.id,
     items: [{ productId: product.id, quantity: 3 }],
   });
@@ -209,6 +219,7 @@ test("waste repairs affected promises and own consumption cannot spend reserved 
   ).toMatchObject([{ quantity: "1.000000" }]);
   await expect(
     admin.orders.markItemsDelivered({
+      operationId: crypto.randomUUID(),
       orderId: created.id,
       itemIds: created.items.map((row) => row.id),
     })
@@ -218,6 +229,7 @@ test("waste repairs affected promises and own consumption cannot spend reserved 
     removalId: removal.removalId,
   });
   await admin.orders.markItemsDelivered({
+    operationId: crypto.randomUUID(),
     orderId: created.id,
     itemIds: created.items.map((row) => row.id),
   });
@@ -283,12 +295,14 @@ test("create and added-quantity retries return the original snapshot after cance
 test("cancellation and handover serialize to one physical outcome", async () => {
   const { product, item, table } = await offering();
   const created = await admin.orders.create({
+    operationId: crypto.randomUUID(),
     tableId: table.id,
     items: [{ productId: product.id, quantity: 3 }],
   });
   const outcomes = await Promise.allSettled([
     admin.orders.cancel({ orderId: created.id }),
     admin.orders.markItemsDelivered({
+      operationId: crypto.randomUUID(),
       orderId: created.id,
       itemIds: created.items.map((row) => row.id),
     }),
@@ -302,6 +316,7 @@ test("cancellation and handover serialize to one physical outcome", async () => 
 test("expiry is inclusive on its date and handover reassigns expired reservations without consuming the expired lot", async () => {
   const { product, item, table } = await offering();
   const created = await admin.orders.create({
+    operationId: crypto.randomUUID(),
     tableId: table.id,
     items: [{ productId: product.id, quantity: 1 }],
   });
@@ -315,6 +330,7 @@ test("expiry is inclusive on its date and handover reassigns expired reservation
     expect(expired.expiredQuantity).toBe("1.000000");
     expect(expired.movements).toHaveLength(2);
     await admin.orders.markItemsDelivered({
+      operationId: crypto.randomUUID(),
       orderId: created.id,
       itemIds: created.items.map((row) => row.id),
     });
@@ -336,6 +352,7 @@ test("expiry is inclusive on its date and handover reassigns expired reservation
 test("waste versus handover on independent transactions never promises nonexistent stock", async () => {
   const { product, item, table } = await offering();
   const created = await admin.orders.create({
+    operationId: crypto.randomUUID(),
     tableId: table.id,
     items: [{ productId: product.id, quantity: 3 }],
   });
@@ -353,6 +370,7 @@ test("waste versus handover on independent transactions never promises nonexiste
       reason: "waste",
     }),
     admin.orders.markItemsDelivered({
+      operationId: crypto.randomUUID(),
       orderId: created.id,
       itemIds: created.items.map((row) => row.id),
     }),
@@ -367,6 +385,7 @@ test("waste versus handover on independent transactions never promises nonexiste
 test("linked correction racing handover preserves both audited operations and supported commitments", async () => {
   const { product, item, table } = await offering();
   const created = await admin.orders.create({
+    operationId: crypto.randomUUID(),
     tableId: table.id,
     items: [{ productId: product.id, quantity: 3 }],
   });
@@ -388,6 +407,7 @@ test("linked correction racing handover preserves both audited operations and su
       removalId: removal.removalId,
     }),
     admin.orders.markItemsDelivered({
+      operationId: crypto.randomUUID(),
       orderId: created.id,
       itemIds: created.items.map((row) => row.id),
     }),
@@ -409,6 +429,7 @@ test("multi-line demand sharing a stock item rolls back every allocation when th
   const { product, item, table } = await offering();
   await expect(
     admin.orders.create({
+      operationId: crypto.randomUUID(),
       tableId: table.id,
       items: [
         { productId: product.id, quantity: 2 },
@@ -422,4 +443,150 @@ test("multi-line demand sharing a stock item rolls back every allocation when th
     availableQuantity: "3.000000",
     reservedQuantity: "0.000000",
   });
+});
+
+test("mapped confirmation requires a stable operation identity before allocating demand", async () => {
+  const { product, item, table } = await offering();
+  await expect(
+    admin.orders.create({
+      tableId: table.id,
+      items: [{ productId: product.id, quantity: 1 }],
+    })
+  ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+  expect(await admin.inventory.detail({ id: item.id })).toMatchObject({
+    availableQuantity: "3.000000",
+    reservedQuantity: "0.000000",
+  });
+});
+
+test("delivery retries recover the original response after correction without repeating stock consumption", async () => {
+  const { product, item, table } = await offering();
+  const created = await admin.orders.create({
+    operationId: crypto.randomUUID(),
+    tableId: table.id,
+    items: [{ productId: product.id, quantity: 1 }],
+  });
+  const input = {
+    operationId: crypto.randomUUID(),
+    orderId: created.id,
+    itemIds: created.items.map((row) => row.id),
+  };
+  const delivered = await admin.orders.markItemsDelivered(input);
+  expect(await admin.orders.markItemsDelivered(input)).toEqual(delivered);
+  await admin.orders.unmarkItemsDelivered({
+    orderId: created.id,
+    itemIds: input.itemIds,
+  });
+  expect(await admin.orders.markItemsDelivered(input)).toEqual(delivered);
+  expect(
+    (await admin.orders.getById({ id: created.id })).items[0]?.deliveryStatus
+  ).toBe("pending");
+  await admin.orders.markItemsDelivered({
+    ...input,
+    operationId: crypto.randomUUID(),
+  });
+  expect(
+    (await admin.inventory.detail({ id: item.id })).movements.filter(
+      (row) => row.reason === "sale"
+    )
+  ).toHaveLength(1);
+  await expect(
+    admin.orders.markItemsDelivered({
+      ...input,
+      itemIds: [crypto.randomUUID()],
+    })
+  ).rejects.toMatchObject({ code: "CONFLICT" });
+});
+
+test("removal and cancellation retries preserve the first resolution after the order changes", async () => {
+  const { product, item, table } = await offering();
+  const created = await admin.orders.create({
+    operationId: crypto.randomUUID(),
+    tableId: table.id,
+    items: [
+      { productId: product.id, quantity: 1 },
+      { productId: product.id, quantity: 1 },
+    ],
+  });
+  const removed = required(created.items[0]);
+  await admin.orders.removeItem({ orderItemId: removed.id });
+  const removedAudit = (
+    await admin.inventory.orderCommitments({ orderId: created.id })
+  ).filter((row) => row.orderItemId === removed.id);
+  await admin.orders.markDelivered({
+    operationId: crypto.randomUUID(),
+    orderId: created.id,
+  });
+  await admin.orders.processPayment({
+    orderId: created.id,
+    paymentMethod: "efectivo",
+  });
+  await admin.orders.removeItem({ orderItemId: removed.id });
+  expect(
+    (await admin.inventory.orderCommitments({ orderId: created.id })).filter(
+      (row) => row.orderItemId === removed.id
+    )
+  ).toEqual(removedAudit);
+  const other = await admin.orders.create({
+    operationId: crypto.randomUUID(),
+    tableId: table.id,
+    items: [{ productId: product.id, quantity: 1 }],
+  });
+  const cancelled = await admin.orders.cancel({ orderId: other.id });
+  const cancelledAudit = await admin.inventory.orderCommitments({
+    orderId: other.id,
+  });
+  expect(await admin.orders.cancel({ orderId: other.id })).toEqual(cancelled);
+  expect(await admin.inventory.orderCommitments({ orderId: other.id })).toEqual(
+    cancelledAudit
+  );
+  expect((await admin.inventory.detail({ id: item.id })).physicalQuantity).toBe(
+    "2.000000"
+  );
+});
+
+test("mapped added quantities and both handover interfaces require identities while legacy orders remain optional", async () => {
+  const { product, item, table } = await offering();
+  const created = await admin.orders.create({
+    operationId: crypto.randomUUID(),
+    tableId: table.id,
+    items: [{ productId: product.id, quantity: 1 }],
+  });
+  await expect(
+    admin.orders.addItems({
+      orderId: created.id,
+      items: [{ productId: product.id, quantity: 1 }],
+    })
+  ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+  await expect(
+    admin.orders.markDelivered({ orderId: created.id })
+  ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+  await expect(
+    admin.orders.markItemsDelivered({
+      orderId: created.id,
+      itemIds: created.items.map((row) => row.id),
+    })
+  ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+  expect((await admin.inventory.detail({ id: item.id })).physicalQuantity).toBe(
+    "3.000000"
+  );
+  const input = { operationId: crypto.randomUUID(), orderId: created.id };
+  const delivered = await admin.orders.markDelivered(input);
+  expect(await admin.orders.markDelivered(input)).toEqual(delivered);
+  const legacy = required(
+    await admin.products.create({
+      categoryId: product.categoryId,
+      name: "Untracked legacy",
+      price: 500,
+      fulfillmentMode: "ready_to_serve",
+    })
+  );
+  const legacyOrder = await admin.orders.create({
+    tableId: table.id,
+    items: [{ productId: legacy.id, quantity: 1 }],
+  });
+  await admin.orders.markDelivered({ orderId: legacyOrder.id });
+  expect((await admin.inventory.detail({ id: item.id })).physicalQuantity).toBe(
+    "2.000000"
+  );
 });

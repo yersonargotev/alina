@@ -14,6 +14,13 @@ import { displayQuantity } from "./stock-detail";
 
 type Reservation =
   inferRouterOutputs<AppRouter>["inventory"]["orderCommitments"][number];
+const RESOLUTION_LABELS: Record<string, string> = {
+  "Customer handover": "Entrega al cliente",
+  "Eligibility or physical balance changed":
+    "Cambio de elegibilidad o existencias",
+  "Order line removed": "Línea retirada del pedido",
+  "Order cancelled": "Pedido cancelado",
+};
 const STATUS_LABELS = {
   active: "Reservado",
   released: "Liberado",
@@ -174,7 +181,11 @@ export function OrderReservationsDialog({
                     {entry.lotLabel ?? "Sin lote"}
                   </span>
                   {entry.resolutionReason ? (
-                    <span>Motivo: {entry.resolutionReason}</span>
+                    <span>
+                      Motivo:{" "}
+                      {RESOLUTION_LABELS[entry.resolutionReason] ??
+                        entry.resolutionReason}
+                    </span>
                   ) : null}
                   {entry.resolvedAt ? (
                     <time dateTime={new Date(entry.resolvedAt).toISOString()}>

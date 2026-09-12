@@ -1,18 +1,35 @@
-import { useRef } from "react";
+import { useMemo, useRef } from "react";
 
-// Keep an uncertain submission's identity when the operator retries its payload.
+// Keep each uncertain submission's identity until its response is acknowledged.
 export function useOperationId() {
-  const attempt = useRef<{ payload: string; id: string } | null>(null);
-  return {
-    forPayload(payload: unknown): string {
+  const attempts = useRef(new Map<string, string>());
+  return useMemo(() => {
+    const forPayload = (payload: unknown): string => {
       const fingerprint = JSON.stringify(payload);
-      if (attempt.current?.payload !== fingerprint) {
-        attempt.current = { payload: fingerprint, id: crypto.randomUUID() };
+      const existing = attempts.current.get(fingerprint);
+      if (existing) {
+        return existing;
       }
-      return attempt.current.id;
-    },
-    reset() {
-      attempt.current = null;
-    },
-  };
+      const id = crypto.randomUUID();
+      attempts.current.set(fingerprint, id);
+      return id;
+    };
+    return {
+      forPayload,
+      withId<T extends object>(payload: T): T & { operationId: string } {
+        return { ...payload, operationId: forPayload(payload) };
+      },
+      reset(operationId?: string) {
+        if (!operationId) {
+          attempts.current.clear();
+          return;
+        }
+        for (const [payload, id] of attempts.current) {
+          if (id === operationId) {
+            attempts.current.delete(payload);
+          }
+        }
+      },
+    };
+  }, []);
 }

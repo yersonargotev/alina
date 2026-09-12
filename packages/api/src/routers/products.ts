@@ -12,7 +12,7 @@ import { TRPCError } from "@trpc/server";
 import { and, desc, eq, type SQL } from "drizzle-orm";
 import { z } from "zod";
 import { router } from "../index";
-import { stockBalance } from "../lib/inventory/balance";
+import { stockBalances } from "../lib/inventory/balance";
 import { Exact } from "../lib/inventory/decimal";
 import { adminProcedure, anyRoleProcedure } from "../middleware/rbac";
 
@@ -48,57 +48,63 @@ export const productsRouter = router({
         conditions.push(eq(product.isAvailable, true));
       }
 
-      const products = await db.query.product.findMany({
-        where: conditions.length > 0 ? and(...conditions) : undefined,
-        with: {
-          category: true,
-          modifierGroups: {
-            with: { modifiers: true },
-            orderBy: (mg, { asc }) => [asc(mg.sortOrder)],
-          },
-        },
-        orderBy: (p, { asc }) => [asc(p.sortOrder)],
-      });
       return await db.transaction(
         async (tx) => {
+          const products = await tx.query.product.findMany({
+            where: conditions.length > 0 ? and(...conditions) : undefined,
+            with: {
+              category: true,
+              modifierGroups: {
+                with: { modifiers: true },
+                orderBy: (mg, { asc }) => [asc(mg.sortOrder)],
+              },
+            },
+            orderBy: (p, { asc }) => [asc(p.sortOrder)],
+          });
           const mappings = await tx.select().from(productStockMapping);
           const items = await tx.select().from(stockItem);
-          return await Promise.all(
-            products.map(async (entry) => {
-              const mapping = mappings.find(
-                (candidate) => candidate.productId === entry.id
-              );
-              if (!mapping) {
-                return {
-                  ...entry,
-                  inventoryPolicy: "legacy" as const,
-                  availableUnits: null,
-                  stockMapping: null,
-                };
-              }
-              const item = items.find(
-                (candidate) => candidate.id === mapping.itemId
-              );
-              const balance = item
-                ? await stockBalance(tx, item, undefined, false)
-                : null;
+          const mappedItemIds = new Set(
+            mappings.map((mapping) => mapping.itemId)
+          );
+          const balances = await stockBalances(
+            tx,
+            items.filter((item) => mappedItemIds.has(item.id)),
+            undefined,
+            false
+          );
+          const balancesByItem = new Map(
+            balances.map((balance) => [balance.id, balance])
+          );
+          const mappingsByProduct = new Map(
+            mappings.map((mapping) => [mapping.productId, mapping])
+          );
+          return products.map((entry) => {
+            const mapping = mappingsByProduct.get(entry.id);
+            if (!mapping) {
               return {
                 ...entry,
-                inventoryPolicy: "direct_stock" as const,
-                availableUnits:
-                  balance && !item?.archived
-                    ? new Exact(balance.availableQuantity)
-                        .div(mapping.quantityPerUnit)
-                        .floor()
-                        .toFixed(0)
-                    : "0",
-                stockMapping: {
-                  itemId: mapping.itemId,
-                  quantityPerUnit: mapping.quantityPerUnit,
-                },
+                inventoryPolicy: "legacy" as const,
+                availableUnits: null,
+                stockMapping: null,
               };
-            })
-          );
+            }
+            const balance = balancesByItem.get(mapping.itemId);
+            return {
+              ...entry,
+              inventoryPolicy: "direct_stock" as const,
+              availableUnits:
+                balance && !balance.archived
+                  ? new Exact(balance.availableQuantity)
+                      .div(mapping.quantityPerUnit)
+                      .floor()
+                      .toFixed(0)
+                  : "0",
+              stockMapping: {
+                itemId: mapping.itemId,
+                quantityPerUnit: mapping.quantityPerUnit,
+              },
+            };
+          });
         },
         { isolationLevel: "repeatable read", accessMode: "read only" }
       );

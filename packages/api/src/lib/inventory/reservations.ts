@@ -2,7 +2,6 @@ import { db } from "@alina/db";
 import {
   order,
   orderItem,
-  orderOperation,
   product,
   productStockMapping,
   stockItem,
@@ -19,11 +18,13 @@ import {
   signedCostString,
   signedQuantityString,
 } from "./decimal";
+import { lotEligibility } from "./eligibility";
 import {
   type InventoryTransaction,
   lockStockItem,
   priceRemoval,
 } from "./operations";
+import { beginOrderOperation, recordOrderOperation } from "./order-operation";
 
 function conflict(message: string): never {
   throw new TRPCError({ code: "CONFLICT", message });
@@ -119,8 +120,7 @@ async function allocate(
     ? lots
         .filter(
           (lot) =>
-            (!item.expiryTracked || lot.expiryDate !== null) &&
-            (!lot.expiryDate || lot.expiryDate >= businessDate()) &&
+            lotEligibility(item, lot, businessDate()) === "eligible" &&
             (!preferredLotId || lot.id === preferredLotId)
         )
         .map((lot) => ({ id: lot.id, quantity: lot.remainingQuantity }))
@@ -389,9 +389,7 @@ export async function repairCommitments(
     capacity.set(null, new Exact(item.physicalQuantity));
   }
   for (const lot of lots) {
-    const eligible =
-      (!item.expiryTracked || lot.expiryDate !== null) &&
-      (!lot.expiryDate || lot.expiryDate >= businessDate());
+    const eligible = lotEligibility(item, lot, businessDate()) === "eligible";
     capacity.set(lot.id, new Exact(eligible ? lot.remainingQuantity : "0"));
   }
   const displaced: (typeof stockReservation.$inferSelect)[] = [];
@@ -468,17 +466,8 @@ export async function substituteReservation(
   actorId: string
 ) {
   return await db.transaction(async (tx) => {
-    await tx.execute(
-      sql`SELECT pg_advisory_xact_lock(hashtextextended(${input.operationId},0))`
-    );
-    const [existing] = await tx
-      .select()
-      .from(orderOperation)
-      .where(eq(orderOperation.id, input.operationId));
-    if (existing) {
-      if (existing.payload !== JSON.stringify(input)) {
-        conflict("Operación con otros datos");
-      }
+    const previous = await beginOrderOperation(tx, input.operationId, input);
+    if (previous) {
       return { operationId: input.operationId };
     }
     const [reference] = await tx
@@ -524,15 +513,11 @@ export async function substituteReservation(
       current.id,
       input.reason
     );
-    await tx.insert(orderOperation).values({
-      id: input.operationId,
-      payload: JSON.stringify(input),
-      result: {
-        reservationId: current.id,
-        lotId: input.lotId,
-        reason: input.reason,
-        actorId,
-      },
+    await recordOrderOperation(tx, input.operationId, input, {
+      reservationId: current.id,
+      lotId: input.lotId,
+      reason: input.reason,
+      actorId,
     });
     return { operationId: input.operationId };
   });

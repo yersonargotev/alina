@@ -2,7 +2,6 @@ import { db } from "@alina/db";
 import {
   order,
   orderItem,
-  orderOperation,
   product,
   productStockMapping,
   stockReservation,
@@ -15,8 +14,13 @@ import { z } from "zod";
 import { protectedProcedure } from "../../index";
 import {
   addedSnapshot,
+  beginOrderOperation,
   createdSnapshot,
+  deliveredItemsSnapshot,
+  deliveredOrderSnapshot,
   previousOrderOperation,
+  recordOrderOperation,
+  requireOrderOperation,
 } from "../../lib/inventory/order-operation";
 import {
   consumeOrderItems,
@@ -88,33 +92,6 @@ async function fetchAndValidateProducts(items: Array<{ productId: string }>) {
   return productMap;
 }
 
-async function beginOrderOperation(
-  tx: Parameters<Parameters<typeof db.transaction>[0]>[0],
-  id: string | undefined,
-  input: unknown
-) {
-  if (!id) {
-    return null;
-  }
-  await tx.execute(
-    sql`SELECT pg_advisory_xact_lock(hashtextextended(${id},0))`
-  );
-  const [existing] = await tx
-    .select()
-    .from(orderOperation)
-    .where(eq(orderOperation.id, id));
-  if (!existing) {
-    return null;
-  }
-  if (existing.payload !== JSON.stringify(input)) {
-    throw new TRPCError({
-      code: "CONFLICT",
-      message: "Operación con otros datos",
-    });
-  }
-  return existing.result;
-}
-
 export const ordersMutations = {
   /** Create a new order */
   create: meseraProcedure
@@ -168,6 +145,11 @@ export const ordersMutations = {
             message: "Producto deshabilitado",
           });
         }
+        await requireOrderOperation(
+          tx,
+          input.operationId,
+          input.items.map((item) => item.productId)
+        );
         const rows = await tx
           .insert(order)
           .values({
@@ -239,13 +221,11 @@ export const ordersMutations = {
             .where(eq(order.id, newOrder.id));
         }
 
-        if (input.operationId) {
-          await tx.insert(orderOperation).values({
-            id: input.operationId,
-            payload: JSON.stringify(input),
-            result: { ...newOrder, status: derivedStatus, items: orderItems },
-          });
-        }
+        await recordOrderOperation(tx, input.operationId, input, {
+          ...newOrder,
+          status: derivedStatus,
+          items: orderItems,
+        });
         return { ...newOrder, status: derivedStatus, items: orderItems };
       });
 
@@ -333,6 +313,11 @@ export const ordersMutations = {
             message: "Producto deshabilitado",
           });
         }
+        await requireOrderOperation(
+          tx,
+          input.operationId,
+          input.items.map((item) => item.productId)
+        );
         const itemValues = input.items.map((item, idx) => {
           const p = productMap.get(item.productId);
           const mode = p?.fulfillmentMode ?? "kitchen_required";
@@ -389,13 +374,7 @@ export const ordersMutations = {
           .set({ status: derivedStatus })
           .where(eq(order.id, input.orderId));
 
-        if (input.operationId) {
-          await tx.insert(orderOperation).values({
-            id: input.operationId,
-            payload: JSON.stringify(input),
-            result: items,
-          });
-        }
+        await recordOrderOperation(tx, input.operationId, input, items);
         return items;
       });
 
@@ -449,6 +428,10 @@ export const ordersMutations = {
         });
       }
 
+      if (item.removedAt) {
+        return;
+      }
+
       if (!canEditOrder(item.order.status)) {
         throw new TRPCError({
           code: "BAD_REQUEST",
@@ -485,14 +468,14 @@ export const ordersMutations = {
 
       await db.transaction(async (tx) => {
         const locked = await lockOrder(tx, item.orderId);
-        if (!canEditOrder(locked.status)) {
-          throw new TRPCError({ code: "CONFLICT", message: "Orden no activa" });
-        }
         const current = await tx.query.orderItem.findFirst({
           where: and(eq(orderItem.id, item.id), isNull(orderItem.removedAt)),
         });
         if (!current) {
           return;
+        }
+        if (!canEditOrder(locked.status)) {
+          throw new TRPCError({ code: "CONFLICT", message: "Orden no activa" });
         }
         const [consumed] = await tx
           .select()
@@ -699,8 +682,17 @@ export const ordersMutations = {
     }),
 
   markDelivered: meseraProcedure
-    .input(z.object({ orderId: z.string().uuid() }))
+    .input(
+      z.object({
+        operationId: z.string().uuid().optional(),
+        orderId: z.string().uuid(),
+      })
+    )
     .mutation(async ({ ctx, input }) => {
+      const previous = await previousOrderOperation(input.operationId, input);
+      if (previous) {
+        return deliveredOrderSnapshot.parse(previous);
+      }
       const existingOrder = await db.query.order.findFirst({
         where: eq(order.id, input.orderId),
         with: { table: true, items: { where: isNull(orderItem.removedAt) } },
@@ -727,10 +719,25 @@ export const ordersMutations = {
       }
 
       const updated = await db.transaction(async (tx) => {
+        const previous = await beginOrderOperation(
+          tx,
+          input.operationId,
+          input
+        );
+        if (previous) {
+          return deliveredOrderSnapshot.parse(previous);
+        }
         const locked = await lockOrder(tx, input.orderId);
         if (!canEditOrder(locked.status)) {
           throw new TRPCError({ code: "CONFLICT", message: "Orden no activa" });
         }
+        await requireOrderOperation(
+          tx,
+          input.operationId,
+          existingOrder.items
+            .filter((item) => deliverableIds.includes(item.id))
+            .map((item) => item.productId)
+        );
         await consumeOrderItems(tx, deliverableIds, ctx.session.user.id);
         await tx
           .update(orderItem)
@@ -757,6 +764,10 @@ export const ordersMutations = {
           .where(eq(order.id, input.orderId))
           .returning();
 
+        if (!result) {
+          throw new Error("Updated order missing");
+        }
+        await recordOrderOperation(tx, input.operationId, input, result);
         return result;
       });
 
@@ -776,11 +787,16 @@ export const ordersMutations = {
   markItemsDelivered: deliveryProcedure
     .input(
       z.object({
+        operationId: z.string().uuid().optional(),
         orderId: z.string().uuid(),
         itemIds: z.array(z.string().uuid()).min(1),
       })
     )
     .mutation(async ({ ctx, input }) => {
+      const previous = await previousOrderOperation(input.operationId, input);
+      if (previous) {
+        return deliveredItemsSnapshot.parse(previous).items;
+      }
       const userRole = ctx.userRole;
 
       const settingRow = await db.query.storeSettings.findFirst({
@@ -824,10 +840,23 @@ export const ordersMutations = {
       }
 
       const result = await db.transaction(async (tx) => {
+        const previous = await beginOrderOperation(
+          tx,
+          input.operationId,
+          input
+        );
+        if (previous) {
+          return deliveredItemsSnapshot.parse(previous);
+        }
         const locked = await lockOrder(tx, input.orderId);
         if (!canEditOrder(locked.status) && locked.status !== "delivered") {
           throw new TRPCError({ code: "CONFLICT", message: "Orden no activa" });
         }
+        await requireOrderOperation(
+          tx,
+          input.operationId,
+          targetItems.map((item) => item.productId)
+        );
         await consumeOrderItems(tx, input.itemIds, ctx.session.user.id);
         await tx
           .update(orderItem)
@@ -853,7 +882,12 @@ export const ordersMutations = {
           .set({ status: derivedStatus })
           .where(eq(order.id, input.orderId));
 
-        return { items: allItems, derivedStatus };
+        const response = {
+          items: allItems.filter((item) => input.itemIds.includes(item.id)),
+          derivedStatus,
+        };
+        await recordOrderOperation(tx, input.operationId, input, response);
+        return response;
       });
 
       if (
@@ -1095,6 +1129,12 @@ export const ordersMutations = {
 
       const updated = await db.transaction(async (tx) => {
         const locked = await lockOrder(tx, input.orderId);
+        if (
+          locked.status === "cancelled" &&
+          (userRole === "admin" || userRole === "mesera")
+        ) {
+          return locked;
+        }
         const items = await tx
           .select()
           .from(orderItem)

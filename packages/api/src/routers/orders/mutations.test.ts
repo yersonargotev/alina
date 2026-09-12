@@ -65,7 +65,10 @@ const createMockTx = () => ({
           const filtered = Object.assign(Promise.resolve(selected), {
             for: async () => selected,
           });
-          return Object.assign(filtered, { orderBy: () => filtered });
+          return Object.assign(filtered, {
+            orderBy: () => filtered,
+            limit: async (count: number) => selected.slice(0, count),
+          });
         },
         orderBy: () => result,
       });

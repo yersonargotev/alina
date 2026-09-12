@@ -30,7 +30,11 @@ separate operational authorization. The delivery only rehearses disposable data.
 ## Commitments and physical effects
 
 Confirmation and added lines reserve their entire new shared demand in the
-order transaction. Allocation selects eligible lots by expiry, then lot ID,
+order transaction. Activated-stock creation, additions and handover require a
+stable operation identity; identical retries return the recorded result and
+conflicting payloads are rejected. The UI retains identities until a response is
+acknowledged, including when the server commits but the response is lost.
+Allocation selects eligible lots by expiry, then lot ID,
 and splits demand when necessary. The expiry date remains the last eligible
 calendar day in `America/Bogota`. Physical quantities stay unchanged until
 handover. A recorded lot substitution must survive handover while still eligible.
@@ -61,3 +65,7 @@ cover the new lifecycle; the removed-line report suite checks that retained audi
 rows never become reported sales. `direct-stock.e2e.ts` covers activation, order
 entry, handover and a second operational session observing physical, reserved
 and available quantities through the visible UI.
+
+The pre-commit hook runs each unit-test file in its own Bun process, matching
+CI. This prevents unrelated module mocks from replacing one another while
+retaining the full unit suite and formatting checks.

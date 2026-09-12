@@ -78,6 +78,23 @@ test("direct stock reserves, hands over once, and refreshes another session", as
   await expect(
     observed.getByText("Disponible: 200 g", { exact: true })
   ).toBeVisible();
+  let responseLost = false;
+  await waitressPage.route(
+    "**/trpc/orders.markItemsDelivered*",
+    async (route) => {
+      if (responseLost) {
+        await route.continue();
+        return;
+      }
+      const response = await route.fetch();
+      if (!response.ok()) {
+        await route.fulfill({ response });
+        return;
+      }
+      responseLost = true;
+      await route.abort("failed");
+    }
+  );
   const order = waitressPage
     .locator("[data-slot='card']")
     .filter({ hasText: name });
@@ -93,10 +110,18 @@ test("direct stock reserves, hands over once, and refreshes another session", as
   await expect(
     observed.getByText("Disponible: 200 g", { exact: true })
   ).toBeVisible();
+  expect(responseLost).toBe(true);
+  await order
+    .getByRole("button", { name: `Entregar ${name}`, exact: true })
+    .click();
+  await expect(order.getByText("Entregado", { exact: true })).toBeVisible();
   await observed.getByRole("button", { name: "Ver detalle" }).click();
   await expect(
     observerPage.getByText("Entrega de pedido: −100 g", { exact: true })
   ).toBeVisible();
+  await expect(
+    observerPage.getByText("Entrega de pedido: −100 g", { exact: true })
+  ).toHaveCount(1);
   await observer.close();
   await waitress.close();
 });

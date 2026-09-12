@@ -1,8 +1,9 @@
 import { db } from "@alina/db";
-import { orderOperation } from "@alina/db/schema";
+import { orderOperation, productStockMapping } from "@alina/db/schema";
 import { TRPCError } from "@trpc/server";
-import { eq } from "drizzle-orm";
+import { eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
+import type { InventoryTransaction } from "./operations";
 
 const line = z.object({
   id: z.string(),
@@ -47,12 +48,13 @@ export const addedSnapshot = z.array(line);
 
 export async function previousOrderOperation(
   id: string | undefined,
-  input: unknown
+  input: unknown,
+  reader: Pick<InventoryTransaction, "select"> = db
 ) {
   if (!id) {
     return null;
   }
-  const [existing] = await db
+  const [existing] = await reader
     .select()
     .from(orderOperation)
     .where(eq(orderOperation.id, id));
@@ -66,4 +68,58 @@ export async function previousOrderOperation(
     });
   }
   return existing.result;
+}
+
+export const deliveredOrderSnapshot = createdSnapshot.omit({ items: true });
+export const deliveredItemsSnapshot = z.object({
+  items: addedSnapshot,
+  derivedStatus: createdSnapshot.shape.status,
+});
+
+export async function beginOrderOperation(
+  tx: InventoryTransaction,
+  id: string | undefined,
+  input: unknown
+) {
+  if (!id) {
+    return null;
+  }
+  await tx.execute(
+    sql`SELECT pg_advisory_xact_lock(hashtextextended(${id},0))`
+  );
+  return await previousOrderOperation(id, input, tx);
+}
+
+export async function requireOrderOperation(
+  tx: InventoryTransaction,
+  id: string | undefined,
+  productIds: string[]
+) {
+  if (id || !productIds.length) {
+    return;
+  }
+  const [mapping] = await tx
+    .select()
+    .from(productStockMapping)
+    .where(inArray(productStockMapping.productId, productIds))
+    .limit(1);
+  if (mapping) {
+    throw new TRPCError({
+      code: "BAD_REQUEST",
+      message: "Se requiere operationId para inventario activado",
+    });
+  }
+}
+
+export async function recordOrderOperation(
+  tx: InventoryTransaction,
+  id: string | undefined,
+  input: unknown,
+  result: unknown
+) {
+  if (id) {
+    await tx
+      .insert(orderOperation)
+      .values({ id, payload: JSON.stringify(input), result });
+  }
 }
