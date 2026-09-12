@@ -1,7 +1,7 @@
 import { db } from "@alina/db";
-import { order, storeTable } from "@alina/db/schema";
+import { order, orderItem, storeTable } from "@alina/db/schema";
 import { TRPCError } from "@trpc/server";
-import { eq, notInArray } from "drizzle-orm";
+import { eq, isNull, notInArray } from "drizzle-orm";
 import { z } from "zod";
 
 import { router } from "../index";
@@ -23,7 +23,7 @@ export const tablesRouter = router({
         orders: {
           where: notInArray(order.status, ["paid", "cancelled"]),
           with: {
-            items: true,
+            items: { where: isNull(orderItem.removedAt) },
           },
         },
       },

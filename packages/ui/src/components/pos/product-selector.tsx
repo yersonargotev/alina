@@ -14,6 +14,7 @@ import { useMemo, useState } from "react";
 import type { ModifierGroupData } from "./modifier-picker-sheet";
 
 interface ProductData {
+  availableUnits?: string | null;
   id: string;
   image: string | null;
   isAvailable: boolean;
@@ -115,7 +116,15 @@ function ProductCardActions({
 
 /** Renders stock badge for a product. */
 function StockBadge({ product }: { product: ProductData }) {
-  const isOutOfStock = product.stockCount !== null && product.stockCount <= 0;
+  if (product.availableUnits != null) {
+    return (
+      <Badge variant="secondary">Disponibles: {product.availableUnits}</Badge>
+    );
+  }
+  const isOutOfStock =
+    product.availableUnits == null
+      ? product.stockCount !== null && product.stockCount <= 0
+      : BigInt(product.availableUnits) === 0n;
   const isLowStock =
     product.stockCount !== null &&
     product.lowStockThreshold !== null &&
@@ -227,7 +236,9 @@ export function ProductSelector({
                 {category.products.map((product) => {
                   const quantity = selectedMap.get(product.id) ?? 0;
                   const isOutOfStock =
-                    product.stockCount !== null && product.stockCount <= 0;
+                    product.availableUnits == null
+                      ? product.stockCount !== null && product.stockCount <= 0
+                      : BigInt(product.availableUnits) === 0n;
                   const isDisabled = !product.isAvailable || isOutOfStock;
                   const hasModifiers = product.modifierGroups.length > 0;
 

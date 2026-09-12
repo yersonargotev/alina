@@ -1,11 +1,19 @@
 import { db } from "@alina/db";
-import { category, modifier, modifierGroup, product } from "@alina/db/schema";
+import {
+  category,
+  modifier,
+  modifierGroup,
+  product,
+  productStockMapping,
+  stockItem,
+} from "@alina/db/schema";
 import { priceHistory } from "@alina/db/schema/price-history";
 import { TRPCError } from "@trpc/server";
 import { and, desc, eq, type SQL } from "drizzle-orm";
 import { z } from "zod";
-
 import { router } from "../index";
+import { stockBalances } from "../lib/inventory/balance";
+import { Exact } from "../lib/inventory/decimal";
 import { adminProcedure, anyRoleProcedure } from "../middleware/rbac";
 
 export const productsRouter = router({
@@ -40,17 +48,66 @@ export const productsRouter = router({
         conditions.push(eq(product.isAvailable, true));
       }
 
-      return await db.query.product.findMany({
-        where: conditions.length > 0 ? and(...conditions) : undefined,
-        with: {
-          category: true,
-          modifierGroups: {
-            with: { modifiers: true },
-            orderBy: (mg, { asc }) => [asc(mg.sortOrder)],
-          },
+      return await db.transaction(
+        async (tx) => {
+          const products = await tx.query.product.findMany({
+            where: conditions.length > 0 ? and(...conditions) : undefined,
+            with: {
+              category: true,
+              modifierGroups: {
+                with: { modifiers: true },
+                orderBy: (mg, { asc }) => [asc(mg.sortOrder)],
+              },
+            },
+            orderBy: (p, { asc }) => [asc(p.sortOrder)],
+          });
+          const mappings = await tx.select().from(productStockMapping);
+          const items = await tx.select().from(stockItem);
+          const mappedItemIds = new Set(
+            mappings.map((mapping) => mapping.itemId)
+          );
+          const balances = await stockBalances(
+            tx,
+            items.filter((item) => mappedItemIds.has(item.id)),
+            undefined,
+            false
+          );
+          const balancesByItem = new Map(
+            balances.map((balance) => [balance.id, balance])
+          );
+          const mappingsByProduct = new Map(
+            mappings.map((mapping) => [mapping.productId, mapping])
+          );
+          return products.map((entry) => {
+            const mapping = mappingsByProduct.get(entry.id);
+            if (!mapping) {
+              return {
+                ...entry,
+                inventoryPolicy: "legacy" as const,
+                availableUnits: null,
+                stockMapping: null,
+              };
+            }
+            const balance = balancesByItem.get(mapping.itemId);
+            return {
+              ...entry,
+              inventoryPolicy: "direct_stock" as const,
+              availableUnits:
+                balance && !balance.archived
+                  ? new Exact(balance.availableQuantity)
+                      .div(mapping.quantityPerUnit)
+                      .floor()
+                      .toFixed(0)
+                  : "0",
+              stockMapping: {
+                itemId: mapping.itemId,
+                quantityPerUnit: mapping.quantityPerUnit,
+              },
+            };
+          });
         },
-        orderBy: (p, { asc }) => [asc(p.sortOrder)],
-      });
+        { isolationLevel: "repeatable read", accessMode: "read only" }
+      );
     }),
 
   /** Create a product (admin only) */
@@ -212,39 +269,53 @@ export const productsRouter = router({
       })
     )
     .mutation(async ({ input }) => {
-      const existing = await db.query.product.findFirst({
-        where: eq(product.id, input.id),
+      return await db.transaction(async (tx) => {
+        const [existing] = await tx
+          .select()
+          .from(product)
+          .where(eq(product.id, input.id))
+          .for("update");
+        const [mapping] = await tx
+          .select()
+          .from(productStockMapping)
+          .where(eq(productStockMapping.productId, input.id));
+        if (mapping) {
+          throw new TRPCError({
+            code: "CONFLICT",
+            message: "El stock de este producto se administra desde inventario",
+          });
+        }
+
+        if (!existing) {
+          throw new TRPCError({
+            code: "NOT_FOUND",
+            message: "Producto no encontrado",
+          });
+        }
+
+        const updates: Record<string, unknown> = {
+          stockCount: input.stockCount,
+        };
+
+        if (input.lowStockThreshold !== undefined) {
+          updates.lowStockThreshold = input.lowStockThreshold;
+        }
+
+        // Auto-set isAvailable based on stock
+        if (input.stockCount === 0) {
+          updates.isAvailable = false;
+        } else if (existing.stockCount === 0 && !existing.isAvailable) {
+          updates.isAvailable = true;
+        }
+
+        const [updated] = await tx
+          .update(product)
+          .set(updates)
+          .where(eq(product.id, input.id))
+          .returning();
+
+        return updated;
       });
-
-      if (!existing) {
-        throw new TRPCError({
-          code: "NOT_FOUND",
-          message: "Producto no encontrado",
-        });
-      }
-
-      const updates: Record<string, unknown> = {
-        stockCount: input.stockCount,
-      };
-
-      if (input.lowStockThreshold !== undefined) {
-        updates.lowStockThreshold = input.lowStockThreshold;
-      }
-
-      // Auto-set isAvailable based on stock
-      if (input.stockCount === 0) {
-        updates.isAvailable = false;
-      } else if (existing.stockCount === 0 && !existing.isAvailable) {
-        updates.isAvailable = true;
-      }
-
-      const [updated] = await db
-        .update(product)
-        .set(updates)
-        .where(eq(product.id, input.id))
-        .returning();
-
-      return updated;
     }),
 
   /** Create a modifier group (admin only) */

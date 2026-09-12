@@ -5,10 +5,12 @@ import {
   stockMovement,
   stockReceipt,
   stockRemoval,
+  stockReservation,
 } from "@alina/db/schema";
 import { TRPCError } from "@trpc/server";
-import { asc, desc, eq, inArray } from "drizzle-orm";
+import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import { Exact, quantityString } from "./decimal";
+import { lotEligibility } from "./eligibility";
 import type { InventoryTransaction } from "./operations";
 
 export function businessDate(now = new Date()): string {
@@ -27,19 +29,69 @@ export async function stockBalance(
   asOf = businessDate(),
   includeCosts = true
 ) {
+  const [balance] = await stockBalances(tx, [item], asOf, includeCosts);
+  if (!balance) {
+    throw new Error("Stock balance projection returned no item");
+  }
+  return balance;
+}
+
+export async function stockBalances(
+  tx: InventoryTransaction,
+  items: (typeof stockItem.$inferSelect)[],
+  asOf = businessDate(),
+  includeCosts = true
+) {
+  if (!items.length) {
+    return [];
+  }
+  const ids = items.map((item) => item.id);
   const lots = await tx
     .select()
     .from(stockLot)
-    .where(eq(stockLot.itemId, item.id))
+    .where(inArray(stockLot.itemId, ids))
     .orderBy(asc(stockLot.expiryDate), asc(stockLot.id));
-  return projectBalance(item, lots, asOf, includeCosts);
+  const reservations = await tx
+    .select()
+    .from(stockReservation)
+    .where(
+      and(
+        inArray(stockReservation.itemId, ids),
+        eq(stockReservation.status, "active")
+      )
+    );
+  const lotsByItem = new Map<string, (typeof stockLot.$inferSelect)[]>();
+  const reservationsByItem = new Map<
+    string,
+    (typeof stockReservation.$inferSelect)[]
+  >();
+  for (const lot of lots) {
+    const group = lotsByItem.get(lot.itemId) ?? [];
+    group.push(lot);
+    lotsByItem.set(lot.itemId, group);
+  }
+  for (const reservation of reservations) {
+    const group = reservationsByItem.get(reservation.itemId) ?? [];
+    group.push(reservation);
+    reservationsByItem.set(reservation.itemId, group);
+  }
+  return items.map((item) =>
+    projectBalance(
+      item,
+      lotsByItem.get(item.id) ?? [],
+      asOf,
+      includeCosts,
+      reservationsByItem.get(item.id) ?? []
+    )
+  );
 }
 
 function projectBalance(
   item: typeof stockItem.$inferSelect,
   lots: (typeof stockLot.$inferSelect)[],
   asOf: string,
-  includeCosts: boolean
+  includeCosts: boolean,
+  reservations: (typeof stockReservation.$inferSelect)[] = []
 ) {
   const alertDate = new Date(`${asOf}T12:00:00Z`);
   alertDate.setUTCDate(alertDate.getUTCDate() + item.expiryAlertDays);
@@ -48,12 +100,7 @@ function projectBalance(
   let expired = new Exact("0");
   let unknown = new Exact("0");
   const projectedLots = lots.map((lot) => {
-    let eligibility: "eligible" | "expired" | "unknown" = "eligible";
-    if (item.expiryTracked && !lot.expiryDate) {
-      eligibility = "unknown";
-    } else if (lot.expiryDate && lot.expiryDate < asOf) {
-      eligibility = "expired";
-    }
+    const eligibility = lotEligibility(item, lot, asOf);
     if (eligibility === "eligible") {
       eligible = eligible.add(lot.remainingQuantity);
     } else if (eligibility === "expired") {
@@ -71,13 +118,25 @@ function projectBalance(
         new Exact(lot.remainingQuantity).gt(0),
     };
   });
+  let reserved = new Exact(0);
+  for (const row of reservations) {
+    reserved = reserved.add(row.quantity);
+    if (
+      !row.lotId ||
+      projectedLots.some(
+        (lot) => lot.id === row.lotId && lot.eligibility === "eligible"
+      )
+    ) {
+      eligible = eligible.sub(row.quantity);
+    }
+  }
   const { stockValue, averageCost, ...configuration } = item;
   return {
     ...configuration,
     availableQuantity: quantityString(eligible),
     expiredQuantity: quantityString(expired),
     unknownEligibilityQuantity: quantityString(unknown),
-    reservedQuantity: "0.000000",
+    reservedQuantity: quantityString(reserved),
     lowStock: eligible.lte(item.lowStockThreshold),
     lots: projectedLots,
     valuation: includeCosts
@@ -218,32 +277,7 @@ export async function stockList(includeArchived = false, includeCosts = true) {
         .from(stockItem)
         .where(includeArchived ? undefined : eq(stockItem.archived, false))
         .orderBy(asc(stockItem.name), asc(stockItem.id));
-      if (items.length === 0) {
-        return [];
-      }
-      const lots = await tx
-        .select()
-        .from(stockLot)
-        .where(
-          inArray(
-            stockLot.itemId,
-            items.map((item) => item.id)
-          )
-        )
-        .orderBy(asc(stockLot.expiryDate), asc(stockLot.id));
-      const lotsByItem = new Map<string, (typeof stockLot.$inferSelect)[]>();
-      for (const lot of lots) {
-        const itemLots = lotsByItem.get(lot.itemId);
-        if (itemLots) {
-          itemLots.push(lot);
-        } else {
-          lotsByItem.set(lot.itemId, [lot]);
-        }
-      }
-      const asOf = businessDate();
-      return items.map((item) =>
-        projectBalance(item, lotsByItem.get(item.id) ?? [], asOf, includeCosts)
-      );
+      return await stockBalances(tx, items, businessDate(), includeCosts);
     },
     { isolationLevel: "repeatable read", accessMode: "read only" }
   );

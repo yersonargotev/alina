@@ -33,12 +33,13 @@ const REMOVAL_LABELS: Record<StockRemoval["reason"], string> = {
 
 const MOVEMENT_LABELS: Record<StockMovement["reason"], string> = {
   receipt: "Recepción",
+  sale: "Entrega de pedido",
   removal_correction: "Corrección de retiro",
   ...REMOVAL_LABELS,
 };
 
 function movementReference(movement: StockMovement): string {
-  return movement.receiptId ?? movement.removalId ?? "";
+  return movement.receiptId ?? movement.removalId ?? movement.orderItemId ?? "";
 }
 
 export function StockDetailView({

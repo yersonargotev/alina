@@ -22,6 +22,7 @@ export function ProductCard({
   categoryName,
   onEdit,
   onHistory,
+  onStockMapping,
   onModifiers,
   onToggleAvailability,
   togglePending,
@@ -29,10 +30,13 @@ export function ProductCard({
   categoryName: string;
   onEdit: () => void;
   onHistory?: () => void;
+  onStockMapping?: () => void;
   onModifiers: () => void;
   onToggleAvailability: () => void;
   product: {
     fulfillmentMode: FulfillmentMode;
+    inventoryPolicy?: "legacy" | "direct_stock";
+    availableUnits?: string | null;
     isAvailable: boolean;
     lowStockThreshold: number | null;
     modifierGroups: unknown[];
@@ -56,9 +60,15 @@ export function ProductCard({
         <div className="flex items-center justify-between gap-2">
           <CardTitle className="text-sm">{product.name}</CardTitle>
           <div className="flex gap-1">
-            {product.stockCount === null ? null : (
+            {product.inventoryPolicy === "direct_stock" ? (
+              <Badge variant="secondary">
+                Disponibles: {product.availableUnits}
+              </Badge>
+            ) : null}
+            {product.inventoryPolicy !== "direct_stock" &&
+            product.stockCount !== null ? (
               <Badge variant={stockVariant}>Stock: {product.stockCount}</Badge>
-            )}
+            ) : null}
             <Badge variant="outline">
               {FULFILLMENT_MODE_LABELS[product.fulfillmentMode]}
             </Badge>
@@ -81,6 +91,11 @@ export function ProductCard({
         ) : null}
 
         <div className="flex flex-wrap gap-2">
+          {onStockMapping && product.inventoryPolicy !== "direct_stock" ? (
+            <Button onClick={onStockMapping} size="sm" variant="outline">
+              Vincular inventario
+            </Button>
+          ) : null}
           {onHistory ? (
             <Button
               className="min-h-11"

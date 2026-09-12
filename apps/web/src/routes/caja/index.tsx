@@ -24,6 +24,7 @@ import {
   createOptimisticHandlers,
 } from "@/utils/optimistic";
 import { useTRPC } from "@/utils/trpc";
+import { useOperationId } from "@/utils/use-operation-id";
 import {
   type CajaOrder as Order,
   optimisticallyDeliverItems,
@@ -431,6 +432,7 @@ function PartialDeliveryCard({
   const trpc = useTRPC();
   const queryClient = useQueryClient();
   const activeOrdersQueryKey = trpc.orders.getActive.queryKey();
+  const delivery = useOperationId();
 
   const tableLabel = order.table.label ?? `Mesa ${order.table.number}`;
   const total = order.items.reduce(
@@ -464,7 +466,8 @@ function PartialDeliveryCard({
   const markItemsDelivered = useMutation(
     trpc.orders.markItemsDelivered.mutationOptions({
       ...markItemsOptimistic,
-      onSuccess: () => {
+      onSuccess: (_data, variables) => {
+        delivery.reset(variables.operationId);
         toast.success("Ítem marcado como entregado");
       },
       onError: (err, vars, ctx) => {
@@ -532,10 +535,12 @@ function PartialDeliveryCard({
                   <Button
                     disabled={markItemsDelivered.isPending}
                     onClick={() =>
-                      markItemsDelivered.mutate({
-                        orderId: order.id,
-                        itemIds: [item.id],
-                      })
+                      markItemsDelivered.mutate(
+                        delivery.withId({
+                          orderId: order.id,
+                          itemIds: [item.id],
+                        })
+                      )
                     }
                     size="xs"
                   >
@@ -590,6 +595,7 @@ function ReadyOrderCard({
   const trpc = useTRPC();
   const queryClient = useQueryClient();
   const activeOrdersQueryKey = trpc.orders.getActive.queryKey();
+  const delivery = useOperationId();
 
   const tableLabel = order.table.label ?? `Mesa ${order.table.number}`;
   const total = order.items.reduce(
@@ -610,7 +616,8 @@ function ReadyOrderCard({
   const markItemsDelivered = useMutation(
     trpc.orders.markItemsDelivered.mutationOptions({
       ...markItemsOptimistic,
-      onSuccess: () => {
+      onSuccess: (_data, variables) => {
+        delivery.reset(variables.operationId);
         toast.success("Ítem marcado como entregado");
       },
       onError: (err, vars, ctx) => {
@@ -651,10 +658,12 @@ function ReadyOrderCard({
                     <Button
                       disabled={markItemsDelivered.isPending}
                       onClick={() =>
-                        markItemsDelivered.mutate({
-                          orderId: order.id,
-                          itemIds: [item.id],
-                        })
+                        markItemsDelivered.mutate(
+                          delivery.withId({
+                            orderId: order.id,
+                            itemIds: [item.id],
+                          })
+                        )
                       }
                       size="xs"
                     >

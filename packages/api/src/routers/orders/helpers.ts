@@ -1,5 +1,10 @@
 import { db } from "@alina/db";
-import { modifierGroup, orderItemModifier, product } from "@alina/db/schema";
+import {
+  modifierGroup,
+  orderItemModifier,
+  product,
+  productStockMapping,
+} from "@alina/db/schema";
 import { TRPCError } from "@trpc/server";
 import { and, eq, gte, sql } from "drizzle-orm";
 
@@ -12,8 +17,11 @@ type ModifierGroupWithModifiers = Awaited<
 type ModifierRow = ModifierGroupWithModifiers["modifiers"][number];
 
 /** Fetch modifier groups + modifiers and build lookup maps for a set of product IDs. */
-export async function fetchModifierLookups(productIds: string[]) {
-  const groups = await db.query.modifierGroup.findMany({
+export async function fetchModifierLookups(
+  productIds: string[],
+  reader: Pick<typeof db, "query"> = db
+) {
+  const groups = await reader.query.modifierGroup.findMany({
     where: sql`${modifierGroup.productId} IN (${sql.join(
       productIds.map((id) => sql`${id}`),
       sql`, `
@@ -110,11 +118,14 @@ export async function validateModifiersAndComputePrices(
     productId: string;
     modifiers?: Array<{ modifierId: string }>;
   }>,
-  productMap: Map<string, typeof product.$inferSelect>
+  productMap: Map<string, typeof product.$inferSelect>,
+  reader: Pick<typeof db, "query"> = db
 ) {
   const productIds = [...new Set(items.map((i) => i.productId))];
-  const { groups, groupsByProduct, modifierMap } =
-    await fetchModifierLookups(productIds);
+  const { groups, groupsByProduct, modifierMap } = await fetchModifierLookups(
+    productIds,
+    reader
+  );
 
   const itemPrices: number[] = [];
   for (const item of items) {
@@ -191,10 +202,15 @@ export async function insertModifiersAndDecrementStock(
     await tx.insert(orderItemModifier).values(modifierInserts);
   }
 
+  const mappings = await tx.select().from(productStockMapping);
   // Decrement stock for each product (skip if stockCount is null = unlimited)
   for (const item of inputItems) {
     const p = productMap.get(item.productId);
-    if (!p || p.stockCount === null) {
+    if (
+      !p ||
+      p.stockCount === null ||
+      mappings.some((mapping) => mapping.productId === item.productId)
+    ) {
       continue;
     }
 

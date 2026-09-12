@@ -77,73 +77,14 @@ mock.module("@alina/db", () => ({
   db: mockDb,
 }));
 
-mock.module("@alina/db/schema", () => ({
-  storeSettings: { id: "storeSettings.id" },
-  order: {
-    id: "order.id",
-    status: "order.status",
-    createdAt: "order.createdAt",
-    paymentMethod: "order.paymentMethod",
-    totalAmount: "order.totalAmount",
-    tableId: "order.tableId",
-    waitressId: "order.waitressId",
-    cashierId: "order.cashierId",
-  },
-  orderItem: {
-    id: "orderItem.id",
-    orderId: "orderItem.orderId",
-    productId: "orderItem.productId",
-    quantity: "orderItem.quantity",
-    unitPrice: "orderItem.unitPrice",
-    status: "orderItem.status",
-  },
-  product: {
-    id: "product.id",
-    name: "product.name",
-    categoryId: "product.categoryId",
-    isAvailable: "product.isAvailable",
-  },
-  category: {
-    id: "category.id",
-    name: "category.name",
-  },
-  storeTable: {
-    id: "storeTable.id",
-    isActive: "storeTable.isActive",
-    number: "storeTable.number",
-  },
-  user: {
-    id: "user.id",
-    role: "user.role",
-  },
-  notification: {
-    id: "notification.id",
-  },
-  notificationConfig: {
-    event: "notificationConfig.event",
-    role: "notificationConfig.role",
-  },
-  modifier: {
-    id: "modifier.id",
-  },
-  modifierGroup: {
-    id: "modifierGroup.id",
-    productId: "modifierGroup.productId",
-  },
-  orderItemModifier: {
-    id: "orderItemModifier.id",
-    orderItemId: "orderItemModifier.orderItemId",
-  },
-}));
-
 // Import after mocking
-const { ordersRouter } = await import("../orders");
+const { reportQueries } = await import("./report-queries");
 const { t } = await import("../../index");
 
 // ── Helpers ───────────────────────────────────────────────────────────────
 
 const createCaller = (role: string) =>
-  t.createCallerFactory(t.router({ orders: ordersRouter }))({
+  t.createCallerFactory(t.router({ orders: t.router(reportQueries) }))({
     session: {
       user: { id: "user-1", role },
       session: { id: "sess-1" } as never,

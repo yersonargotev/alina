@@ -27,8 +27,10 @@ import { ArrowLeft, Plus, ShoppingCart } from "lucide-react";
 import { useCallback, useMemo, useState } from "react";
 import { toast } from "sonner";
 
+import { OrderReservationsDialog } from "@/components/inventory/order-reservations-dialog";
 import { createOptimisticHandlers } from "@/utils/optimistic";
 import { useTRPC } from "@/utils/trpc";
+import { useOperationId } from "@/utils/use-operation-id";
 
 export const Route = createFileRoute("/mesera/mesa/$tableId")({
   component: MesaView,
@@ -49,8 +51,13 @@ function MesaView() {
   const trpc = useTRPC();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  const submission = useOperationId();
+  const delivery = useOperationId();
 
   // Sheet state for adding items to an existing order
+  const [reservationOrder, setReservationOrder] = useState<OrderData | null>(
+    null
+  );
   const [editingOrderId, setEditingOrderId] = useState<string | null>(null);
   const [simpleItems, setSimpleItems] = useState<SelectedItem[]>([]);
   const [modifiedItems, setModifiedItems] = useState<OrderLineItem[]>([]);
@@ -87,7 +94,8 @@ function MesaView() {
   const markDelivered = useMutation(
     trpc.orders.markDelivered.mutationOptions({
       ...deliverOptimistic,
-      onSuccess: () => {
+      onSuccess: (_data, variables) => {
+        delivery.reset(variables.operationId);
         toast.success("Pedido marcado como entregado");
       },
       onError: (err, vars, ctx) => {
@@ -126,7 +134,10 @@ function MesaView() {
   // Queries for product selector sheet
   const categoriesQuery = useQuery(trpc.categories.list.queryOptions());
   const productsQuery = useQuery(
-    trpc.products.list.queryOptions({ onlyAvailable: true })
+    trpc.products.list.queryOptions(
+      { onlyAvailable: true },
+      { refetchInterval: 5000 }
+    )
   );
 
   const categoriesWithProducts = useMemo(() => {
@@ -146,6 +157,7 @@ function MesaView() {
           image: p.image,
           isAvailable: p.isAvailable,
           stockCount: p.stockCount,
+          availableUnits: p.availableUnits,
           lowStockThreshold: p.lowStockThreshold,
           modifierGroups: (p.modifierGroups ?? [])
             .filter((g) => g.isActive)
@@ -168,6 +180,7 @@ function MesaView() {
   const addItems = useMutation(
     trpc.orders.addItems.mutationOptions({
       onSuccess: () => {
+        submission.reset();
         queryClient.invalidateQueries({
           queryKey: trpc.orders.getByTable.queryKey({ tableId }),
         });
@@ -202,7 +215,8 @@ function MesaView() {
 
   const markItemsDelivered = useMutation(
     trpc.orders.markItemsDelivered.mutationOptions({
-      onSuccess: () => {
+      onSuccess: (_data, variables) => {
+        delivery.reset(variables.operationId);
         queryClient.invalidateQueries({
           queryKey: trpc.orders.getByTable.queryKey({ tableId }),
         });
@@ -234,7 +248,7 @@ function MesaView() {
 
   const handleAction = (action: string, orderId: string) => {
     if (action === "markDelivered") {
-      markDelivered.mutate({ orderId });
+      markDelivered.mutate(delivery.withId({ orderId }));
     } else if (action === "cancel") {
       cancelOrder.mutate({ orderId });
     } else if (action === "addItems") {
@@ -252,7 +266,9 @@ function MesaView() {
     if (action === "removeItem") {
       removeItem.mutate({ orderItemId: itemId });
     } else if (action === "markItemDelivered") {
-      markItemsDelivered.mutate({ orderId, itemIds: [itemId] });
+      markItemsDelivered.mutate(
+        delivery.withId({ orderId, itemIds: [itemId] })
+      );
     } else if (action === "unmarkItemDelivered") {
       unmarkItemsDelivered.mutate({ orderId, itemIds: [itemId] });
     }
@@ -319,7 +335,11 @@ function MesaView() {
       toast.error("Agregue al menos un producto");
       return;
     }
-    addItems.mutate({ orderId: editingOrderId, items: allItems });
+    const payload = { orderId: editingOrderId, items: allItems };
+    addItems.mutate({
+      ...payload,
+      operationId: submission.forPayload(payload),
+    });
   };
 
   const totalSelectedItems =
@@ -367,17 +387,30 @@ function MesaView() {
       ) : (
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2 md:gap-4">
           {orders.map((orderData) => (
-            <OrderCard
-              key={orderData.id}
-              onAction={handleAction}
-              onItemAction={handleItemAction}
-              order={orderData}
-              role={MESERA_ROLE}
-            />
+            <div className="flex flex-col gap-2" key={orderData.id}>
+              <OrderCard
+                onAction={handleAction}
+                onItemAction={handleItemAction}
+                order={orderData}
+                role={MESERA_ROLE}
+              />
+              <Button
+                onClick={() => setReservationOrder(orderData)}
+                variant="outline"
+              >
+                Reservas y lotes
+              </Button>
+            </div>
           ))}
         </div>
       )}
 
+      {reservationOrder ? (
+        <OrderReservationsDialog
+          onClose={() => setReservationOrder(null)}
+          order={reservationOrder}
+        />
+      ) : null}
       <Sheet
         onOpenChange={(open) => {
           if (!open) {

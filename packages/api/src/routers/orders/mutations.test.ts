@@ -1,10 +1,13 @@
 import { beforeEach, describe, expect, it, mock } from "bun:test";
 import { TRPCError } from "@trpc/server";
+import { getTableName, type SQL } from "drizzle-orm";
+import { PgDialect, type PgTable } from "drizzle-orm/pg-core";
 
 /**
- * Integration tests for addItems and removeItem mutations.
+ * Legacy behavior unit tests for addItems and removeItem mutations.
  *
- * Mocks @alina/db and @alina/db/schema to avoid a real database.
+ * Mocks @alina/db while using the real schema. Real database reservation
+ * behavior is covered by the disposable procedure integration suite.
  * Tests cover: status guards, role checks, ready→in_progress transition,
  * stock revert, and last-item protection.
  */
@@ -16,7 +19,71 @@ let mockUpdateValues: unknown[] = [];
 let mockDeleteCalled = false;
 
 const createMockTx = () => ({
+  select: (fields?: { count?: unknown }) => ({
+    from: (table: PgTable) => {
+      const name = getTableName(table);
+      let rows: unknown[] = [];
+      const firstItem = mockQueryResults.orderItemFirst as
+        | { order?: unknown }
+        | undefined;
+      const firstOrder = mockQueryResults.orderFirst as
+        | { items?: unknown[] }
+        | undefined;
+      if (name === "order") {
+        const parentOrder = firstOrder ?? firstItem?.order;
+        rows = parentOrder ? [parentOrder] : [];
+      }
+      if (name === "product") {
+        rows = (mockQueryResults.productMany ?? []) as unknown[];
+      }
+      if (name === "order_item") {
+        rows = firstOrder?.items ?? [
+          ...(firstItem ? [firstItem] : []),
+          ...((mockQueryResults.orderItemMany ?? []) as unknown[]),
+        ];
+        rows = [
+          ...new Map(
+            rows.map((row) => [(row as { id: string }).id, row])
+          ).values(),
+        ];
+      }
+      if (fields?.count) {
+        rows = (mockQueryResults.selectCount ?? [{ count: 2 }]) as unknown[];
+      }
+      const result = Object.assign(Promise.resolve(rows), {
+        for: async () => rows,
+      });
+      return Object.assign(result, {
+        where: (condition: SQL) => {
+          const query = new PgDialect().sqlToQuery(condition);
+          const selected =
+            name === "order_item" && query.sql.includes('"order_item"."id" in')
+              ? rows.filter((row) =>
+                  query.params.includes((row as { id: string }).id)
+                )
+              : rows;
+          const filtered = Object.assign(Promise.resolve(selected), {
+            for: async () => selected,
+          });
+          return Object.assign(filtered, {
+            orderBy: () => filtered,
+            limit: async (count: number) => selected.slice(0, count),
+          });
+        },
+        orderBy: () => result,
+      });
+    },
+  }),
   query: {
+    product: {
+      findMany: mock(async () => mockQueryResults.productMany ?? []),
+    },
+    modifierGroup: {
+      findMany: mock(async () => mockQueryResults.modifierGroupMany ?? []),
+    },
+    storeTable: {
+      findFirst: mock(async () => mockQueryResults.tableFirst ?? null),
+    },
     orderItem: {
       findFirst: mock(async () => mockQueryResults.orderItemFirst ?? null),
       findMany: mock(async () => mockQueryResults.orderItemMany ?? []),
@@ -99,52 +166,6 @@ const mockDb = {
 };
 
 mock.module("@alina/db", () => ({ db: mockDb }));
-
-mock.module("@alina/db/schema", () => ({
-  storeSettings: { id: "storeSettings.id" },
-  notification: { id: "notification.id" },
-  notificationConfig: {
-    event: "notificationConfig.event",
-    role: "notificationConfig.role",
-  },
-  order: {
-    id: "order.id",
-    tableId: "order.tableId",
-    status: "order.status",
-    waitressId: "order.waitressId",
-    cashierId: "order.cashierId",
-    paymentMethod: "order.paymentMethod",
-    createdAt: "order.createdAt",
-  },
-  orderItem: {
-    id: "orderItem.id",
-    orderId: "orderItem.orderId",
-    fulfillmentMode: "orderItem.fulfillmentMode",
-    preparationStatus: "orderItem.preparationStatus",
-    deliveryStatus: "orderItem.deliveryStatus",
-  },
-  product: {
-    id: "product.id",
-    isAvailable: "product.isAvailable",
-    categoryId: "product.categoryId",
-    stockCount: "product.stockCount",
-  },
-  storeTable: {
-    id: "storeTable.id",
-    isActive: "storeTable.isActive",
-    number: "storeTable.number",
-  },
-  category: { id: "category.id" },
-  modifierGroup: {
-    id: "modifierGroup.id",
-    productId: "modifierGroup.productId",
-  },
-  orderItemModifier: {
-    id: "orderItemModifier.id",
-    orderItemId: "orderItemModifier.orderItemId",
-  },
-  user: { id: "user.id", role: "user.role" },
-}));
 
 // ── Import after mocks ─────────────────────────────────────────────────────
 
@@ -407,7 +428,8 @@ describe("orders.removeItem", () => {
 
       const caller = createCaller("mesera");
       await caller.orders.removeItem({ orderItemId: UUID });
-      expect(mockDeleteCalled).toBe(true);
+      expect(mockDeleteCalled).toBe(false);
+      expect(mockUpdateValues).toContainEqual({ removedAt: expect.any(Date) });
     });
 
     it("rejects mesera removing a preparing item", async () => {
@@ -483,7 +505,8 @@ describe("orders.removeItem", () => {
       const caller = createCaller("admin");
       await caller.orders.removeItem({ orderItemId: UUID });
 
-      expect(mockDeleteCalled).toBe(true);
+      expect(mockDeleteCalled).toBe(false);
+      expect(mockUpdateValues).toContainEqual({ removedAt: expect.any(Date) });
 
       // A stock revert update should have been issued inside the transaction
       // The update call sets stockCount = stockCount + quantity
@@ -515,7 +538,8 @@ describe("orders.removeItem", () => {
       const caller = createCaller("admin");
       await caller.orders.removeItem({ orderItemId: UUID });
 
-      expect(mockDeleteCalled).toBe(true);
+      expect(mockDeleteCalled).toBe(false);
+      expect(mockUpdateValues).toContainEqual({ removedAt: expect.any(Date) });
       // Stock revert update must have been issued
       expect(mockUpdateValues.length).toBeGreaterThan(0);
     });
@@ -544,7 +568,8 @@ describe("orders.removeItem", () => {
       const caller = createCaller("admin");
       await caller.orders.removeItem({ orderItemId: UUID });
 
-      expect(mockDeleteCalled).toBe(true);
+      expect(mockDeleteCalled).toBe(false);
+      expect(mockUpdateValues).toContainEqual({ removedAt: expect.any(Date) });
       const hasStockUpdate = mockUpdateValues.some(
         (v) => (v as Record<string, unknown>).stockCount !== undefined
       );

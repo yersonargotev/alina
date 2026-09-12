@@ -19,6 +19,7 @@ import { ClipboardList, Search } from "lucide-react";
 import { useCallback, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { useTRPC } from "@/utils/trpc";
+import { useOperationId } from "@/utils/use-operation-id";
 import {
   type AdminLiveOrder,
   type AdminOrderGroup,
@@ -263,6 +264,7 @@ export function AdminOrdersView({
 
 function AdminOrdersPage() {
   const trpc = useTRPC();
+  const delivery = useOperationId();
   const queryClient = useQueryClient();
   const [tableFilter, setTableFilter] = useState("");
   const [waitressFilter, setWaitressFilter] = useState("");
@@ -325,12 +327,18 @@ function AdminOrdersPage() {
 
   const markDelivered = useMutation(
     trpc.orders.markDelivered.mutationOptions({
-      onSuccess: () => invalidateActiveOrders(),
+      onSuccess: (_data, variables) => {
+        delivery.reset(variables.operationId);
+        return invalidateActiveOrders();
+      },
     })
   );
   const markItemsDelivered = useMutation(
     trpc.orders.markItemsDelivered.mutationOptions({
-      onSuccess: () => invalidateActiveOrders(),
+      onSuccess: (_data, variables) => {
+        delivery.reset(variables.operationId);
+        return invalidateActiveOrders();
+      },
     })
   );
   const unmarkItemsDelivered = useMutation(
@@ -353,7 +361,7 @@ function AdminOrdersPage() {
     (action: string, orderId: string) => {
       switch (action) {
         case "markDelivered":
-          markDelivered.mutate({ orderId });
+          markDelivered.mutate(delivery.withId({ orderId }));
           break;
         case "cancel":
           cancelOrder.mutate({ orderId });
@@ -362,14 +370,16 @@ function AdminOrdersPage() {
           break;
       }
     },
-    [markDelivered, cancelOrder]
+    [markDelivered, cancelOrder, delivery]
   );
 
   const handleItemAction = useCallback(
     (action: string, itemId: string, orderId: string) => {
       switch (action) {
         case "markItemDelivered":
-          markItemsDelivered.mutate({ orderId, itemIds: [itemId] });
+          markItemsDelivered.mutate(
+            delivery.withId({ orderId, itemIds: [itemId] })
+          );
           break;
         case "unmarkItemDelivered":
           unmarkItemsDelivered.mutate({ orderId, itemIds: [itemId] });
@@ -381,7 +391,7 @@ function AdminOrdersPage() {
           break;
       }
     },
-    [markItemsDelivered, unmarkItemsDelivered, removeItem]
+    [markItemsDelivered, unmarkItemsDelivered, removeItem, delivery]
   );
 
   const handleToggleCajaManage = useCallback(

@@ -51,7 +51,9 @@ export function RemovalForm({
           <FieldDescription>
             El retiro descuenta la cantidad física una sola vez y conserva el
             motivo, el actor y la fecha. El vencimiento nunca descuenta solo: el
-            stock vencido se retira aquí como desperdicio.
+            stock vencido se retira aquí como desperdicio. El consumo propio
+            requiere cantidades libres. Si el desperdicio afecta reservas, se
+            reasignan o quedan señaladas como faltantes.
           </FieldDescription>
           {item.lotTracked ? (
             <ChoiceField

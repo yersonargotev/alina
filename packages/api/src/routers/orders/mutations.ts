@@ -3,14 +3,32 @@ import {
   order,
   orderItem,
   product,
+  productStockMapping,
+  stockReservation,
   storeSettings,
   storeTable,
 } from "@alina/db/schema";
 import { TRPCError } from "@trpc/server";
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
-
 import { protectedProcedure } from "../../index";
+import {
+  addedSnapshot,
+  beginOrderOperation,
+  createdSnapshot,
+  deliveredItemsSnapshot,
+  deliveredOrderSnapshot,
+  previousOrderOperation,
+  recordOrderOperation,
+  requireOrderOperation,
+} from "../../lib/inventory/order-operation";
+import {
+  consumeOrderItems,
+  lockOrder,
+  lockProducts,
+  releaseOrderItems,
+  reserveOrderItems,
+} from "../../lib/inventory/reservations";
 import { emitNotification } from "../../lib/notification-service";
 import {
   canCancel,
@@ -42,9 +60,12 @@ export const orderItemInput = z.object({
 });
 
 /** Fetch and validate products from a list of item inputs. */
-async function fetchAndValidateProducts(items: Array<{ productId: string }>) {
+async function fetchAndValidateProducts(
+  items: Array<{ productId: string }>,
+  reader: Pick<typeof db, "query"> = db
+) {
   const productIds = items.map((i) => i.productId);
-  const products = await db.query.product.findMany({
+  const products = await reader.query.product.findMany({
     where: sql`${product.id} IN (${sql.join(
       productIds.map((id) => sql`${id}`),
       sql`, `
@@ -79,35 +100,61 @@ export const ordersMutations = {
   create: meseraProcedure
     .input(
       z.object({
+        operationId: z.string().uuid().optional(),
         tableId: z.string().uuid(),
         items: z.array(orderItemInput).min(1),
         notes: z.string().optional(),
       })
     )
     .mutation(async ({ ctx, input }) => {
-      // Verify table exists and is active
-      const table = await db.query.storeTable.findFirst({
-        where: and(
-          eq(storeTable.id, input.tableId),
-          eq(storeTable.isActive, true)
-        ),
-      });
-
-      if (!table) {
-        throw new TRPCError({
-          code: "BAD_REQUEST",
-          message: "La mesa no existe o no está activa",
-        });
+      const previous = await previousOrderOperation(input.operationId, input);
+      if (previous) {
+        return createdSnapshot.parse(previous);
       }
-
-      const productMap = await fetchAndValidateProducts(input.items);
-
-      // Validate modifiers and compute unit prices
-      const { itemPrices, modifierMap } =
-        await validateModifiersAndComputePrices(input.items, productMap);
-
+      let tableLabel: string | undefined;
       // Create order and items in a transaction
       const result = await db.transaction(async (tx) => {
+        const retry = await beginOrderOperation(tx, input.operationId, input);
+        if (retry) {
+          return createdSnapshot.parse(retry);
+        }
+        // Verify table exists and is active
+        const table = await tx.query.storeTable.findFirst({
+          where: and(
+            eq(storeTable.id, input.tableId),
+            eq(storeTable.isActive, true)
+          ),
+        });
+
+        if (!table) {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: "La mesa no existe o no está activa",
+          });
+        }
+
+        const productMap = await fetchAndValidateProducts(input.items, tx);
+
+        // Validate modifiers and compute unit prices
+        const { itemPrices, modifierMap } =
+          await validateModifiersAndComputePrices(input.items, productMap, tx);
+
+        tableLabel = getTableLabel(table);
+        const currentProducts = await lockProducts(
+          tx,
+          input.items.map((item) => item.productId)
+        );
+        if (currentProducts.some((p) => !p.isAvailable)) {
+          throw new TRPCError({
+            code: "CONFLICT",
+            message: "Producto deshabilitado",
+          });
+        }
+        await requireOrderOperation(
+          tx,
+          input.operationId,
+          input.items.map((item) => item.productId)
+        );
         const rows = await tx
           .insert(order)
           .values({
@@ -164,6 +211,7 @@ export const ordersMutations = {
           productMap
         );
 
+        await reserveOrderItems(tx, orderItems, ctx.session.user.id);
         const derivedStatus = deriveOrderStatus(
           orderItems.map((i) => ({
             fulfillmentMode: i.fulfillmentMode,
@@ -178,19 +226,26 @@ export const ordersMutations = {
             .where(eq(order.id, newOrder.id));
         }
 
+        await recordOrderOperation(tx, input.operationId, input, {
+          ...newOrder,
+          status: derivedStatus,
+          items: orderItems,
+        });
         return { ...newOrder, status: derivedStatus, items: orderItems };
       });
 
       // Fire-and-forget: notify cocina + admin about new order
-      emitNotification({
-        event: "order_created",
-        orderId: result.id,
-        actorUserId: ctx.session.user.id,
-        orderContext: {
-          tableLabel: getTableLabel(table),
-          waitressId: ctx.session.user.id,
-        },
-      }).catch(console.error);
+      if (tableLabel) {
+        emitNotification({
+          event: "order_created",
+          orderId: result.id,
+          actorUserId: ctx.session.user.id,
+          orderContext: {
+            tableLabel,
+            waitressId: ctx.session.user.id,
+          },
+        }).catch(console.error);
+      }
 
       return result;
     }),
@@ -199,6 +254,7 @@ export const ordersMutations = {
   addItems: protectedProcedure
     .input(
       z.object({
+        operationId: z.string().uuid().optional(),
         orderId: z.string().uuid(),
         items: z.array(orderItemInput).min(1),
       })
@@ -217,31 +273,40 @@ export const ordersMutations = {
         });
       }
 
-      const existingOrder = await db.query.order.findFirst({
-        where: eq(order.id, input.orderId),
-      });
-
-      if (!existingOrder) {
-        throw new TRPCError({
-          code: "NOT_FOUND",
-          message: "Orden no encontrada",
-        });
+      const previous = await previousOrderOperation(input.operationId, input);
+      if (previous) {
+        return addedSnapshot.parse(previous);
       }
-
-      if (!canEditOrder(existingOrder.status)) {
-        throw new TRPCError({
-          code: "BAD_REQUEST",
-          message: "Solo se pueden agregar ítems a órdenes activas",
-        });
-      }
-
-      const productMap = await fetchAndValidateProducts(input.items);
-
-      // Validate modifiers and compute unit prices
-      const { itemPrices, modifierMap } =
-        await validateModifiersAndComputePrices(input.items, productMap);
-
       const newItems = await db.transaction(async (tx) => {
+        const retry = await beginOrderOperation(tx, input.operationId, input);
+        if (retry) {
+          return addedSnapshot.parse(retry);
+        }
+        const locked = await lockOrder(tx, input.orderId);
+        if (!canEditOrder(locked.status)) {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: "Solo se pueden agregar ítems a órdenes activas",
+          });
+        }
+        const productMap = await fetchAndValidateProducts(input.items, tx);
+        const { itemPrices, modifierMap } =
+          await validateModifiersAndComputePrices(input.items, productMap, tx);
+        const currentProducts = await lockProducts(
+          tx,
+          input.items.map((item) => item.productId)
+        );
+        if (currentProducts.some((p) => !p.isAvailable)) {
+          throw new TRPCError({
+            code: "CONFLICT",
+            message: "Producto deshabilitado",
+          });
+        }
+        await requireOrderOperation(
+          tx,
+          input.operationId,
+          input.items.map((item) => item.productId)
+        );
         const itemValues = input.items.map((item, idx) => {
           const p = productMap.get(item.productId);
           const mode = p?.fulfillmentMode ?? "kitchen_required";
@@ -279,8 +344,12 @@ export const ordersMutations = {
           productMap
         );
 
+        await reserveOrderItems(tx, items, ctx.session.user.id);
         const allItems = await tx.query.orderItem.findMany({
-          where: eq(orderItem.orderId, input.orderId),
+          where: and(
+            eq(orderItem.orderId, input.orderId),
+            isNull(orderItem.removedAt)
+          ),
         });
         const derivedStatus = deriveOrderStatus(
           allItems.map((i) => ({
@@ -294,6 +363,7 @@ export const ordersMutations = {
           .set({ status: derivedStatus })
           .where(eq(order.id, input.orderId));
 
+        await recordOrderOperation(tx, input.operationId, input, items);
         return items;
       });
 
@@ -347,6 +417,10 @@ export const ordersMutations = {
         });
       }
 
+      if (item.removedAt) {
+        return;
+      }
+
       if (!canEditOrder(item.order.status)) {
         throw new TRPCError({
           code: "BAD_REQUEST",
@@ -354,7 +428,11 @@ export const ordersMutations = {
         });
       }
 
-      if (item.preparationStatus !== "pending" && userRole === "mesera") {
+      if (
+        item.fulfillmentMode !== "ready_to_serve" &&
+        item.preparationStatus !== "pending" &&
+        userRole === "mesera"
+      ) {
         throw new TRPCError({
           code: "FORBIDDEN",
           message: "No puedes eliminar un ítem que ya está en preparación",
@@ -365,7 +443,9 @@ export const ordersMutations = {
       const itemCount = await db
         .select({ count: sql<number>`count(*)` })
         .from(orderItem)
-        .where(eq(orderItem.orderId, item.orderId));
+        .where(
+          and(eq(orderItem.orderId, item.orderId), isNull(orderItem.removedAt))
+        );
 
       if (Number(itemCount[0]?.count) <= 1) {
         throw new TRPCError({
@@ -376,11 +456,79 @@ export const ordersMutations = {
       }
 
       await db.transaction(async (tx) => {
-        await tx.delete(orderItem).where(eq(orderItem.id, input.orderItemId));
+        const locked = await lockOrder(tx, item.orderId);
+        const current = await tx.query.orderItem.findFirst({
+          where: and(eq(orderItem.id, item.id), isNull(orderItem.removedAt)),
+        });
+        if (!current) {
+          return;
+        }
+        if (!canEditOrder(locked.status)) {
+          throw new TRPCError({ code: "CONFLICT", message: "Orden no activa" });
+        }
+        const [consumed] = await tx
+          .select()
+          .from(stockReservation)
+          .where(
+            and(
+              eq(stockReservation.orderItemId, item.id),
+              eq(stockReservation.status, "consumed")
+            )
+          );
+        if (consumed) {
+          throw new TRPCError({
+            code: "CONFLICT",
+            message: "El inventario ya fue entregado",
+          });
+        }
+        if (current.deliveryStatus === "delivered") {
+          throw new TRPCError({
+            code: "CONFLICT",
+            message: "Ítem ya entregado",
+          });
+        }
+        const remaining = await tx
+          .select()
+          .from(orderItem)
+          .where(
+            and(
+              eq(orderItem.orderId, item.orderId),
+              isNull(orderItem.removedAt)
+            )
+          );
+        if (remaining.length <= 1) {
+          throw new TRPCError({
+            code: "CONFLICT",
+            message: "Cancela la orden para retirar el último ítem",
+          });
+        }
+        if (
+          current.fulfillmentMode !== "ready_to_serve" &&
+          current.preparationStatus !== "pending" &&
+          userRole === "mesera"
+        ) {
+          throw new TRPCError({ code: "FORBIDDEN" });
+        }
+        await lockProducts(tx, [item.productId]);
+        const [mapping] = await tx
+          .select()
+          .from(productStockMapping)
+          .where(eq(productStockMapping.productId, item.productId));
+        await releaseOrderItems(
+          tx,
+          [item.id],
+          ctx.session.user.id,
+          "Order line removed"
+        );
+        await tx
+          .update(orderItem)
+          .set({ removedAt: new Date() })
+          .where(eq(orderItem.id, input.orderItemId));
 
         if (
-          item.preparationStatus === "preparing" ||
-          item.preparationStatus === "ready"
+          !mapping &&
+          (item.preparationStatus === "preparing" ||
+            item.preparationStatus === "ready")
         ) {
           await tx
             .update(product)
@@ -394,7 +542,10 @@ export const ordersMutations = {
         }
 
         const remainingItems = await tx.query.orderItem.findMany({
-          where: eq(orderItem.orderId, item.orderId),
+          where: and(
+            eq(orderItem.orderId, item.orderId),
+            isNull(orderItem.removedAt)
+          ),
         });
         const derivedStatus = deriveOrderStatus(
           remainingItems.map((i) => ({
@@ -423,8 +574,21 @@ export const ordersMutations = {
       let waitressId = "";
 
       const updatedItem = await db.transaction(async (tx) => {
-        const item = await tx.query.orderItem.findFirst({
+        const reference = await tx.query.orderItem.findFirst({
           where: eq(orderItem.id, input.itemId),
+        });
+        if (!reference) {
+          throw new TRPCError({ code: "NOT_FOUND" });
+        }
+        const locked = await lockOrder(tx, reference.orderId);
+        if (!canEditOrder(locked.status)) {
+          throw new TRPCError({ code: "CONFLICT", message: "Orden no activa" });
+        }
+        const item = await tx.query.orderItem.findFirst({
+          where: and(
+            eq(orderItem.id, input.itemId),
+            isNull(orderItem.removedAt)
+          ),
           with: { order: true },
         });
 
@@ -453,7 +617,10 @@ export const ordersMutations = {
           .returning();
 
         const allItems = await tx.query.orderItem.findMany({
-          where: eq(orderItem.orderId, item.orderId),
+          where: and(
+            eq(orderItem.orderId, item.orderId),
+            isNull(orderItem.removedAt)
+          ),
         });
         const derivedStatus = deriveOrderStatus(
           allItems.map((i) => ({
@@ -504,41 +671,80 @@ export const ordersMutations = {
     }),
 
   markDelivered: meseraProcedure
-    .input(z.object({ orderId: z.string().uuid() }))
+    .input(
+      z.object({
+        operationId: z.string().uuid().optional(),
+        orderId: z.string().uuid(),
+      })
+    )
     .mutation(async ({ ctx, input }) => {
-      const existingOrder = await db.query.order.findFirst({
-        where: eq(order.id, input.orderId),
-        with: { table: true, items: true },
-      });
-
-      if (!existingOrder) {
-        throw new TRPCError({
-          code: "NOT_FOUND",
-          message: "Orden no encontrada",
-        });
+      const previous = await previousOrderOperation(input.operationId, input);
+      if (previous) {
+        return deliveredOrderSnapshot.parse(previous);
       }
-
-      const deliverableIds = existingOrder.items
-        .filter(
-          (i) => isItemReadyForDelivery(i) && i.deliveryStatus === "pending"
-        )
-        .map((i) => i.id);
-
-      if (deliverableIds.length === 0) {
-        throw new TRPCError({
-          code: "BAD_REQUEST",
-          message: "No hay ítems listos para entregar",
-        });
-      }
-
+      let notificationContext:
+        | { tableLabel: string; waitressId: string }
+        | undefined;
       const updated = await db.transaction(async (tx) => {
+        const previous = await beginOrderOperation(
+          tx,
+          input.operationId,
+          input
+        );
+        if (previous) {
+          return deliveredOrderSnapshot.parse(previous);
+        }
+        const locked = await lockOrder(tx, input.orderId);
+        const existingOrder = await tx.query.order.findFirst({
+          where: eq(order.id, input.orderId),
+          with: { table: true, items: { where: isNull(orderItem.removedAt) } },
+        });
+
+        if (!existingOrder) {
+          throw new TRPCError({
+            code: "NOT_FOUND",
+            message: "Orden no encontrada",
+          });
+        }
+
+        const deliverableIds = existingOrder.items
+          .filter(
+            (i) => isItemReadyForDelivery(i) && i.deliveryStatus === "pending"
+          )
+          .map((i) => i.id);
+
+        if (deliverableIds.length === 0) {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: "No hay ítems listos para entregar",
+          });
+        }
+
+        notificationContext = {
+          tableLabel: getTableLabel(existingOrder.table),
+          waitressId: existingOrder.waitressId,
+        };
+        if (!canEditOrder(locked.status)) {
+          throw new TRPCError({ code: "CONFLICT", message: "Orden no activa" });
+        }
+        await requireOrderOperation(
+          tx,
+          input.operationId,
+          existingOrder.items
+            .filter((item) => deliverableIds.includes(item.id))
+            .map((item) => item.productId)
+        );
+        await consumeOrderItems(tx, deliverableIds, ctx.session.user.id);
         await tx
           .update(orderItem)
           .set({ deliveryStatus: "delivered" })
           .where(inArray(orderItem.id, deliverableIds));
 
         const allItems = await tx.query.orderItem.findMany({
-          where: eq(orderItem.orderId, input.orderId),
+          where: and(
+            eq(orderItem.orderId, input.orderId),
+            isNull(orderItem.removedAt)
+          ),
         });
         const derivedStatus = deriveOrderStatus(
           allItems.map((i) => ({
@@ -554,18 +760,21 @@ export const ordersMutations = {
           .where(eq(order.id, input.orderId))
           .returning();
 
+        if (!result) {
+          throw new Error("Updated order missing");
+        }
+        await recordOrderOperation(tx, input.operationId, input, result);
         return result;
       });
 
-      emitNotification({
-        event: "order_delivered",
-        orderId: input.orderId,
-        actorUserId: ctx.session.user.id,
-        orderContext: {
-          tableLabel: getTableLabel(existingOrder.table),
-          waitressId: existingOrder.waitressId,
-        },
-      }).catch(console.error);
+      if (notificationContext) {
+        emitNotification({
+          event: "order_delivered",
+          orderId: input.orderId,
+          actorUserId: ctx.session.user.id,
+          orderContext: notificationContext,
+        }).catch(console.error);
+      }
 
       return updated;
     }),
@@ -573,11 +782,16 @@ export const ordersMutations = {
   markItemsDelivered: deliveryProcedure
     .input(
       z.object({
+        operationId: z.string().uuid().optional(),
         orderId: z.string().uuid(),
         itemIds: z.array(z.string().uuid()).min(1),
       })
     )
     .mutation(async ({ ctx, input }) => {
+      const previous = await previousOrderOperation(input.operationId, input);
+      if (previous) {
+        return deliveredItemsSnapshot.parse(previous).items;
+      }
       const userRole = ctx.userRole;
 
       const settingRow = await db.query.storeSettings.findFirst({
@@ -585,49 +799,77 @@ export const ordersMutations = {
       });
       const cajaCanManageOrders = settingRow?.value === true;
 
-      const existingOrder = await db.query.order.findFirst({
-        where: eq(order.id, input.orderId),
-        with: { table: true, items: true },
-      });
-
-      if (!existingOrder) {
-        throw new TRPCError({
-          code: "NOT_FOUND",
-          message: "Orden no encontrada",
+      let notificationContext:
+        | { tableLabel: string; waitressId: string }
+        | undefined;
+      const result = await db.transaction(async (tx) => {
+        const previous = await beginOrderOperation(
+          tx,
+          input.operationId,
+          input
+        );
+        if (previous) {
+          return deliveredItemsSnapshot.parse(previous);
+        }
+        const locked = await lockOrder(tx, input.orderId);
+        const existingOrder = await tx.query.order.findFirst({
+          where: eq(order.id, input.orderId),
+          with: { table: true, items: { where: isNull(orderItem.removedAt) } },
         });
-      }
 
-      const orderItemIds = new Set(existingOrder.items.map((i) => i.id));
-      for (const id of input.itemIds) {
-        if (!orderItemIds.has(id)) {
+        if (!existingOrder) {
           throw new TRPCError({
-            code: "BAD_REQUEST",
-            message: `Ítem ${id} no pertenece a esta orden`,
+            code: "NOT_FOUND",
+            message: "Orden no encontrada",
           });
         }
-      }
 
-      const targetItems = existingOrder.items.filter((i) =>
-        input.itemIds.includes(i.id)
-      );
-      for (const item of targetItems) {
-        validateItemDeliveryTransition(
-          item.deliveryStatus,
-          "delivered",
-          item.preparationStatus,
-          userRole,
-          cajaCanManageOrders
+        const orderItemIds = new Set(existingOrder.items.map((i) => i.id));
+        for (const id of input.itemIds) {
+          if (!orderItemIds.has(id)) {
+            throw new TRPCError({
+              code: "BAD_REQUEST",
+              message: `Ítem ${id} no pertenece a esta orden`,
+            });
+          }
+        }
+
+        const targetItems = existingOrder.items.filter((i) =>
+          input.itemIds.includes(i.id)
         );
-      }
+        for (const item of targetItems) {
+          validateItemDeliveryTransition(
+            item.deliveryStatus,
+            "delivered",
+            item.preparationStatus,
+            userRole,
+            cajaCanManageOrders
+          );
+        }
 
-      const result = await db.transaction(async (tx) => {
+        notificationContext = {
+          tableLabel: getTableLabel(existingOrder.table),
+          waitressId: existingOrder.waitressId,
+        };
+        if (!canEditOrder(locked.status) && locked.status !== "delivered") {
+          throw new TRPCError({ code: "CONFLICT", message: "Orden no activa" });
+        }
+        await requireOrderOperation(
+          tx,
+          input.operationId,
+          targetItems.map((item) => item.productId)
+        );
+        await consumeOrderItems(tx, input.itemIds, ctx.session.user.id);
         await tx
           .update(orderItem)
           .set({ deliveryStatus: "delivered" })
           .where(inArray(orderItem.id, input.itemIds));
 
         const allItems = await tx.query.orderItem.findMany({
-          where: eq(orderItem.orderId, input.orderId),
+          where: and(
+            eq(orderItem.orderId, input.orderId),
+            isNull(orderItem.removedAt)
+          ),
         });
         const derivedStatus = deriveOrderStatus(
           allItems.map((i) => ({
@@ -642,12 +884,18 @@ export const ordersMutations = {
           .set({ status: derivedStatus })
           .where(eq(order.id, input.orderId));
 
-        return { items: allItems, derivedStatus };
+        const response = {
+          items: allItems.filter((item) => input.itemIds.includes(item.id)),
+          derivedStatus,
+        };
+        await recordOrderOperation(tx, input.operationId, input, response);
+        return response;
       });
 
       if (
-        result.derivedStatus === "partially_delivered" ||
-        result.derivedStatus === "delivered"
+        notificationContext &&
+        (result.derivedStatus === "partially_delivered" ||
+          result.derivedStatus === "delivered")
       ) {
         const event =
           result.derivedStatus === "delivered"
@@ -657,10 +905,7 @@ export const ordersMutations = {
           event,
           orderId: input.orderId,
           actorUserId: ctx.session.user.id,
-          orderContext: {
-            tableLabel: getTableLabel(existingOrder.table),
-            waitressId: existingOrder.waitressId,
-          },
+          orderContext: notificationContext,
         }).catch(console.error);
       }
 
@@ -684,7 +929,7 @@ export const ordersMutations = {
 
       const existingOrder = await db.query.order.findFirst({
         where: eq(order.id, input.orderId),
-        with: { items: true },
+        with: { items: { where: isNull(orderItem.removedAt) } },
       });
 
       if (!existingOrder) {
@@ -718,13 +963,42 @@ export const ordersMutations = {
       }
 
       const result = await db.transaction(async (tx) => {
+        const locked = await lockOrder(tx, input.orderId);
+        if (locked.status === "cancelled" || locked.status === "paid") {
+          throw new TRPCError({ code: "CONFLICT", message: "Orden cerrada" });
+        }
+        const current = await tx
+          .select()
+          .from(orderItem)
+          .where(
+            and(
+              inArray(orderItem.id, input.itemIds),
+              isNull(orderItem.removedAt)
+            )
+          );
+        if (current.length !== new Set(input.itemIds).size) {
+          throw new TRPCError({ code: "CONFLICT", message: "Ítem retirado" });
+        }
+        for (const line of current) {
+          validateItemDeliveryTransition(
+            line.deliveryStatus,
+            "pending",
+            line.preparationStatus,
+            userRole,
+            cajaCanManageOrders
+          );
+        }
+
         await tx
           .update(orderItem)
           .set({ deliveryStatus: "pending" })
           .where(inArray(orderItem.id, input.itemIds));
 
         const allItems = await tx.query.orderItem.findMany({
-          where: eq(orderItem.orderId, input.orderId),
+          where: and(
+            eq(orderItem.orderId, input.orderId),
+            isNull(orderItem.removedAt)
+          ),
         });
         const derivedStatus = deriveOrderStatus(
           allItems.map((i) => ({
@@ -755,9 +1029,17 @@ export const ordersMutations = {
     )
     .mutation(async ({ ctx, input }) => {
       const updated = await db.transaction(async (tx) => {
+        const locked = await lockOrder(tx, input.orderId);
+        if (locked.status === "paid") {
+          return locked;
+        }
+        if (locked.status === "cancelled") {
+          throw new TRPCError({ code: "CONFLICT", message: "Orden cancelada" });
+        }
+
         const existingOrder = await tx.query.order.findFirst({
           where: eq(order.id, input.orderId),
-          with: { items: true },
+          with: { items: { where: isNull(orderItem.removedAt) } },
         });
 
         if (!existingOrder) {
@@ -845,18 +1127,58 @@ export const ordersMutations = {
         | "cocina"
         | "caja";
 
-      if (!canCancel(existingOrder.status, userRole)) {
-        throw new TRPCError({
-          code: "BAD_REQUEST",
-          message: "No se puede cancelar esta orden en su estado actual",
-        });
-      }
-
-      const [updated] = await db
-        .update(order)
-        .set({ status: "cancelled" })
-        .where(eq(order.id, input.orderId))
-        .returning();
+      const updated = await db.transaction(async (tx) => {
+        const locked = await lockOrder(tx, input.orderId);
+        if (
+          locked.status === "cancelled" &&
+          (userRole === "admin" || userRole === "mesera")
+        ) {
+          return locked;
+        }
+        const items = await tx
+          .select()
+          .from(orderItem)
+          .where(
+            and(
+              eq(orderItem.orderId, input.orderId),
+              isNull(orderItem.removedAt)
+            )
+          );
+        const mappings = await tx
+          .select()
+          .from(productStockMapping)
+          .where(
+            inArray(
+              productStockMapping.productId,
+              items.map((item) => item.productId)
+            )
+          );
+        const directReady =
+          locked.status === "ready" &&
+          items.length > 0 &&
+          items.every((item) =>
+            mappings.some((mapping) => mapping.productId === item.productId)
+          ) &&
+          (userRole === "admin" || userRole === "mesera");
+        if (!(canCancel(locked.status, userRole) || directReady)) {
+          throw new TRPCError({
+            code: "CONFLICT",
+            message: "No se puede cancelar esta orden",
+          });
+        }
+        await releaseOrderItems(
+          tx,
+          items.map((item) => item.id),
+          ctx.session.user.id,
+          "Order cancelled"
+        );
+        const [result] = await tx
+          .update(order)
+          .set({ status: "cancelled" })
+          .where(eq(order.id, input.orderId))
+          .returning();
+        return result;
+      });
 
       // Fire-and-forget: notify cocina + admin about cancellation
       emitNotification({

@@ -57,6 +57,7 @@ export const orderItem = pgTable(
     quantity: integer("quantity").notNull().default(1),
     unitPrice: integer("unit_price").notNull(),
     currency: text("currency").notNull().default("USD"),
+    removedAt: timestamp("removed_at", { withTimezone: true }),
     productName: text("product_name"),
     productDescription: text("product_description"),
     fulfillmentMode: fulfillmentModeEnum("fulfillment_mode")

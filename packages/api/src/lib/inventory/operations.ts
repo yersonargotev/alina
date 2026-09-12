@@ -15,6 +15,7 @@ import {
   signedCostString,
   signedQuantityString,
 } from "./decimal";
+import { protectRemoval, repairCommitments } from "./reservations";
 import {
   invalid,
   type ReceiptInput,
@@ -243,6 +244,7 @@ export async function receiveStock(input: ReceiptInput, actorId: string) {
       : [];
     await recordMovements(tx, receipt, lots);
     await addReceivedBalance(tx, item, receipt);
+    await repairCommitments(tx, item.id, actorId);
   });
   return { receiptId: input.operationId, itemId: input.itemId };
 }
@@ -280,6 +282,13 @@ export async function recordRemoval(input: RemovalInput, actorId: string) {
       tx,
       item,
       input
+    );
+    await protectRemoval(
+      tx,
+      item,
+      lot?.id ?? null,
+      canonicalQuantity,
+      input.reason
     );
     const priced = priceRemoval(item, canonicalQuantity);
     const [removal] = await tx
@@ -333,6 +342,7 @@ export async function recordRemoval(input: RemovalInput, actorId: string) {
         averageCost: priced.averageCost,
       })
       .where(eq(stockItem.id, item.id));
+    await repairCommitments(tx, item.id, actorId);
   });
   return { removalId: input.operationId, itemId: input.itemId };
 }
@@ -366,7 +376,7 @@ async function resolveRemovalTarget(
   return { lot: null, canonicalQuantity };
 }
 
-function priceRemoval(
+export function priceRemoval(
   item: typeof stockItem.$inferSelect,
   canonicalQuantity: string
 ) {
@@ -387,7 +397,7 @@ function priceRemoval(
   if (new Exact(physicalQuantity).isZero()) {
     return {
       unitCost,
-      value,
+      value: item.stockValue,
       physicalQuantity,
       stockValue: "0.0000000000",
       averageCost: "0.0000000000",
@@ -501,6 +511,7 @@ export async function correctRemoval(
         averageCost: priced.averageCost,
       })
       .where(eq(stockItem.id, item.id));
+    await repairCommitments(tx, item.id, actorId);
     itemId = item.id;
   });
   return {
