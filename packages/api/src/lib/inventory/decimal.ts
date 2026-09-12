@@ -32,3 +32,22 @@ export function bounded(value: Decimal, scale: number, digits: number): string {
 }
 export const quantityString = (value: Decimal) => bounded(value, 6, 14);
 export const costString = (value: Decimal) => bounded(value, 10, 18);
+// Ledger exits post signed quantities and values; only the absolute range and
+// scale are enforced, never the direction of the movement.
+function signedBounded(value: Decimal, scale: number, digits: number): string {
+  if (
+    !value.isFinite() ||
+    value.abs().gte(new Exact(10).pow(digits)) ||
+    value.decimalPlaces() > scale
+  ) {
+    throw new TRPCError({
+      code: "BAD_REQUEST",
+      message: "Valor fuera de rango o precisión",
+    });
+  }
+  return value.toFixed(scale);
+}
+export const signedQuantityString = (value: Decimal) =>
+  signedBounded(value, 6, 14);
+export const signedCostString = (value: Decimal) =>
+  signedBounded(value, 10, 18);

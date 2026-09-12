@@ -76,6 +76,21 @@ export const receiptInput = z.object({
 });
 export type ReceiptInput = z.infer<typeof receiptInput>;
 
+export const removalInput = z.object({
+  operationId: z.uuid(),
+  itemId: z.string().min(1),
+  lotId: z.string().min(1).nullable(),
+  quantity: quantityInput,
+  reason: z.enum(["waste", "own_consumption"]),
+});
+export type RemovalInput = z.infer<typeof removalInput>;
+
+export const removalCorrectionInput = z.object({
+  operationId: z.uuid(),
+  removalId: z.string().min(1),
+});
+export type RemovalCorrectionInput = z.infer<typeof removalCorrectionInput>;
+
 export function prepareConfiguration(input: z.infer<typeof configuration>) {
   validateConfiguration(input);
   return {

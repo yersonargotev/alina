@@ -33,6 +33,13 @@ export const cocinaProcedure = createRoleProcedure(["admin", "cocina"]);
 /** Admin + caja */
 export const cajaProcedure = createRoleProcedure(["admin", "caja"]);
 
+/** Admin + cocina + caja: non-sale stock operations (waste, own consumption) */
+export const operationsProcedure = createRoleProcedure([
+  "admin",
+  "cocina",
+  "caja",
+]);
+
 /** Admin + mesera + caja */
 export const deliveryProcedure = createRoleProcedure([
   "admin",

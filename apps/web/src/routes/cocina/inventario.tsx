@@ -7,5 +7,5 @@ export const Route = createFileRoute("/cocina/inventario")({
 
 function InventoryRoute() {
   const { userRole } = Route.useRouteContext();
-  return <InventoryPage isAdmin={userRole === "admin"} />;
+  return <InventoryPage userRole={userRole} />;
 }

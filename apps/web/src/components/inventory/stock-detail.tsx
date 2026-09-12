@@ -1,20 +1,56 @@
 import type { AppRouter } from "@alina/api/routers/index";
 import { Badge } from "@alina/ui/components/badge";
+import { Button } from "@alina/ui/components/button";
 import { Empty, EmptyHeader, EmptyTitle } from "@alina/ui/components/empty";
 import type { inferRouterOutputs } from "@trpc/server";
 
 type StockDetail = inferRouterOutputs<AppRouter>["inventory"]["detail"];
+type StockMovement = StockDetail["movements"][number];
+type StockRemoval = StockDetail["removals"][number];
 
 const TRAILING_DECIMAL_ZEROES = /\.?0+$/;
+const LEADING_MINUS = /^-/;
 export const displayQuantity = (value: string) =>
   value.includes(".") ? value.replace(TRAILING_DECIMAL_ZEROES, "") : value;
+
+export const displaySignedQuantity = (value: string) => ({
+  sign: value.startsWith("-") ? "−" : "+",
+  magnitude: displayQuantity(value.replace(LEADING_MINUS, "")),
+});
+
+export const formatRecordedAt = (recordedAt: string | Date) => {
+  const recorded = new Date(recordedAt);
+  return {
+    iso: recorded.toISOString(),
+    local: recorded.toLocaleString("es-CO"),
+  };
+};
+
+const REMOVAL_LABELS: Record<StockRemoval["reason"], string> = {
+  waste: "Desperdicio",
+  own_consumption: "Consumo propio",
+};
+
+const MOVEMENT_LABELS: Record<StockMovement["reason"], string> = {
+  receipt: "Recepción",
+  removal_correction: "Corrección de retiro",
+  ...REMOVAL_LABELS,
+};
+
+function movementReference(movement: StockMovement): string {
+  return movement.receiptId ?? movement.removalId ?? "";
+}
 
 export function StockDetailView({
   item,
   isAdmin,
+  onCorrectRemoval,
+  correctionPending = false,
 }: {
   item: StockDetail;
   isAdmin: boolean;
+  onCorrectRemoval?: (removalId: string) => void;
+  correctionPending?: boolean;
 }) {
   return (
     <div className="flex flex-col gap-5">
@@ -39,6 +75,7 @@ export function StockDetailView({
               >
                 <strong>{lot.label}</strong>
                 <span>
+                  Quedan {displayQuantity(lot.remainingQuantity)} de{" "}
                   {displayQuantity(lot.quantity)} {item.canonicalUnit}
                 </span>
                 <span>Recibido: {lot.receivedDate}</span>
@@ -67,33 +104,34 @@ export function StockDetailView({
           </Empty>
         ) : (
           <ul className="flex flex-col gap-3">
-            {item.receipts.map((receipt) => (
-              <li
-                className="flex flex-col gap-1 border-b pb-3 text-sm"
-                key={receipt.id}
-              >
-                <strong>{receipt.source}</strong>
-                <span>
-                  {displayQuantity(receipt.enteredQuantity)}{" "}
-                  {receipt.purchaseUnit} × {displayQuantity(receipt.factor)}
-                </span>
-                <span>
-                  Ingresaron {displayQuantity(receipt.canonicalQuantity)}{" "}
-                  {item.canonicalUnit}
-                </span>
-                {isAdmin && receipt.totalCost !== undefined ? (
+            {item.receipts.map((receipt) => {
+              const recorded = formatRecordedAt(receipt.recordedAt);
+              return (
+                <li
+                  className="flex flex-col gap-1 border-b pb-3 text-sm"
+                  key={receipt.id}
+                >
+                  <strong>{receipt.source}</strong>
                   <span>
-                    {receipt.totalCost === null
-                      ? "Costo incompleto"
-                      : `${displayQuantity(receipt.totalCost)} centavos USD`}
+                    {displayQuantity(receipt.enteredQuantity)}{" "}
+                    {receipt.purchaseUnit} × {displayQuantity(receipt.factor)}
                   </span>
-                ) : null}
-                <span>Registró: {receipt.actorId}</span>
-                <time dateTime={new Date(receipt.recordedAt).toISOString()}>
-                  {new Date(receipt.recordedAt).toLocaleString("es-CO")}
-                </time>
-              </li>
-            ))}
+                  <span>
+                    Ingresaron {displayQuantity(receipt.canonicalQuantity)}{" "}
+                    {item.canonicalUnit}
+                  </span>
+                  {isAdmin && receipt.totalCost !== undefined ? (
+                    <span>
+                      {receipt.totalCost === null
+                        ? "Costo incompleto"
+                        : `${displayQuantity(receipt.totalCost)} centavos USD`}
+                    </span>
+                  ) : null}
+                  <span>Registró: {receipt.actorId}</span>
+                  <time dateTime={recorded.iso}>{recorded.local}</time>
+                </li>
+              );
+            })}
           </ul>
         )}
       </section>
@@ -107,22 +145,86 @@ export function StockDetailView({
           </Empty>
         ) : (
           <ul className="flex flex-col gap-3">
-            {item.movements.map((movement) => (
-              <li
-                className="flex flex-col gap-1 border-b pb-3 text-sm"
-                key={movement.id}
-              >
-                <span>
-                  Recepción: +{displayQuantity(movement.quantity)}{" "}
-                  {item.canonicalUnit}
-                </span>
-                <span>Referencia: {movement.receiptId}</span>
-                <span>Registró: {movement.actorId}</span>
-                <time dateTime={new Date(movement.recordedAt).toISOString()}>
-                  {new Date(movement.recordedAt).toLocaleString("es-CO")}
-                </time>
-              </li>
-            ))}
+            {item.movements.map((movement) => {
+              const signed = displaySignedQuantity(movement.quantity);
+              const recorded = formatRecordedAt(movement.recordedAt);
+              return (
+                <li
+                  className="flex flex-col gap-1 border-b pb-3 text-sm"
+                  key={movement.id}
+                >
+                  <span>
+                    {MOVEMENT_LABELS[movement.reason]}: {signed.sign}
+                    {signed.magnitude} {item.canonicalUnit}
+                  </span>
+                  <span>Referencia: {movementReference(movement)}</span>
+                  <span>Registró: {movement.actorId}</span>
+                  <time dateTime={recorded.iso}>{recorded.local}</time>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </section>
+      <section aria-label="Retiros">
+        <h3 className="mb-2 font-semibold">Retiros no comerciales</h3>
+        {item.removals.length === 0 ? (
+          <Empty>
+            <EmptyHeader>
+              <EmptyTitle>Sin retiros registrados.</EmptyTitle>
+            </EmptyHeader>
+          </Empty>
+        ) : (
+          <ul className="flex flex-col gap-3">
+            {item.removals.map((removal) => {
+              const isCorrection = removal.correctsRemovalId !== null;
+              const isCorrected =
+                (removal.correctedByRemovalId ?? null) !== null;
+              const recorded = formatRecordedAt(removal.recordedAt);
+              const showCorrection =
+                isAdmin && onCorrectRemoval && !isCorrection && !isCorrected;
+              return (
+                <li
+                  className="flex flex-col gap-1 border-b pb-3 text-sm"
+                  key={removal.id}
+                >
+                  <strong>{REMOVAL_LABELS[removal.reason]}</strong>
+                  {isCorrection ? (
+                    <Badge variant="secondary">
+                      Corrige el retiro {removal.correctsRemovalId}
+                    </Badge>
+                  ) : null}
+                  {isCorrected ? (
+                    <Badge variant="secondary">
+                      Corregido por {removal.correctedByRemovalId}
+                    </Badge>
+                  ) : null}
+                  <span>
+                    {displayQuantity(removal.quantity)} {item.canonicalUnit}
+                  </span>
+                  {isAdmin && removal.value !== undefined ? (
+                    <span>
+                      {removal.value === null
+                        ? "Costo incompleto"
+                        : `${displayQuantity(removal.value)} centavos USD`}
+                    </span>
+                  ) : null}
+                  <span>Registró: {removal.actorId}</span>
+                  <time dateTime={recorded.iso}>{recorded.local}</time>
+                  {showCorrection ? (
+                    <Button
+                      disabled={correctionPending}
+                      onClick={() => onCorrectRemoval?.(removal.id)}
+                      size="sm"
+                      type="button"
+                      variant="outline"
+                    >
+                      Corregir retiro
+                    </Button>
+                  ) : null}
+                </li>
+              );
+            })}
           </ul>
         )}
       </section>

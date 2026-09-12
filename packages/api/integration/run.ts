@@ -165,9 +165,15 @@ try {
   );
   // Rehearse the actual deployment DDL from empty inventory tables, then its retry,
   // inside the already verified disposable container before any fixtures are created.
-  const inventoryMigration = await readFile(
-    resolve(root, "packages/db/src/migrations/0007_stock_receipts.sql"),
-    "utf8"
+  const inventoryMigrations = [
+    "0007_stock_receipts.sql",
+    "0008_stock_removals.sql",
+  ].map(
+    async (file) =>
+      await readFile(resolve(root, "packages/db/src/migrations", file), "utf8")
+  );
+  const inventoryMigration = (await Promise.all(inventoryMigrations)).join(
+    "\n"
   );
   await command([
     "docker",
@@ -181,7 +187,7 @@ try {
     "-v",
     "ON_ERROR_STOP=1",
     "-c",
-    "DROP TABLE stock_movement, stock_lot, stock_receipt, stock_item",
+    "DROP TABLE stock_movement, stock_removal, stock_lot, stock_receipt, stock_item",
   ]);
   for (let attempt = 0; attempt < 2; attempt++) {
     await command([

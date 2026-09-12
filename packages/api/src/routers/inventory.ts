@@ -6,13 +6,23 @@ import { z } from "zod";
 import { router } from "../index";
 import { stockDetail, stockList } from "../lib/inventory/balance";
 import { Exact } from "../lib/inventory/decimal";
-import { receiveStock } from "../lib/inventory/operations";
+import {
+  correctRemoval,
+  receiveStock,
+  recordRemoval,
+} from "../lib/inventory/operations";
 import {
   configuration,
   prepareConfiguration,
   receiptInput,
+  removalCorrectionInput,
+  removalInput,
 } from "../lib/inventory/validation";
-import { adminProcedure, anyRoleProcedure } from "../middleware/rbac";
+import {
+  adminProcedure,
+  anyRoleProcedure,
+  operationsProcedure,
+} from "../middleware/rbac";
 
 export const inventoryRouter = router({
   list: anyRoleProcedure
@@ -91,5 +101,15 @@ export const inventoryRouter = router({
     .input(receiptInput)
     .mutation(
       async ({ input, ctx }) => await receiveStock(input, ctx.session.user.id)
+    ),
+  remove: operationsProcedure
+    .input(removalInput)
+    .mutation(
+      async ({ input, ctx }) => await recordRemoval(input, ctx.session.user.id)
+    ),
+  correctRemoval: adminProcedure
+    .input(removalCorrectionInput)
+    .mutation(
+      async ({ input, ctx }) => await correctRemoval(input, ctx.session.user.id)
     ),
 });
