@@ -442,6 +442,12 @@ export async function correctRemoval(
     }
     const original = await resolveCorrectionTarget(tx, input);
     const item = await lockStockItem(tx, original.itemId);
+    if (item.archived) {
+      throw new TRPCError({
+        code: "CONFLICT",
+        message: "El artículo está archivado",
+      });
+    }
     const lot = original.lotId
       ? await lockStockLot(tx, original.lotId, item.id)
       : null;

@@ -493,3 +493,95 @@ test("cocina, caja, and mesera cannot correct removals", async () => {
     ).rejects.toMatchObject({ code: "FORBIDDEN" });
   }
 });
+
+test("identical correction retries return the original and conflicting retries are rejected", async () => {
+  const item = await lotTrackedItem();
+  const before = await admin.inventory.detail({ id: item.id });
+  const lot = required(before.lots.find((entry) => entry.label === "Lot A"));
+  const removal = await cocina.inventory.remove({
+    operationId: crypto.randomUUID(),
+    itemId: item.id,
+    lotId: lot.id,
+    quantity: "2",
+    reason: "waste",
+  });
+  const operationId = crypto.randomUUID();
+  const input = { operationId, removalId: removal.removalId };
+  const first = await admin.inventory.correctRemoval(input);
+  const retry = await admin.inventory.correctRemoval(input);
+  expect(retry).toEqual(first);
+  await expect(
+    admin.inventory.correctRemoval({
+      operationId,
+      removalId: crypto.randomUUID(),
+    })
+  ).rejects.toMatchObject({ code: "CONFLICT" });
+  const result = await admin.inventory.detail({ id: item.id });
+  expect(result).toMatchObject({ physicalQuantity: "10.000000" });
+  expect(
+    result.movements.filter((entry) => entry.reason === "removal_correction")
+  ).toHaveLength(1);
+});
+
+test("correcting an unknown-cost removal keeps the pool incomplete", async () => {
+  const item = await admin.inventory.create({
+    name: `Removal correction unknown ${crypto.randomUUID()}`,
+    canonicalUnit: "unit",
+    increment: "1",
+    lowStockThreshold: "0",
+    lotTracked: false,
+    expiryTracked: false,
+    expiryAlertDays: 7,
+    purchaseUnits: [{ name: "unit", factor: "1" }],
+  });
+  await admin.inventory.receive({
+    operationId: crypto.randomUUID(),
+    itemId: item.id,
+    purchaseUnit: "unit",
+    quantity: "6",
+    totalCost: null,
+    source: "Donation",
+    lots: [],
+  });
+  const removal = await cocina.inventory.remove({
+    operationId: crypto.randomUUID(),
+    itemId: item.id,
+    lotId: null,
+    quantity: "6",
+    reason: "waste",
+  });
+  await admin.inventory.correctRemoval({
+    operationId: crypto.randomUUID(),
+    removalId: removal.removalId,
+  });
+  const result = await admin.inventory.detail({ id: item.id });
+  expect(result).toMatchObject({
+    physicalQuantity: "6.000000",
+    valuation: { status: "incomplete", stockValue: null },
+  });
+  expect(
+    result.movements.find((entry) => entry.reason === "removal_correction")
+  ).toMatchObject({ value: null, valuationStatus: "incomplete" });
+});
+
+test("corrections on archived items are rejected", async () => {
+  const item = await lotTrackedItem();
+  const before = await admin.inventory.detail({ id: item.id });
+  const lot = required(before.lots.find((entry) => entry.label === "Lot A"));
+  const removal = await cocina.inventory.remove({
+    operationId: crypto.randomUUID(),
+    itemId: item.id,
+    lotId: lot.id,
+    quantity: "1",
+    reason: "waste",
+  });
+  await admin.inventory.archive({ id: item.id });
+  await expect(
+    admin.inventory.correctRemoval({
+      operationId: crypto.randomUUID(),
+      removalId: removal.removalId,
+    })
+  ).rejects.toMatchObject({ code: "CONFLICT" });
+  const result = await admin.inventory.detail({ id: item.id });
+  expect(result).toMatchObject({ physicalQuantity: "9.000000" });
+});

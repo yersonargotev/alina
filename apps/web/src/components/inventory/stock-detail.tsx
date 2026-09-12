@@ -18,16 +18,23 @@ export const displaySignedQuantity = (value: string) => ({
   magnitude: displayQuantity(value.replace(LEADING_MINUS, "")),
 });
 
-const MOVEMENT_LABELS: Record<StockMovement["reason"], string> = {
-  receipt: "Recepción",
-  waste: "Desperdicio",
-  own_consumption: "Consumo propio",
-  removal_correction: "Corrección de retiro",
+export const formatRecordedAt = (recordedAt: string | Date) => {
+  const recorded = new Date(recordedAt);
+  return {
+    iso: recorded.toISOString(),
+    local: recorded.toLocaleString("es-CO"),
+  };
 };
 
 const REMOVAL_LABELS: Record<StockRemoval["reason"], string> = {
   waste: "Desperdicio",
   own_consumption: "Consumo propio",
+};
+
+const MOVEMENT_LABELS: Record<StockMovement["reason"], string> = {
+  receipt: "Recepción",
+  removal_correction: "Corrección de retiro",
+  ...REMOVAL_LABELS,
 };
 
 function movementReference(movement: StockMovement): string {
@@ -97,33 +104,34 @@ export function StockDetailView({
           </Empty>
         ) : (
           <ul className="flex flex-col gap-3">
-            {item.receipts.map((receipt) => (
-              <li
-                className="flex flex-col gap-1 border-b pb-3 text-sm"
-                key={receipt.id}
-              >
-                <strong>{receipt.source}</strong>
-                <span>
-                  {displayQuantity(receipt.enteredQuantity)}{" "}
-                  {receipt.purchaseUnit} × {displayQuantity(receipt.factor)}
-                </span>
-                <span>
-                  Ingresaron {displayQuantity(receipt.canonicalQuantity)}{" "}
-                  {item.canonicalUnit}
-                </span>
-                {isAdmin && receipt.totalCost !== undefined ? (
+            {item.receipts.map((receipt) => {
+              const recorded = formatRecordedAt(receipt.recordedAt);
+              return (
+                <li
+                  className="flex flex-col gap-1 border-b pb-3 text-sm"
+                  key={receipt.id}
+                >
+                  <strong>{receipt.source}</strong>
                   <span>
-                    {receipt.totalCost === null
-                      ? "Costo incompleto"
-                      : `${displayQuantity(receipt.totalCost)} centavos USD`}
+                    {displayQuantity(receipt.enteredQuantity)}{" "}
+                    {receipt.purchaseUnit} × {displayQuantity(receipt.factor)}
                   </span>
-                ) : null}
-                <span>Registró: {receipt.actorId}</span>
-                <time dateTime={new Date(receipt.recordedAt).toISOString()}>
-                  {new Date(receipt.recordedAt).toLocaleString("es-CO")}
-                </time>
-              </li>
-            ))}
+                  <span>
+                    Ingresaron {displayQuantity(receipt.canonicalQuantity)}{" "}
+                    {item.canonicalUnit}
+                  </span>
+                  {isAdmin && receipt.totalCost !== undefined ? (
+                    <span>
+                      {receipt.totalCost === null
+                        ? "Costo incompleto"
+                        : `${displayQuantity(receipt.totalCost)} centavos USD`}
+                    </span>
+                  ) : null}
+                  <span>Registró: {receipt.actorId}</span>
+                  <time dateTime={recorded.iso}>{recorded.local}</time>
+                </li>
+              );
+            })}
           </ul>
         )}
       </section>
@@ -139,6 +147,7 @@ export function StockDetailView({
           <ul className="flex flex-col gap-3">
             {item.movements.map((movement) => {
               const signed = displaySignedQuantity(movement.quantity);
+              const recorded = formatRecordedAt(movement.recordedAt);
               return (
                 <li
                   className="flex flex-col gap-1 border-b pb-3 text-sm"
@@ -150,9 +159,7 @@ export function StockDetailView({
                   </span>
                   <span>Referencia: {movementReference(movement)}</span>
                   <span>Registró: {movement.actorId}</span>
-                  <time dateTime={new Date(movement.recordedAt).toISOString()}>
-                    {new Date(movement.recordedAt).toLocaleString("es-CO")}
-                  </time>
+                  <time dateTime={recorded.iso}>{recorded.local}</time>
                 </li>
               );
             })}
@@ -169,54 +176,55 @@ export function StockDetailView({
           </Empty>
         ) : (
           <ul className="flex flex-col gap-3">
-            {item.removals.map((removal) => (
-              <li
-                className="flex flex-col gap-1 border-b pb-3 text-sm"
-                key={removal.id}
-              >
-                <strong>{REMOVAL_LABELS[removal.reason]}</strong>
-                {removal.correctsRemovalId === null ? null : (
-                  <Badge variant="secondary">
-                    Corrige el retiro {removal.correctsRemovalId}
-                  </Badge>
-                )}
-                {removal.correctedByRemovalId !== null &&
-                removal.correctedByRemovalId !== undefined ? (
-                  <Badge variant="secondary">
-                    Corregido por {removal.correctedByRemovalId}
-                  </Badge>
-                ) : null}
-                <span>
-                  {displayQuantity(removal.quantity)} {item.canonicalUnit}
-                </span>
-                {isAdmin && removal.value !== undefined ? (
+            {item.removals.map((removal) => {
+              const isCorrection = removal.correctsRemovalId !== null;
+              const isCorrected =
+                (removal.correctedByRemovalId ?? null) !== null;
+              const recorded = formatRecordedAt(removal.recordedAt);
+              const showCorrection =
+                isAdmin && onCorrectRemoval && !isCorrection && !isCorrected;
+              return (
+                <li
+                  className="flex flex-col gap-1 border-b pb-3 text-sm"
+                  key={removal.id}
+                >
+                  <strong>{REMOVAL_LABELS[removal.reason]}</strong>
+                  {isCorrection ? (
+                    <Badge variant="secondary">
+                      Corrige el retiro {removal.correctsRemovalId}
+                    </Badge>
+                  ) : null}
+                  {isCorrected ? (
+                    <Badge variant="secondary">
+                      Corregido por {removal.correctedByRemovalId}
+                    </Badge>
+                  ) : null}
                   <span>
-                    {removal.value === null
-                      ? "Costo incompleto"
-                      : `${displayQuantity(removal.value)} centavos USD`}
+                    {displayQuantity(removal.quantity)} {item.canonicalUnit}
                   </span>
-                ) : null}
-                <span>Registró: {removal.actorId}</span>
-                <time dateTime={new Date(removal.recordedAt).toISOString()}>
-                  {new Date(removal.recordedAt).toLocaleString("es-CO")}
-                </time>
-                {isAdmin &&
-                onCorrectRemoval &&
-                removal.correctsRemovalId === null &&
-                (removal.correctedByRemovalId === null ||
-                  removal.correctedByRemovalId === undefined) ? (
-                  <Button
-                    disabled={correctionPending}
-                    onClick={() => onCorrectRemoval(removal.id)}
-                    size="sm"
-                    type="button"
-                    variant="outline"
-                  >
-                    Corregir retiro
-                  </Button>
-                ) : null}
-              </li>
-            ))}
+                  {isAdmin && removal.value !== undefined ? (
+                    <span>
+                      {removal.value === null
+                        ? "Costo incompleto"
+                        : `${displayQuantity(removal.value)} centavos USD`}
+                    </span>
+                  ) : null}
+                  <span>Registró: {removal.actorId}</span>
+                  <time dateTime={recorded.iso}>{recorded.local}</time>
+                  {showCorrection ? (
+                    <Button
+                      disabled={correctionPending}
+                      onClick={() => onCorrectRemoval?.(removal.id)}
+                      size="sm"
+                      type="button"
+                      variant="outline"
+                    >
+                      Corregir retiro
+                    </Button>
+                  ) : null}
+                </li>
+              );
+            })}
           </ul>
         )}
       </section>

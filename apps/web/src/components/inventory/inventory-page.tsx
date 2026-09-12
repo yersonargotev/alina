@@ -218,7 +218,11 @@ function useInventoryMutations(
   return { create, update, receive, archive, remove, correctRemoval, pending };
 }
 
-export function InventoryPage({ userRole }: { userRole: string }) {
+export function InventoryPage({
+  userRole,
+}: {
+  userRole: "admin" | "mesera" | "cocina" | "caja";
+}) {
   const isAdmin = userRole === "admin";
   const canRecordRemoval =
     userRole === "admin" || userRole === "cocina" || userRole === "caja";
