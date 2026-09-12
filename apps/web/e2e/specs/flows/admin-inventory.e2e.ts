@@ -150,6 +150,7 @@ test("cocina records waste and admin corrects it through a linked correction", a
   await page.getByRole("button", { name: "Nuevo artículo" }).click();
   await page.getByLabel("Nombre", { exact: true }).fill(name);
   await page.getByLabel("Nombre de unidad de compra 1").fill("Bolsa");
+  await page.getByLabel("Factor de conversión 1").fill("1000");
   await page.getByRole("checkbox", { name: "Controlar lotes" }).check();
   await page.getByRole("button", { name: "Crear artículo" }).click();
   const item = page.getByRole("article", { name });
