@@ -22,6 +22,7 @@ import type { inferRouterOutputs } from "@trpc/server";
 import { useState } from "react";
 import { toast } from "sonner";
 import { useTRPC } from "@/utils/trpc";
+import { CorrectionForm } from "./correction-form";
 import { CheckField } from "./fields";
 import { ItemForm } from "./item-form";
 import { ReceiptForm } from "./receipt-form";
@@ -32,7 +33,7 @@ type StockItem = inferRouterOutputs<AppRouter>["inventory"]["list"][number];
 type Editor =
   | { kind: "create" }
   | {
-      kind: "edit" | "receive" | "remove" | "detail" | "archive";
+      kind: "edit" | "receive" | "remove" | "detail" | "archive" | "correct";
       item: StockItem;
     }
   | null;
@@ -53,6 +54,9 @@ function editorTitle(editor: Editor): string {
   }
   if (editor?.kind === "archive") {
     title = `Archivar ${editor.item.name}`;
+  }
+  if (editor?.kind === "correct") {
+    title = `Corregir ${editor.item.name}`;
   }
   return title;
 }
@@ -155,6 +159,13 @@ function InventoryItemCard({
                 Recibir
               </Button>
               <Button
+                onClick={() => onOpen({ kind: "correct", item })}
+                size="sm"
+                variant="outline"
+              >
+                Corregir inventario
+              </Button>
+              <Button
                 onClick={() => onOpen({ kind: "edit", item })}
                 size="sm"
                 variant="outline"
@@ -208,14 +219,27 @@ function useInventoryMutations(
   const correctRemoval = useMutation(
     trpc.inventory.correctRemoval.mutationOptions({ onSuccess, onError })
   );
+  const correctStock = useMutation(
+    trpc.inventory.correctStock.mutationOptions({ onSuccess, onError })
+  );
   const pending =
     create.isPending ||
     update.isPending ||
     receive.isPending ||
     archive.isPending ||
     remove.isPending ||
-    correctRemoval.isPending;
-  return { create, update, receive, archive, remove, correctRemoval, pending };
+    correctRemoval.isPending ||
+    correctStock.isPending;
+  return {
+    create,
+    update,
+    receive,
+    archive,
+    remove,
+    correctRemoval,
+    correctStock,
+    pending,
+  };
 }
 
 export function InventoryPage({
@@ -224,8 +248,7 @@ export function InventoryPage({
   userRole: "admin" | "mesera" | "cocina" | "caja";
 }) {
   const isAdmin = userRole === "admin";
-  const canRecordRemoval =
-    userRole === "admin" || userRole === "cocina" || userRole === "caja";
+  const canRecordRemoval = ["admin", "cocina", "caja"].includes(userRole);
   const trpc = useTRPC();
   const queryClient = useQueryClient();
   const [includeArchived, setIncludeArchived] = useState(false);
@@ -354,6 +377,14 @@ export function InventoryPage({
               item={editor.item}
               onCancel={() => open(null)}
               onSubmit={(input) => mutations.remove.mutate(input)}
+              pending={pending}
+            />
+          ) : null}
+          {editor?.kind === "correct" ? (
+            <CorrectionForm
+              itemId={editor.item.id}
+              onCancel={() => open(null)}
+              onSubmit={(input) => mutations.correctStock.mutate(input)}
               pending={pending}
             />
           ) : null}

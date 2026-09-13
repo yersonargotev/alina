@@ -56,3 +56,10 @@ psql "$DATABASE_URL" -f packages/db/src/migrations/0003_enable_orders_realtime.s
   full received quantity available. Apply after `0007_stock_receipts.sql`,
   under separately authorized deployment; rehearsal is covered by
   `bun -F @alina/api test:integration`.
+- `0010_stock_corrections.sql` — Adds audited count, lot-date and current-value
+  corrections, linked ledger entries and stock revision triggers. Apply after
+  `0009_direct_stock.sql`, under separately authorized deployment. These triggers
+  are required after a development `drizzle-kit push` too: schema push cannot
+  install them. They invalidate physical count cutoffs on every item, lot or
+  reservation write, including changes that restore the previous balance.
+  The disposable integration harness rehearses SQL creation and repeat application.

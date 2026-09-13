@@ -1,10 +1,21 @@
 import { db } from "@alina/db";
-import { productStockMapping, stockItem, stockReceipt } from "@alina/db/schema";
+import {
+  productStockMapping,
+  stockCorrection,
+  stockItem,
+  stockReceipt,
+} from "@alina/db/schema";
 import { TRPCError } from "@trpc/server";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { router } from "../index";
 import { stockDetail, stockList } from "../lib/inventory/balance";
+import {
+  correctionPreviewInput,
+  correctStock,
+  previewCorrection,
+  stockCorrectionInput,
+} from "../lib/inventory/corrections";
 import { Exact } from "../lib/inventory/decimal";
 import {
   activateDirectStock,
@@ -34,6 +45,17 @@ import {
   operationsProcedure,
 } from "../middleware/rbac";
 export const inventoryRouter = router({
+  previewCorrection: adminProcedure
+    .input(correctionPreviewInput)
+    .query(
+      async ({ input, ctx }) =>
+        await previewCorrection(input, ctx.session.user.id)
+    ),
+  correctStock: adminProcedure
+    .input(stockCorrectionInput)
+    .mutation(
+      async ({ input, ctx }) => await correctStock(input, ctx.session.user.id)
+    ),
   orderCommitments: anyRoleProcedure
     .input(z.object({ orderId: z.string().uuid() }))
     .query(async ({ input }) => await orderCommitments(input.orderId)),
@@ -95,13 +117,18 @@ export const inventoryRouter = router({
           .from(stockReceipt)
           .where(eq(stockReceipt.itemId, item.id))
           .limit(1);
+        const [correction] = await tx
+          .select({ id: stockCorrection.id })
+          .from(stockCorrection)
+          .where(eq(stockCorrection.itemId, item.id))
+          .limit(1);
         const [mapping] = await tx
           .select({ productId: productStockMapping.productId })
           .from(productStockMapping)
           .where(eq(productStockMapping.itemId, item.id))
           .limit(1);
         if (
-          (history || mapping) &&
+          (history || correction || mapping) &&
           (item.canonicalUnit !== input.canonicalUnit ||
             !new Exact(item.increment).eq(input.increment) ||
             item.lotTracked !== input.lotTracked ||
