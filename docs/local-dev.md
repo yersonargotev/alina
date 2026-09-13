@@ -21,7 +21,7 @@ import { Client } from 'pg';
 import { readFileSync } from 'fs';
 const c = new Client({ connectionString: process.env.DATABASE_URL });
 await c.connect();
-for (const f of ['src/migrations/0001_admin_plugin.sql','src/migrations/0003_enable_orders_realtime.sql','src/migrations/0005_cash_shifts.sql']) {
+for (const f of ['src/migrations/0001_admin_plugin.sql','src/migrations/0003_enable_orders_realtime.sql','src/migrations/0005_cash_shifts.sql','src/migrations/0010_stock_corrections.sql']) {
   await c.query(readFileSync(f,'utf8').replaceAll('--> statement-breakpoint',';'));
 }
 await c.end();
@@ -64,6 +64,7 @@ supabase stop   # desde packages/db; detiene los contenedores
 ## Gotchas
 
 - `db:push` no restaura la publicación `supabase_realtime`: tras recrear la DB repite el paso 3 o cocina/caja/mesera dejan de refrescar.
+- `0010_stock_corrections.sql` instala los triggers de versión del inventario. Aplícalo después de `db:push`: los conteos necesitan estos triggers para detectar operaciones intermedias, aunque la cantidad final vuelva a ser la misma.
 - `0002_add_payment_method.sql` falla si el schema ya trae la columna (`db:push` la crea); por eso el paso 3 solo corre `0001` y `0003`.
 - Si `bun dev` levanta en otro puerto (3002, 3003…), un servidor viejo sigue ocupando el 3001: mátalo (`lsof -ti:3001 | xargs kill -9`) y reintenta.
 - `seed:users` y `global-setup.ts` borran pedidos: nunca los apuntes a una DB compartida (ver Safety Notes en `AGENTS.md`).

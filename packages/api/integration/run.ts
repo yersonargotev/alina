@@ -169,6 +169,7 @@ try {
     "0007_stock_receipts.sql",
     "0008_stock_removals.sql",
     "0009_direct_stock.sql",
+    "0010_stock_corrections.sql",
   ].map(
     async (file) =>
       await readFile(resolve(root, "packages/db/src/migrations", file), "utf8")
@@ -188,7 +189,7 @@ try {
     "-v",
     "ON_ERROR_STOP=1",
     "-c",
-    "DROP TABLE stock_movement, stock_reservation, product_stock_mapping, order_operation, stock_removal, stock_lot, stock_receipt, stock_item",
+    "DROP TABLE stock_movement, stock_correction, stock_reservation, product_stock_mapping, order_operation, stock_removal, stock_lot, stock_receipt, stock_item",
   ]);
   for (let attempt = 0; attempt < 2; attempt++) {
     await command([

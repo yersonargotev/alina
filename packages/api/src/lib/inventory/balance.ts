@@ -1,5 +1,6 @@
 import { db } from "@alina/db";
 import {
+  stockCorrection,
   stockItem,
   stockLot,
   stockMovement,
@@ -130,7 +131,12 @@ function projectBalance(
       eligible = eligible.sub(row.quantity);
     }
   }
-  const { stockValue, averageCost, ...configuration } = item;
+  const {
+    stockValue,
+    averageCost,
+    revision: _revision,
+    ...configuration
+  } = item;
   return {
     ...configuration,
     availableQuantity: quantityString(eligible),
@@ -163,6 +169,13 @@ async function readDetail(
       message: "Artículo no encontrado",
     });
   }
+  const corrections = includeCosts
+    ? await tx
+        .select()
+        .from(stockCorrection)
+        .where(eq(stockCorrection.itemId, id))
+        .orderBy(desc(stockCorrection.recordedAt))
+    : [];
   const receipts = await tx
     .select()
     .from(stockReceipt)
@@ -186,6 +199,12 @@ async function readDetail(
   }
   return {
     ...(await stockBalance(tx, item, businessDate(), includeCosts)),
+    correctionVersion: includeCosts
+      ? `${item.revision}:${businessDate()}`
+      : null,
+    corrections: corrections.map(
+      ({ payload: _payload, ...correction }) => correction
+    ),
     receipts: receipts.map(
       ({
         payload: _payload,

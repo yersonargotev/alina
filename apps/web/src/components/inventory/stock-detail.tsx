@@ -35,11 +35,51 @@ const MOVEMENT_LABELS: Record<StockMovement["reason"], string> = {
   receipt: "Recepción",
   sale: "Entrega de pedido",
   removal_correction: "Corrección de retiro",
+  stock_count_correction: "Ajuste por conteo",
+  stock_lot_dates_correction: "Corrección de fechas",
+  stock_valuation_correction: "Corrección de valoración",
   ...REMOVAL_LABELS,
 };
 
 function movementReference(movement: StockMovement): string {
-  return movement.receiptId ?? movement.removalId ?? movement.orderItemId ?? "";
+  return (
+    movement.receiptId ??
+    movement.removalId ??
+    movement.orderItemId ??
+    movement.correctionId ??
+    ""
+  );
+}
+
+export function LotDateChanges({
+  before,
+  after,
+}: {
+  before: StockDetail["corrections"][number]["before"]["lots"];
+  after: StockDetail["corrections"][number]["after"]["lots"];
+}) {
+  return after.map((lot) => {
+    const previous = before.find((candidate) => candidate.id === lot.id);
+    if (
+      !previous ||
+      (previous.receivedDate === lot.receivedDate &&
+        previous.expiryDate === lot.expiryDate)
+    ) {
+      return null;
+    }
+    return (
+      <div className="flex flex-col gap-1" key={lot.id}>
+        <strong>{lot.label}</strong>
+        <span>
+          Recepción: {previous.receivedDate} → {lot.receivedDate}
+        </span>
+        <span>
+          Vencimiento: {previous.expiryDate ?? "Sin registrar"} →{" "}
+          {lot.expiryDate ?? "Sin registrar"}
+        </span>
+      </div>
+    );
+  });
 }
 
 export function StockDetailView({
@@ -55,6 +95,56 @@ export function StockDetailView({
 }) {
   return (
     <div className="flex flex-col gap-5">
+      {isAdmin ? (
+        <section aria-label="Correcciones">
+          <h3 className="mb-2 font-semibold">Correcciones de inventario</h3>
+          {item.corrections.length === 0 ? (
+            <p>Sin correcciones registradas.</p>
+          ) : (
+            <ul className="flex flex-col gap-4">
+              {item.corrections.map((correction) => {
+                const recorded = formatRecordedAt(correction.recordedAt);
+                return (
+                  <li
+                    className="flex flex-col gap-1 text-sm"
+                    key={correction.id}
+                  >
+                    <strong>
+                      {MOVEMENT_LABELS[`stock_${correction.kind}_correction`]}
+                    </strong>
+                    <span>{correction.reason}</span>
+                    <span>{correction.source}</span>
+                    <span>
+                      Físico:{" "}
+                      {displayQuantity(correction.before.physicalQuantity)} →{" "}
+                      {displayQuantity(correction.after.physicalQuantity)}{" "}
+                      {item.canonicalUnit}
+                    </span>
+                    <LotDateChanges
+                      after={correction.after.lots}
+                      before={correction.before.lots}
+                    />
+                    <span>Referencia: {correction.id}</span>
+                    <span>
+                      Valor:{" "}
+                      {correction.before.stockValue === null
+                        ? "Incompleto"
+                        : displayQuantity(correction.before.stockValue)}{" "}
+                      →{" "}
+                      {correction.after.stockValue === null
+                        ? "Incompleto"
+                        : displayQuantity(correction.after.stockValue)}{" "}
+                      centavos USD
+                    </span>
+                    <span>Registró: {correction.actorId}</span>
+                    <time dateTime={recorded.iso}>{recorded.local}</time>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </section>
+      ) : null}
       <section aria-label="Lotes">
         <h3 className="mb-2 font-semibold">Lotes y vencimientos</h3>
         <p className="mb-2 text-muted-foreground text-sm">

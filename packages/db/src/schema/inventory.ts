@@ -36,6 +36,7 @@ export const stockItem = pgTable("stock_item", {
   physicalQuantity: quantity("physical_quantity").notNull().default("0"),
   stockValue: money("stock_value").default("0"),
   averageCost: money("average_cost").default("0"),
+  revision: text("revision").notNull().default(sql`gen_random_uuid()::text`),
   createdAt: timestamp("created_at", { withTimezone: true })
     .notNull()
     .defaultNow(),
@@ -123,6 +124,52 @@ export const stockRemoval = pgTable(
     ),
   ]
 ).enableRLS();
+export interface StockCorrectionSnapshot {
+  availableQuantity: string;
+  averageCost: string | null;
+  commitments: {
+    orderItemId: string;
+    lotId: string | null;
+    quantity: string;
+    status: "active" | "shortage";
+  }[];
+  expiredQuantity: string;
+  lots: {
+    id: string;
+    label: string;
+    remainingQuantity: string;
+    receivedDate: string;
+    expiryDate: string | null;
+    eligibility: "eligible" | "expired" | "unknown";
+  }[];
+  physicalQuantity: string;
+  reservedQuantity: string;
+  stockValue: string | null;
+  unknownEligibilityQuantity: string;
+}
+
+export const stockCorrection = pgTable(
+  "stock_correction",
+  {
+    id: text("id").primaryKey(),
+    itemId: text("item_id")
+      .notNull()
+      .references(() => stockItem.id),
+    lotId: text("lot_id").references(() => stockLot.id),
+    kind: text("kind").$type<"count" | "lot_dates" | "valuation">().notNull(),
+    payload: text("payload").notNull(),
+    reason: text("reason").notNull(),
+    source: text("source").notNull(),
+    before: jsonb("before").$type<StockCorrectionSnapshot>().notNull(),
+    after: jsonb("after").$type<StockCorrectionSnapshot>().notNull(),
+    actorId: text("actor_id").notNull(),
+    recordedAt: timestamp("recorded_at", { withTimezone: true })
+      .notNull()
+      .default(sql`clock_timestamp()`),
+  },
+  (table) => [index("stock_correction_item_idx").on(table.itemId)]
+).enableRLS();
+
 export const stockMovement = pgTable(
   "stock_movement",
   {
@@ -133,6 +180,7 @@ export const stockMovement = pgTable(
       .notNull()
       .references(() => stockItem.id),
     receiptId: text("receipt_id").references(() => stockReceipt.id),
+    correctionId: text("correction_id").references(() => stockCorrection.id),
     removalId: text("removal_id").references(() => stockRemoval.id),
     orderItemId: text("order_item_id").references(() => orderItem.id),
     reservationId: text("reservation_id").references(
@@ -154,6 +202,7 @@ export const stockMovement = pgTable(
   },
   (table) => [
     uniqueIndex("stock_movement_reservation_idx").on(table.reservationId),
+    index("stock_movement_correction_idx").on(table.correctionId),
     index("stock_movement_item_idx").on(table.itemId),
     index("stock_movement_receipt_idx").on(table.receiptId),
     index("stock_movement_removal_idx").on(table.removalId),
