@@ -13,9 +13,10 @@ import {
 
 import { user } from "./auth";
 import { cashShift } from "./cash-shift";
-import { stockItem } from "./inventory";
+import { stockItem, stockLot, stockRemoval } from "./inventory";
 import { order, orderItem } from "./orders";
 import { priceHistory } from "./price-history";
+import { production } from "./production";
 
 const quantity = (name: string) => numeric(name, { precision: 20, scale: 6 });
 
@@ -65,6 +66,31 @@ export interface EncargoRevisionChange {
   unitPriceBefore: number | null;
 }
 
+export type EncargoDispositionDestination =
+  | "another_sale"
+  | "waste"
+  | "own_consumption"
+  | "consumed_loss";
+
+export interface EncargoPreparedLotEffect {
+  eligible: boolean;
+  expiryDate: string | null;
+  lotId: string | null;
+  lotLabel: string | null;
+  quantity: string;
+}
+
+export interface EncargoPreparedEffect {
+  actualOutputQuantity: string;
+  affectedOutputQuantity: string;
+  consumedLoss: boolean;
+  lots: EncargoPreparedLotEffect[];
+  orderItemId: string;
+  productionStatus: "in_progress" | "completed" | "none";
+  productName: string;
+  remainingQuantity: number;
+}
+
 export interface EncargoRevisionSummary {
   baseRevisionId: string;
   changes: EncargoRevisionChange[];
@@ -77,6 +103,7 @@ export interface EncargoRevisionSummary {
     retainedAmount: number;
     nextTotal: number;
   };
+  preparedEffects: EncargoPreparedEffect[];
   shortages: Array<{
     itemId: string;
     itemName: string;
@@ -262,6 +289,46 @@ export const encargoRefundAuthorization = pgTable(
   ]
 ).enableRLS();
 
+export const encargoDisposition = pgTable(
+  "encargo_disposition",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    encargoId: text("encargo_id")
+      .notNull()
+      .references(() => encargo.id),
+    revisionId: text("revision_id").references(
+      () => encargoAgreementRevision.id
+    ),
+    operationId: text("operation_id").notNull(),
+    orderItemId: text("order_item_id")
+      .notNull()
+      .references(() => orderItem.id),
+    productionId: text("production_id").references(() => production.id),
+    itemId: text("item_id")
+      .notNull()
+      .references(() => stockItem.id),
+    lotId: text("lot_id").references(() => stockLot.id),
+    destination: text("destination")
+      .$type<EncargoDispositionDestination>()
+      .notNull(),
+    quantity: quantity("quantity").notNull(),
+    removalId: text("removal_id").references(() => stockRemoval.id),
+    actorId: text("actor_id")
+      .notNull()
+      .references(() => user.id),
+    recordedAt: timestamp("recorded_at", { withTimezone: true })
+      .notNull()
+      .default(sql`clock_timestamp()`),
+  },
+  (table) => [
+    index("encargo_disposition_encargo_idx").on(table.encargoId),
+    index("encargo_disposition_operation_idx").on(table.operationId),
+    index("encargo_disposition_revision_idx").on(table.revisionId),
+  ]
+).enableRLS();
+
 export const encargoPayment = pgTable(
   "encargo_payment",
   {
@@ -317,6 +384,7 @@ export const encargoRelations = relations(encargo, ({ one, many }) => ({
   revisions: many(encargoAgreementRevision),
   payments: many(encargoPayment),
   refundAuthorizations: many(encargoRefundAuthorization),
+  dispositions: many(encargoDisposition),
 }));
 
 export const encargoAgreementRevisionRelations = relations(
@@ -381,6 +449,20 @@ export const encargoRefundAuthorizationRelations = relations(
       relationName: "encargoRefundExecutedBy",
     }),
     refunds: many(encargoPayment),
+  })
+);
+
+export const encargoDispositionRelations = relations(
+  encargoDisposition,
+  ({ one }) => ({
+    encargo: one(encargo, {
+      fields: [encargoDisposition.encargoId],
+      references: [encargo.id],
+    }),
+    actor: one(user, {
+      fields: [encargoDisposition.actorId],
+      references: [user.id],
+    }),
   })
 );
 

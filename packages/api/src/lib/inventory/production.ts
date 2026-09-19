@@ -38,7 +38,7 @@ import {
 } from "./operations";
 import { allocateProductionValue } from "./production-value";
 import { loadRevisionDemand, offeringPolicy } from "./recipes";
-import { allocateReservation, repairCommitments } from "./reservations";
+import { repairCommitments } from "./reservations";
 import {
   type CompletedProductionInput,
   invalid,
@@ -934,10 +934,11 @@ async function assignOutputReservations(
   outputQuantity: string,
   actorId: string
 ) {
-  if (!existing.assignedOrderItemId || new Exact(outputQuantity).isZero()) {
+  const orderItemId = existing.assignedOrderItemId;
+  if (!orderItemId || new Exact(outputQuantity).isZero()) {
     return;
   }
-  const handover = await assignedHandoverDate(tx, existing.assignedOrderItemId);
+  const handover = await assignedHandoverDate(tx, orderItemId);
   const currentOutput = await lockStockItem(tx, outputItem.id);
   const outputRows = await tx
     .select()
@@ -952,18 +953,15 @@ async function assignOutputReservations(
         },
       ];
   for (const row of rows) {
-    await allocateReservation(
-      tx,
-      currentOutput,
-      existing.assignedOrderItemId,
-      row.quantity,
+    await tx.insert(stockReservation).values({
+      orderItemId,
+      itemId: currentOutput.id,
+      lotId: row.lotId,
+      quantity: row.quantity,
+      status: "active",
+      plannedUseDate: handover.plannedUseDate,
       actorId,
-      handover.strict,
-      row.lotId ?? undefined,
-      undefined,
-      undefined,
-      handover.plannedUseDate
-    );
+    });
   }
 }
 

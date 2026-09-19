@@ -8,6 +8,7 @@ import {
 import { TRPCError } from "@trpc/server";
 import { eq } from "drizzle-orm";
 import { Exact } from "./decimal";
+import { applyPreparedChanges, preparedLineIds } from "./encargo-disposition";
 import { lockOpenCashShift, paymentSource } from "./encargo-payments";
 import {
   encargoSnapshot,
@@ -25,6 +26,7 @@ import {
 import { lockOrder, releaseOrderItems } from "./reservations";
 import {
   type EncargoAuthorizeRefundInput,
+  type EncargoCancelPreparedInput,
   type EncargoCancelUnpreparedInput,
   type EncargoExecuteRefundInput,
   invalid,
@@ -124,7 +126,7 @@ async function persistPaidAmount(
   return updated;
 }
 
-async function insertAuthorization(
+export async function insertAuthorization(
   tx: InventoryTransaction,
   input: {
     amount: number;
@@ -250,6 +252,110 @@ export async function cancelUnpreparedEncargo(
   );
 }
 
+async function cancelPreparedTx(
+  tx: InventoryTransaction,
+  input: EncargoCancelPreparedInput,
+  actorId: string
+) {
+  const replay = await replayOrLock(
+    tx,
+    input.operationId,
+    input,
+    input.encargoId
+  );
+  if (replay.snapshot) {
+    return replay.snapshot;
+  }
+  const row = replay.row;
+  if (!row) {
+    throw new Error("Encargo lock returned no row");
+  }
+  if (row.cancelledAt) {
+    conflict("El encargo ya está cancelado");
+  }
+  const snapshot = await projectEncargoTx(tx, row);
+  const prepared = preparedLineIds(snapshot);
+  if (!prepared.size) {
+    invalid("Use la cancelación sin preparar para este encargo");
+  }
+  const remaining = new Map(
+    snapshot.agreement.lines.map((line) => [line.orderItemId, 0])
+  );
+  const unpreparedIds = snapshot.agreement.lines
+    .filter((line) => !prepared.has(line.orderItemId))
+    .map((line) => line.orderItemId);
+  await releaseOrderItems(
+    tx,
+    unpreparedIds,
+    actorId,
+    "Cancelación de encargo preparado"
+  );
+  await applyPreparedChanges(
+    tx,
+    snapshot,
+    remaining,
+    input.dispositions,
+    actorId,
+    row.id,
+    input.operationId,
+    null
+  );
+  const events = await loadEvents(tx, row.id);
+  const { collectedAmount, refundedAmount } = monetaryTotals(events);
+  const refundable = collectedAmount - refundedAmount;
+  if (input.refundAmount > refundable) {
+    invalid("El monto de devolución supera lo cobrado");
+  }
+  await tx
+    .update(order)
+    .set({ status: "cancelled", updatedAt: new Date() })
+    .where(eq(order.id, row.orderId));
+  const [cancelled] = await tx
+    .update(encargo)
+    .set({
+      cancelledAt: new Date(),
+      cancelledBy: actorId,
+      cancellationReason: input.reason,
+    })
+    .where(eq(encargo.id, row.id))
+    .returning();
+  if (!cancelled) {
+    throw new TRPCError({
+      code: "INTERNAL_SERVER_ERROR",
+      message: "Error al cancelar el encargo",
+    });
+  }
+  await insertAuthorization(
+    tx,
+    {
+      id: input.operationId,
+      encargoId: row.id,
+      amount: input.refundAmount,
+      retainedAmount: refundable - input.refundAmount,
+      reason: input.reason,
+    },
+    actorId,
+    refundable
+  );
+  const next = await persistPaidAmount(tx, cancelled, refundable);
+  const result = await projectEncargoTx(tx, next);
+  await recordOrderOperation(tx, input.operationId, input, result);
+  return result;
+}
+
+export async function cancelPreparedEncargo(
+  input: EncargoCancelPreparedInput,
+  actorId: string
+) {
+  const previous = await previousOrderOperation(input.operationId, input);
+  if (previous) {
+    return encargoSnapshot.parse(previous);
+  }
+  return await db.transaction(
+    async (tx) => await cancelPreparedTx(tx, input, actorId)
+  );
+}
+
 async function authorizeRefundTx(
   tx: InventoryTransaction,
   input: EncargoAuthorizeRefundInput,
@@ -277,26 +383,26 @@ async function authorizeRefundTx(
   if (!row.cancelledAt && refundable <= 0) {
     invalid("No hay excedente para devolver");
   }
-  if (row.cancelledAt) {
-    assertUnprepared(snapshot);
-    if (snapshot.refundAuthorization?.status === "executed") {
-      conflict("La devolución ya fue ejecutada");
-    }
+  if (row.cancelledAt && snapshot.refundAuthorization?.status === "executed") {
+    conflict("La devolución ya fue ejecutada");
   }
   if (input.amount > refundable) {
     invalid("El monto de devolución supera lo cobrado");
   }
+  const previousRetained = row.cancelledAt
+    ? 0
+    : snapshot.payment.retainedAmount;
   await insertAuthorization(
     tx,
     {
       id: input.operationId,
       encargoId: row.id,
       amount: input.amount,
-      retainedAmount: refundable - input.amount,
+      retainedAmount: previousRetained + (refundable - input.amount),
       reason: input.reason,
     },
     actorId,
-    refundable
+    row.cancelledAt ? refundable : previousRetained + refundable
   );
   const result = await projectEncargoTx(tx, row);
   await recordOrderOperation(tx, input.operationId, input, result);

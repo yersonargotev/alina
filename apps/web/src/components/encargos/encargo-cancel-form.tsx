@@ -106,6 +106,159 @@ export function EncargoCancelForm({
   );
 }
 
+type PreparedDestination = "another_sale" | "own_consumption" | "waste";
+
+export function EncargoCancelPreparedForm({
+  collectedAmount,
+  encargoId,
+  outputs,
+}: {
+  collectedAmount: number;
+  encargoId: string;
+  outputs: Array<{
+    actualOutput: string;
+    lotId: string | null;
+    orderItemId: string;
+    productName: string;
+  }>;
+}) {
+  const trpc = useTRPC();
+  const queryClient = useQueryClient();
+  const submission = useOperationId();
+  const [amount, setAmount] = useState(
+    collectedAmount > 0 ? String(collectedAmount / 100) : "0"
+  );
+  const [reason, setReason] = useState("");
+  const [destinations, setDestinations] = useState<
+    Record<string, PreparedDestination>
+  >(() =>
+    Object.fromEntries(
+      outputs.map((row) => [row.orderItemId, "another_sale" as const])
+    )
+  );
+  const detailKey = trpc.encargos.detail.queryKey({ id: encargoId });
+  const listKey = trpc.encargos.list.queryKey();
+  const cancel = useMutation(
+    trpc.encargos.cancelPrepared.mutationOptions({
+      onSuccess: async (result, variables) => {
+        submission.reset(variables.operationId);
+        toast.success(
+          result.refundAuthorization?.status === "pending"
+            ? "Encargo cancelado. Caja debe ejecutar la devolución."
+            : "Encargo cancelado. El dinero queda retenido."
+        );
+        await Promise.all([
+          queryClient.invalidateQueries({ queryKey: detailKey }),
+          queryClient.invalidateQueries({ queryKey: listKey }),
+        ]);
+      },
+      onError: (error) => {
+        toast.error(error.message);
+      },
+    })
+  );
+
+  const handleSubmit = () => {
+    const cents = parseCashToCents(amount);
+    if (cents === null || cents < 0) {
+      toast.error("Ingrese un monto de devolución válido");
+      return;
+    }
+    if (cents > collectedAmount) {
+      toast.error("El monto supera lo cobrado");
+      return;
+    }
+    if (reason.trim() === "") {
+      toast.error("Indique el motivo de la retención o devolución");
+      return;
+    }
+    cancel.mutate(
+      submission.withId({
+        encargoId,
+        refundAmount: cents,
+        reason: reason.trim(),
+        dispositions: outputs.flatMap((row) => {
+          if (row.actualOutput === "0.000000" || row.actualOutput === "0") {
+            return [];
+          }
+          return [
+            {
+              orderItemId: row.orderItemId,
+              allocations: [
+                {
+                  destination: destinations[row.orderItemId] ?? "another_sale",
+                  quantity: row.actualOutput,
+                  lotId: row.lotId,
+                },
+              ],
+            },
+          ];
+        }),
+      })
+    );
+  };
+
+  return (
+    <div className="grid gap-3">
+      <p className="text-muted-foreground text-sm">
+        Cancela el encargo con preparación. Asigne la salida real; los insumos
+        ya usados no se descuentan otra vez.
+      </p>
+      {outputs.map((row) => (
+        <div className="grid gap-1.5" key={row.orderItemId}>
+          <Label htmlFor={`prep-dest-${row.orderItemId}`}>
+            {row.productName} · salida {row.actualOutput}
+          </Label>
+          {row.actualOutput === "0.000000" || row.actualOutput === "0" ? (
+            <p className="text-muted-foreground text-xs">
+              Sin producto terminado. La pérdida de insumos queda registrada.
+            </p>
+          ) : (
+            <select
+              className="h-9 rounded-md border bg-background px-3 text-sm"
+              id={`prep-dest-${row.orderItemId}`}
+              onChange={(event) => {
+                const destination = event.target.value as PreparedDestination;
+                setDestinations((prev) => ({
+                  ...prev,
+                  [row.orderItemId]: destination,
+                }));
+              }}
+              value={destinations[row.orderItemId] ?? "another_sale"}
+            >
+              <option value="another_sale">Otra venta</option>
+              <option value="waste">Desperdicio</option>
+              <option value="own_consumption">Consumo propio</option>
+            </select>
+          )}
+        </div>
+      ))}
+      <div className="grid gap-1.5">
+        <Label htmlFor="encargo-cancel-prepared-amount">Monto a devolver</Label>
+        <Input
+          id="encargo-cancel-prepared-amount"
+          inputMode="decimal"
+          onChange={(event) => setAmount(event.target.value)}
+          placeholder={`Hasta $${formatPrice(collectedAmount)}`}
+          value={amount}
+        />
+      </div>
+      <div className="grid gap-1.5">
+        <Label htmlFor="encargo-cancel-prepared-reason">Motivo</Label>
+        <Input
+          id="encargo-cancel-prepared-reason"
+          onChange={(event) => setReason(event.target.value)}
+          placeholder="Por qué se cancela y se retiene o devuelve"
+          value={reason}
+        />
+      </div>
+      <Button disabled={cancel.isPending} onClick={handleSubmit}>
+        {cancel.isPending ? "Cancelando..." : "Cancelar encargo preparado"}
+      </Button>
+    </div>
+  );
+}
+
 export function EncargoAuthorizeRefundForm({
   collectedAmount,
   encargoId,

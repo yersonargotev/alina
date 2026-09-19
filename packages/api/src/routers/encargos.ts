@@ -3,6 +3,7 @@ import { router } from "../index";
 import { recordEncargoPayment } from "../lib/inventory/encargo-payments";
 import {
   authorizeEncargoRefund,
+  cancelPreparedEncargo,
   cancelUnpreparedEncargo,
   executeEncargoRefund,
 } from "../lib/inventory/encargo-refunds";
@@ -25,6 +26,7 @@ import {
 } from "../lib/inventory/encargos";
 import {
   encargoAuthorizeRefundInput,
+  encargoCancelPreparedInput,
   encargoCancelUnpreparedInput,
   encargoCompletePreparationInput,
   encargoConfirmInput,
@@ -75,6 +77,12 @@ export const encargosRouter = router({
     .mutation(
       async ({ input, ctx }) =>
         await cancelUnpreparedEncargo(input, ctx.session.user.id)
+    ),
+  cancelPrepared: adminProcedure
+    .input(encargoCancelPreparedInput)
+    .mutation(
+      async ({ input, ctx }) =>
+        await cancelPreparedEncargo(input, ctx.session.user.id)
     ),
   authorizeRefund: adminProcedure
     .input(encargoAuthorizeRefundInput)

@@ -4,6 +4,7 @@ import {
   encargo,
   encargoAgreementLine,
   encargoAgreementRevision,
+  encargoDisposition,
   encargoPayment,
   encargoRefundAuthorization,
   encargoRequirement,
@@ -161,6 +162,48 @@ export const revisionSummarySnapshot = z.object({
       shortageQuantity: z.string(),
     })
   ),
+  preparedEffects: z
+    .array(
+      z.object({
+        actualOutputQuantity: z.string(),
+        affectedOutputQuantity: z.string(),
+        consumedLoss: z.boolean(),
+        lots: z.array(
+          z.object({
+            eligible: z.boolean(),
+            expiryDate: z.string().nullable(),
+            lotId: z.string().nullable(),
+            lotLabel: z.string().nullable(),
+            quantity: z.string(),
+          })
+        ),
+        orderItemId: z.string(),
+        productName: z.string(),
+        productionStatus: z.enum(["in_progress", "completed", "none"]),
+        remainingQuantity: z.number(),
+      })
+    )
+    .default([]),
+});
+const dispositionSnapshot = z.object({
+  id: z.string(),
+  orderItemId: z.string(),
+  productionId: z.string().nullable(),
+  itemId: z.string(),
+  itemName: z.string(),
+  lotId: z.string().nullable(),
+  lotLabel: z.string().nullable(),
+  expiryDate: z.string().nullable(),
+  destination: z.enum([
+    "another_sale",
+    "waste",
+    "own_consumption",
+    "consumed_loss",
+  ]),
+  quantity: z.string(),
+  removalId: z.string().nullable(),
+  actorId: z.string(),
+  recordedAt: z.coerce.date(),
 });
 export const encargoSnapshot = z.object({
   id: z.string(),
@@ -217,6 +260,7 @@ export const encargoSnapshot = z.object({
   requirements: z.array(requirementSnapshot),
   reservations: z.array(reservationSnapshot),
   productions: z.array(productionSnapshot),
+  dispositions: z.array(dispositionSnapshot).default([]),
 });
 export type EncargoSnapshot = z.infer<typeof encargoSnapshot>;
 
@@ -333,7 +377,13 @@ function currentRefundAuthorization(
   if (pending) {
     return pending;
   }
-  return rows.find((row) => row.status === "executed") ?? null;
+  for (let index = rows.length - 1; index >= 0; index--) {
+    const row = rows[index];
+    if (row?.status === "executed") {
+      return row;
+    }
+  }
+  return null;
 }
 
 function cancellationOf(row: typeof encargo.$inferSelect) {
@@ -564,6 +614,7 @@ function requirementState(input: {
 
 function toSnapshot(input: {
   authorizations?: (typeof encargoRefundAuthorization.$inferSelect)[];
+  dispositions?: z.infer<typeof dispositionSnapshot>[];
   encargo: typeof encargo.$inferSelect;
   events?: z.infer<typeof encargoPaymentEventSnapshot>[];
   lines: z.infer<typeof agreementLineSnapshot>[];
@@ -623,6 +674,7 @@ function toSnapshot(input: {
     requirements: input.requirements,
     reservations: input.reservations,
     productions: input.productions,
+    dispositions: input.dispositions ?? [],
   });
 }
 
@@ -682,17 +734,10 @@ async function loadEncargoReservations(
   }));
 }
 
-async function loadEncargoProductions(
+async function mapProductionRows(
   tx: InventoryTransaction,
-  orderItemIds: string[]
+  rows: (typeof production.$inferSelect)[]
 ) {
-  if (!orderItemIds.length) {
-    return [];
-  }
-  const rows = await tx
-    .select()
-    .from(production)
-    .where(inArray(production.assignedOrderItemId, orderItemIds));
   const productIds = [...new Set(rows.map((row) => row.productId))];
   const outputIds = [...new Set(rows.map((row) => row.outputItemId))];
   const offerings = productIds.length
@@ -714,6 +759,20 @@ async function loadEncargoProductions(
     quantity: row.quantity,
     outputQuantity: row.outputQuantity,
   }));
+}
+
+async function loadEncargoProductions(
+  tx: InventoryTransaction,
+  orderItemIds: string[]
+) {
+  if (!orderItemIds.length) {
+    return [];
+  }
+  const rows = await tx
+    .select()
+    .from(production)
+    .where(inArray(production.assignedOrderItemId, orderItemIds));
+  return await mapProductionRows(tx, rows);
 }
 
 export async function projectEncargoTx(
@@ -746,10 +805,66 @@ export async function projectEncargoTx(
       asc(encargoRefundAuthorization.id)
     );
   const reservations = await loadEncargoReservations(tx, row.orderId);
+  const orderItems = await tx
+    .select({ id: orderItem.id })
+    .from(orderItem)
+    .where(eq(orderItem.orderId, row.orderId));
   const productions = await loadEncargoProductions(
     tx,
-    lines.map((line) => line.orderItemId)
+    orderItems.map((item) => item.id)
   );
+  const dispositionRows = await tx
+    .select({
+      id: encargoDisposition.id,
+      orderItemId: encargoDisposition.orderItemId,
+      productionId: encargoDisposition.productionId,
+      itemId: encargoDisposition.itemId,
+      lotId: encargoDisposition.lotId,
+      destination: encargoDisposition.destination,
+      quantity: encargoDisposition.quantity,
+      removalId: encargoDisposition.removalId,
+      actorId: encargoDisposition.actorId,
+      recordedAt: encargoDisposition.recordedAt,
+      itemName: stockItem.name,
+      lotLabel: stockLot.label,
+      expiryDate: stockLot.expiryDate,
+    })
+    .from(encargoDisposition)
+    .innerJoin(stockItem, eq(stockItem.id, encargoDisposition.itemId))
+    .leftJoin(stockLot, eq(stockLot.id, encargoDisposition.lotId))
+    .where(eq(encargoDisposition.encargoId, row.id))
+    .orderBy(asc(encargoDisposition.recordedAt), asc(encargoDisposition.id));
+  const extraProductionIds = dispositionRows
+    .map((entry) => entry.productionId)
+    .filter((id): id is string => Boolean(id))
+    .filter((id) => !productions.some((row) => row.id === id));
+  if (extraProductionIds.length) {
+    const extra = await tx
+      .select()
+      .from(production)
+      .where(inArray(production.id, extraProductionIds));
+    const mapped = await mapProductionRows(tx, extra);
+    for (const entry of mapped) {
+      if (!productions.some((row) => row.id === entry.id)) {
+        productions.push(entry);
+      }
+    }
+  }
+  const dispositions = dispositionRows.map((entry) => ({
+    id: entry.id,
+    orderItemId: entry.orderItemId,
+    productionId: entry.productionId,
+    itemId: entry.itemId,
+    itemName: entry.itemName,
+    lotId: entry.lotId,
+    lotLabel: entry.lotLabel ?? null,
+    expiryDate: entry.expiryDate ?? null,
+    destination: entry.destination,
+    quantity: entry.quantity,
+    removalId: entry.removalId,
+    actorId: entry.actorId,
+    recordedAt: entry.recordedAt,
+  }));
   const itemIds = [
     ...new Set([
       ...requirements.map((entry) => entry.itemId),
@@ -844,6 +959,7 @@ export async function projectEncargoTx(
     requirements: requirementViews,
     reservations,
     productions,
+    dispositions,
     revisionNumber: revision?.revisionNumber ?? 1,
     previousRevisionId: revision?.baseRevisionId ?? null,
     summary: revision?.summary ?? null,

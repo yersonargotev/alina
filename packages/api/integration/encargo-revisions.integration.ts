@@ -529,23 +529,6 @@ describe.serial("quote revisions and unprepared partial cancellation", () => {
       encargoId: confirmed.id,
       orderItemId: cakeLine.orderItemId,
     });
-    await expect(
-      caja.encargos.revise({
-        operationId: crypto.randomUUID(),
-        encargoId: confirmed.id,
-        expectedRevisionId: confirmed.agreement.revisionId,
-        lines: [
-          {
-            orderItemId: bunLine.orderItemId,
-            productId: bun.id,
-            quantity: 1,
-          },
-        ],
-      })
-    ).rejects.toMatchObject({
-      code: "CONFLICT",
-      message: "Este ítem ya tiene preparación; use el flujo de disposición",
-    });
     const revised = await caja.encargos.revise({
       operationId: crypto.randomUUID(),
       encargoId: confirmed.id,

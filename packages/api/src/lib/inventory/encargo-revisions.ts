@@ -18,7 +18,15 @@ import type { z } from "zod";
 import { validateModifiersAndComputePrices } from "../../routers/orders/helpers";
 import { Exact } from "./decimal";
 import { compatibilityIdentity } from "./demand";
-import { supersedePendingAuthorizations } from "./encargo-refunds";
+import {
+  applyPreparedChanges,
+  preparedEffectsFor,
+  preparedLineIds,
+} from "./encargo-disposition";
+import {
+  insertAuthorization,
+  supersedePendingAuthorizations,
+} from "./encargo-refunds";
 import {
   collectItemIds,
   loadMappings,
@@ -99,40 +107,6 @@ function modifierKey(
     .filter((id): id is string => Boolean(id))
     .sort()
     .join(",");
-}
-
-function preparedLineIds(snapshot: EncargoSnapshot) {
-  const ids = new Set<string>();
-  for (const row of snapshot.reservations) {
-    if (row.status === "consumed") {
-      ids.add(row.orderItemId);
-    }
-  }
-  for (const row of snapshot.productions) {
-    if (!row.orderItemId) {
-      continue;
-    }
-    if (row.status === "in_progress") {
-      ids.add(row.orderItemId);
-      continue;
-    }
-    if (!row.outputQuantity) {
-      if (row.status === "completed") {
-        ids.add(row.orderItemId);
-      }
-      continue;
-    }
-    if (!new Exact(row.outputQuantity).lte(0)) {
-      ids.add(row.orderItemId);
-    }
-  }
-  return ids;
-}
-
-function rejectPrepared(prepared: Set<string>, orderItemId: string) {
-  if (prepared.has(orderItemId)) {
-    conflict("Este ítem ya tiene preparación; use el flujo de disposición");
-  }
 }
 
 function optionsFor(
@@ -343,7 +317,6 @@ async function planKeptLine(
   tx: InventoryTransaction,
   line: RevisionLineInput,
   existing: AgreementLine,
-  prepared: Set<string>,
   catalog: RevisionCatalog
 ): Promise<PlannedLine[]> {
   if (existing.productId !== line.productId) {
@@ -361,7 +334,6 @@ async function planKeptLine(
     return [keepLine(existing, "unchanged", existing.quantity)];
   }
   if (line.quantity < existing.quantity) {
-    rejectPrepared(prepared, existing.orderItemId);
     return [keepLine(existing, "reduced", line.quantity)];
   }
   const offering = catalog.productMap.get(line.productId);
@@ -403,16 +375,11 @@ async function planKeptLine(
   ];
 }
 
-function cancelledOmissions(
-  current: AgreementLine[],
-  seen: Set<string>,
-  prepared: Set<string>
-) {
+function cancelledOmissions(current: AgreementLine[], seen: Set<string>) {
   return current.flatMap((existing) => {
     if (seen.has(existing.orderItemId)) {
       return [];
     }
-    rejectPrepared(prepared, existing.orderItemId);
     return [keepLine(existing, "cancelled", 0)];
   });
 }
@@ -440,21 +407,9 @@ async function planRevision(
     if (!existing) {
       invalid("Ítem del acuerdo no encontrado");
     }
-    planned.push(
-      ...(await planKeptLine(
-        tx,
-        line,
-        existing,
-        preparedLineIds(snapshot),
-        catalog
-      ))
-    );
+    planned.push(...(await planKeptLine(tx, line, existing, catalog)));
   }
-  const cancelled = cancelledOmissions(
-    current,
-    seen,
-    preparedLineIds(snapshot)
-  );
+  const cancelled = cancelledOmissions(current, seen);
   if (!planned.length) {
     invalid("Use la cancelación del encargo para anular todas las cantidades");
   }
@@ -467,6 +422,30 @@ async function planRevision(
     planned,
     productMap: catalog.productMap,
   };
+}
+
+function remainingPreparedByItem(
+  snapshot: EncargoSnapshot,
+  planned: PlannedLine[],
+  cancelled: PlannedLine[]
+) {
+  const prepared = preparedLineIds(snapshot);
+  const remaining = new Map<string, number>();
+  for (const line of planned) {
+    if (
+      line.orderItemId &&
+      prepared.has(line.orderItemId) &&
+      line.kind === "reduced"
+    ) {
+      remaining.set(line.orderItemId, line.quantity);
+    }
+  }
+  for (const line of cancelled) {
+    if (line.orderItemId && prepared.has(line.orderItemId)) {
+      remaining.set(line.orderItemId, 0);
+    }
+  }
+  return remaining;
 }
 
 function toChange(line: PlannedLine): EncargoRevisionChange {
@@ -531,17 +510,42 @@ async function quotePlan(tx: InventoryTransaction, input: EncargoQuoteInput) {
   const payment = snapshot.payment;
   let executedRetention: (typeof snapshot.refundAuthorizations)[number] | null =
     null;
-  for (const row of snapshot.refundAuthorizations) {
-    if (row.status === "executed") {
-      executedRetention = row;
+  for (const auth of snapshot.refundAuthorizations) {
+    if (auth.status === "executed") {
+      executedRetention = auth;
     }
+  }
+  const previousRetained = executedRetention?.retainedAmount ?? 0;
+  const extraRetention = input.retainedAmount ?? 0;
+  if (extraRetention > 0 && !input.reason) {
+    invalid("Indique el motivo de la retención");
+  }
+  const remainingPrepared = remainingPreparedByItem(
+    snapshot,
+    planned.planned,
+    planned.cancelled
+  );
+  const preparedEffects = await preparedEffectsFor(
+    tx,
+    snapshot,
+    remainingPrepared
+  );
+  const trial = paymentProjection(
+    nextTotal,
+    payment.events,
+    false,
+    0,
+    previousRetained
+  );
+  if (extraRetention > trial.excessAmount) {
+    invalid("La retención supera el excedente de la revisión");
   }
   const projected = paymentProjection(
     nextTotal,
     payment.events,
     false,
     0,
-    executedRetention?.retainedAmount ?? 0
+    previousRetained + extraRetention
   );
   const summary: EncargoRevisionSummary = {
     baseRevisionId: snapshot.agreement.revisionId,
@@ -555,6 +559,7 @@ async function quotePlan(tx: InventoryTransaction, input: EncargoQuoteInput) {
       remainingDue: projected.balance,
       retainedAmount: projected.retainedAmount,
     },
+    preparedEffects,
     shortages: requirements
       .filter((entry) => entry.shortageQuantity !== "0.000000")
       .map((entry) => ({
@@ -564,7 +569,7 @@ async function quotePlan(tx: InventoryTransaction, input: EncargoQuoteInput) {
         shortageQuantity: entry.shortageQuantity,
       })),
   };
-  return { planned, requirements, row, snapshot, summary };
+  return { planned, remainingPrepared, requirements, row, snapshot, summary };
 }
 
 function agreementShape(line: PlannedLine) {
@@ -596,12 +601,19 @@ async function applyScheduledReservations(
   if (row.preparationStatus === "pending") {
     return { needsProduction: false };
   }
+  const prepared = preparedLineIds(snapshot);
   const releaseIds = [
     ...cancelled.flatMap((line) =>
-      line.orderItemId ? [line.orderItemId] : []
+      line.orderItemId && !prepared.has(line.orderItemId)
+        ? [line.orderItemId]
+        : []
     ),
     ...planned.flatMap((line) =>
-      line.kind === "reduced" && line.orderItemId ? [line.orderItemId] : []
+      line.kind === "reduced" &&
+      line.orderItemId &&
+      !prepared.has(line.orderItemId)
+        ? [line.orderItemId]
+        : []
     ),
   ];
   await releaseOrderItems(
@@ -614,7 +626,9 @@ async function applyScheduledReservations(
     (line) =>
       line.kind === "added" ||
       line.kind === "increased" ||
-      line.kind === "reduced"
+      (line.kind === "reduced" &&
+        line.orderItemId &&
+        !prepared.has(line.orderItemId))
   );
   if (!allocate.length) {
     return { needsProduction: false };
@@ -750,7 +764,6 @@ async function reviseEncargoTx(
     actorId
   );
   const totalAmount = agreementTotal(planned);
-  await supersedePendingAuthorizations(tx, quoted.row.id);
   await tx.insert(encargoAgreementRevision).values({
     id: input.operationId,
     encargoId: quoted.row.id,
@@ -761,6 +774,31 @@ async function reviseEncargoTx(
     actorId,
     summary: quoted.summary,
   });
+  const preparedSchedule = await applyPreparedChanges(
+    tx,
+    quoted.snapshot,
+    quoted.remainingPrepared,
+    input.dispositions ?? [],
+    actorId,
+    quoted.row.id,
+    input.operationId,
+    input.operationId
+  );
+  await supersedePendingAuthorizations(tx, quoted.row.id);
+  if ((input.retainedAmount ?? 0) > 0) {
+    await insertAuthorization(
+      tx,
+      {
+        id: crypto.randomUUID(),
+        encargoId: quoted.row.id,
+        amount: 0,
+        retainedAmount: quoted.summary.payment.retainedAmount,
+        reason: input.reason ?? "Retención de la revisión del encargo",
+      },
+      actorId,
+      quoted.summary.payment.retainedAmount
+    );
+  }
   await tx.insert(encargoAgreementLine).values(
     planned.map((line) => ({
       revisionId: input.operationId,
@@ -801,7 +839,12 @@ async function reviseEncargoTx(
     .set({ totalAmount, updatedAt: new Date() })
     .where(eq(order.id, quoted.row.orderId));
   let nextStatus = quoted.row.preparationStatus;
-  if (quoted.row.preparationStatus === "ready" && schedule.needsProduction) {
+  if (preparedSchedule.needsProduction && nextStatus !== "pending") {
+    nextStatus = "scheduled";
+  } else if (
+    quoted.row.preparationStatus === "ready" &&
+    schedule.needsProduction
+  ) {
     nextStatus = "scheduled";
   }
   const [updated] = await tx

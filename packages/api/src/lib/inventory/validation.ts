@@ -264,6 +264,9 @@ export const encargoQuoteInput = z.object({
   encargoId: z.uuid(),
   expectedRevisionId: z.uuid(),
   lines: z.array(encargoRevisionLineInput).min(1).max(200),
+  dispositions: z.array(preparedDispositionInput).max(200).default([]),
+  retainedAmount: z.number().int().min(0).max(999_999_999).default(0),
+  reason: z.string().trim().min(1).max(1000).optional(),
 });
 export type EncargoQuoteInput = z.infer<typeof encargoQuoteInput>;
 
@@ -377,6 +380,17 @@ export const encargoCancelUnpreparedInput = z.object({
 });
 export type EncargoCancelUnpreparedInput = z.infer<
   typeof encargoCancelUnpreparedInput
+>;
+
+export const encargoCancelPreparedInput = z.object({
+  operationId: z.uuid(),
+  encargoId: z.uuid(),
+  refundAmount: z.number().int().min(0).max(999_999_999),
+  reason: z.string().trim().min(1).max(1000),
+  dispositions: z.array(preparedDispositionInput).max(200).default([]),
+});
+export type EncargoCancelPreparedInput = z.infer<
+  typeof encargoCancelPreparedInput
 >;
 
 export const encargoAuthorizeRefundInput = z.object({

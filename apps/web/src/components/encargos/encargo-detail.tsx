@@ -17,6 +17,7 @@ import { useTRPC } from "@/utils/trpc";
 import {
   EncargoAuthorizeRefundForm,
   EncargoCancelForm,
+  EncargoCancelPreparedForm,
 } from "./encargo-cancel-form";
 import {
   CANCELLED_LABEL,
@@ -226,10 +227,19 @@ function EncargoSettlementCard({
 function EncargoCancelCard({
   collectedAmount,
   encargoId,
+  prepared,
+  outputs,
   show,
 }: {
   collectedAmount: number;
   encargoId: string;
+  outputs: Array<{
+    actualOutput: string;
+    lotId: string | null;
+    orderItemId: string;
+    productName: string;
+  }>;
+  prepared: boolean;
   show: boolean;
 }) {
   if (!show) {
@@ -238,16 +248,43 @@ function EncargoCancelCard({
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Cancelar encargo sin preparar</CardTitle>
+        <CardTitle>
+          {prepared
+            ? "Cancelar encargo preparado"
+            : "Cancelar encargo sin preparar"}
+        </CardTitle>
       </CardHeader>
       <CardContent>
-        <EncargoCancelForm
-          collectedAmount={collectedAmount}
-          encargoId={encargoId}
-        />
+        {prepared ? (
+          <EncargoCancelPreparedForm
+            collectedAmount={collectedAmount}
+            encargoId={encargoId}
+            outputs={outputs}
+          />
+        ) : (
+          <EncargoCancelForm
+            collectedAmount={collectedAmount}
+            encargoId={encargoId}
+          />
+        )}
       </CardContent>
     </Card>
   );
+}
+
+function dispositionLabel(
+  destination: "another_sale" | "consumed_loss" | "own_consumption" | "waste"
+) {
+  if (destination === "another_sale") {
+    return "Otra venta";
+  }
+  if (destination === "waste") {
+    return "Desperdicio";
+  }
+  if (destination === "own_consumption") {
+    return "Consumo propio";
+  }
+  return "Pérdida de insumos";
 }
 
 export function EncargoDetail({
@@ -438,7 +475,25 @@ export function EncargoDetail({
       <EncargoCancelCard
         collectedAmount={encargo.payment.collectedAmount}
         encargoId={encargo.id}
-        show={canAuthorizeRefund && !cancelled && unprepared}
+        outputs={encargo.agreement.lines.map((line) => {
+          const productionRow = encargo.productions.find(
+            (row) => row.orderItemId === line.orderItemId
+          );
+          const reservation = encargo.reservations.find(
+            (row) =>
+              row.orderItemId === line.orderItemId &&
+              row.itemId === productionRow?.outputItemId &&
+              row.status === "active"
+          );
+          return {
+            actualOutput: productionRow?.outputQuantity ?? "0.000000",
+            lotId: reservation?.lotId ?? null,
+            orderItemId: line.orderItemId,
+            productName: line.productName,
+          };
+        })}
+        prepared={!unprepared}
+        show={canAuthorizeRefund && !cancelled}
       />
       {canRevise && !cancelled ? (
         <Card>
@@ -479,6 +534,36 @@ export function EncargoDetail({
       <EncargoRequirements encargo={encargo} />
       <EncargoLots encargo={encargo} />
       <EncargoProductions encargo={encargo} />
+      {encargo.dispositions.length ? (
+        <Card>
+          <CardHeader>
+            <CardTitle>Disposición de productos preparados</CardTitle>
+          </CardHeader>
+          <CardContent className="grid gap-3 text-sm">
+            {encargo.dispositions.map((row) => (
+              <div className="rounded-md border px-3 py-2" key={row.id}>
+                <div className="flex justify-between gap-3">
+                  <p className="font-medium">
+                    {row.itemName} · {row.quantity}
+                  </p>
+                  <p>{dispositionLabel(row.destination)}</p>
+                </div>
+                <p className="text-muted-foreground text-xs">
+                  {row.lotLabel ?? "Sin lote"}
+                  {row.expiryDate ? ` · vence ${row.expiryDate}` : ""}
+                  {row.removalId
+                    ? " · movimiento de inventario"
+                    : " · sin salida extra"}
+                </p>
+              </div>
+            ))}
+            <p className="text-muted-foreground text-xs">
+              Los cobros y devoluciones están en el historial financiero. Esta
+              lista solo registra efectos físicos.
+            </p>
+          </CardContent>
+        </Card>
+      ) : null}
     </div>
   );
 }

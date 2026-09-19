@@ -197,6 +197,16 @@ test("variable yields convert the selected source quantity without a universal p
   ).toBe("15.000000");
 });
 
+function daysFromToday(days: number) {
+  const date = new Date(Date.now() + days * 86_400_000);
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Bogota",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(date);
+}
+
 test("converted source is no longer sellable whole and only actual portions remain", async () => {
   const { product: wholeProduct } = await catalog("Whole availability cake");
   const { product: sliceProduct } = await catalog("Slice availability cake");
@@ -206,8 +216,8 @@ test("converted source is no longer sellable whole and only actual portions rema
     {
       label: "Only cake",
       quantity: "1",
-      receivedDate: "2026-09-01",
-      expiryDate: "2026-09-18",
+      receivedDate: daysFromToday(-18),
+      expiryDate: daysFromToday(14),
     },
   ]);
   await admin.inventory.setPortionPolicy({

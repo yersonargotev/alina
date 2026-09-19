@@ -6,6 +6,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 
+import { parseCashToCents } from "@/routes/caja/cierre.helpers";
 import { useTRPC } from "@/utils/trpc";
 import { useOperationId } from "@/utils/use-operation-id";
 import { money } from "./encargo-copy";
@@ -17,6 +18,23 @@ interface AgreementLine {
   productName: string;
   quantity: number;
   unitPrice: number;
+}
+
+interface PreparedEffect {
+  actualOutputQuantity: string;
+  affectedOutputQuantity: string;
+  consumedLoss: boolean;
+  lots: Array<{
+    eligible: boolean;
+    expiryDate: string | null;
+    lotId: string | null;
+    lotLabel: string | null;
+    quantity: string;
+  }>;
+  orderItemId: string;
+  productionStatus: "completed" | "in_progress" | "none";
+  productName: string;
+  remainingQuantity: number;
 }
 
 interface QuoteSummary {
@@ -36,11 +54,14 @@ interface QuoteSummary {
     remainingDue: number;
     retainedAmount: number;
   };
+  preparedEffects: PreparedEffect[];
   shortages: Array<{
     itemName: string;
     shortageQuantity: string;
   }>;
 }
+
+type Destination = "another_sale" | "own_consumption" | "waste";
 
 function changeLabel(kind: string) {
   if (kind === "added" || kind === "increased") {
@@ -83,6 +104,19 @@ export function EncargoReviseForm({
     }>
   >([]);
   const [quoted, setQuoted] = useState<QuoteSummary | null>(null);
+  const [retainedAmount, setRetainedAmount] = useState("0");
+  const [reason, setReason] = useState("");
+  const [allocations, setAllocations] = useState<
+    Record<
+      string,
+      Array<{
+        destination: Destination;
+        key: string;
+        lotId: string;
+        quantity: string;
+      }>
+    >
+  >({});
   const productsQuery = useQuery(
     trpc.products.list.queryOptions({ onlyAvailable: true })
   );
@@ -123,6 +157,26 @@ export function EncargoReviseForm({
       ),
     onSuccess: (result) => {
       setQuoted(result.quote);
+      setAllocations((prev) => {
+        const next = { ...prev };
+        for (const effect of result.quote.preparedEffects) {
+          if (effect.affectedOutputQuantity === "0.000000") {
+            continue;
+          }
+          if (next[effect.orderItemId]?.length) {
+            continue;
+          }
+          next[effect.orderItemId] = [
+            {
+              destination: "another_sale",
+              key: `${effect.orderItemId}-inicial`,
+              lotId: effect.lots[0]?.lotId ?? "",
+              quantity: effect.affectedOutputQuantity,
+            },
+          ];
+        }
+        return next;
+      });
     },
     onError: (error: Error) => {
       toast.error(error.message);
@@ -185,10 +239,9 @@ export function EncargoReviseForm({
               {prepared ? " · preparado" : ""}
             </Label>
             <Input
-              disabled={prepared}
               id={`rev-${line.orderItemId}`}
               inputMode="numeric"
-              min={prepared ? line.quantity : 0}
+              min={0}
               onChange={(event) => {
                 const value = Number.parseInt(event.target.value, 10);
                 setQuantities((prev) => ({
@@ -202,7 +255,7 @@ export function EncargoReviseForm({
             />
             <p className="text-muted-foreground text-xs">
               {prepared
-                ? "La preparación real se resuelve en disposición."
+                ? "Si reduce lo preparado, cotice y asigne destinos a la salida real."
                 : `0 cancela esta cantidad. Precio acordado $${formatPrice(line.unitPrice)}.`}
             </p>
           </div>
@@ -287,6 +340,116 @@ export function EncargoReviseForm({
             {money(quoted.payment.retainedAmount)} · Excedente{" "}
             {money(quoted.payment.excessAmount)}
           </p>
+          {quoted.preparedEffects.map((effect) => (
+            <div
+              className="grid gap-2 rounded-md border px-3 py-2"
+              key={effect.orderItemId}
+            >
+              <p className="font-medium">{effect.productName}</p>
+              <p className="text-muted-foreground text-xs">
+                {effect.consumedLoss
+                  ? "Preparación en curso: los insumos ya consumidos no se recuperan como producto."
+                  : `Salida real ${effect.actualOutputQuantity} · A disponer ${effect.affectedOutputQuantity}`}
+              </p>
+              {effect.affectedOutputQuantity === "0.000000"
+                ? null
+                : (allocations[effect.orderItemId] ?? []).map((row) => (
+                    <div className="grid gap-1.5" key={row.key}>
+                      <Label htmlFor={`dest-${row.key}`}>Destino</Label>
+                      <select
+                        className="h-9 rounded-md border bg-background px-3 text-sm"
+                        id={`dest-${row.key}`}
+                        onChange={(event) => {
+                          const destination = event.target.value as Destination;
+                          setAllocations((prev) => ({
+                            ...prev,
+                            [effect.orderItemId]: (
+                              prev[effect.orderItemId] ?? []
+                            ).map((entry) =>
+                              entry.key === row.key
+                                ? { ...entry, destination }
+                                : entry
+                            ),
+                          }));
+                        }}
+                        value={row.destination}
+                      >
+                        <option value="another_sale">Otra venta</option>
+                        <option value="waste">Desperdicio</option>
+                        <option value="own_consumption">Consumo propio</option>
+                      </select>
+                      <Input
+                        inputMode="decimal"
+                        onChange={(event) => {
+                          const quantity = event.target.value;
+                          setAllocations((prev) => ({
+                            ...prev,
+                            [effect.orderItemId]: (
+                              prev[effect.orderItemId] ?? []
+                            ).map((entry) =>
+                              entry.key === row.key
+                                ? { ...entry, quantity }
+                                : entry
+                            ),
+                          }));
+                        }}
+                        value={row.quantity}
+                      />
+                      {effect.lots.length > 1 ? (
+                        <select
+                          className="h-9 rounded-md border bg-background px-3 text-sm"
+                          onChange={(event) => {
+                            const lotId = event.target.value;
+                            setAllocations((prev) => ({
+                              ...prev,
+                              [effect.orderItemId]: (
+                                prev[effect.orderItemId] ?? []
+                              ).map((entry) =>
+                                entry.key === row.key
+                                  ? { ...entry, lotId }
+                                  : entry
+                              ),
+                            }));
+                          }}
+                          value={row.lotId}
+                        >
+                          {effect.lots.map((lot) => (
+                            <option
+                              key={lot.lotId ?? "none"}
+                              value={lot.lotId ?? ""}
+                            >
+                              {lot.lotLabel ?? "Sin lote"}
+                              {lot.eligible ? "" : " · no elegible"}
+                            </option>
+                          ))}
+                        </select>
+                      ) : null}
+                    </div>
+                  ))}
+            </div>
+          ))}
+          {quoted.payment.excessAmount > 0 ||
+          quoted.payment.retainedAmount > 0 ? (
+            <div className="grid gap-1.5">
+              <Label htmlFor="encargo-retain">Retener de la cancelación</Label>
+              <Input
+                id="encargo-retain"
+                inputMode="decimal"
+                onChange={(event) => setRetainedAmount(event.target.value)}
+                value={retainedAmount}
+              />
+              <p className="text-muted-foreground text-xs">
+                El resto del excedente queda para autorización de devolución. No
+                se aplica al saldo restante.
+              </p>
+              <Label htmlFor="encargo-retain-reason">Motivo de retención</Label>
+              <Input
+                id="encargo-retain-reason"
+                onChange={(event) => setReason(event.target.value)}
+                value={reason}
+              />
+            </div>
+          ) : null}
           {quoted.shortages.length ? (
             <p>
               Faltantes:{" "}
@@ -305,6 +468,25 @@ export function EncargoReviseForm({
                   encargoId,
                   expectedRevisionId,
                   lines: payloadLines,
+                  dispositions: Object.entries(allocations).flatMap(
+                    ([orderItemId, rows]) => {
+                      if (!rows.length) {
+                        return [];
+                      }
+                      return [
+                        {
+                          orderItemId,
+                          allocations: rows.map((row) => ({
+                            destination: row.destination,
+                            quantity: row.quantity,
+                            lotId: row.lotId ? row.lotId : null,
+                          })),
+                        },
+                      ];
+                    }
+                  ),
+                  retainedAmount: parseCashToCents(retainedAmount) ?? 0,
+                  reason: reason.trim() ? reason.trim() : undefined,
                 })
               )
             }
