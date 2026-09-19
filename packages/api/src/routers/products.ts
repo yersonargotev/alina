@@ -13,6 +13,10 @@ import { and, desc, eq, type SQL } from "drizzle-orm";
 import { z } from "zod";
 import { router } from "../index";
 import { stockBalances } from "../lib/inventory/balance";
+import {
+  cutoverIsFinalized,
+  refuseLegacyStockWrite,
+} from "../lib/inventory/cutover";
 import { Exact } from "../lib/inventory/decimal";
 import {
   projectOfferings,
@@ -159,6 +163,7 @@ export const productsRouter = router({
       }
 
       return await db.transaction(async (tx) => {
+        const finalized = await cutoverIsFinalized(tx);
         const [created] = await tx
           .insert(product)
           .values({
@@ -169,6 +174,7 @@ export const productsRouter = router({
             image: input.image,
             sortOrder: input.sortOrder ?? 0,
             fulfillmentMode: input.fulfillmentMode,
+            ...(finalized ? { inventoryPolicy: "untracked" as const } : {}),
           })
           .returning();
 
@@ -300,6 +306,7 @@ export const productsRouter = router({
           .select()
           .from(productStockMapping)
           .where(eq(productStockMapping.productId, input.id));
+        await refuseLegacyStockWrite(tx, input.id);
         if (
           mapping ||
           !usesLegacyProductCounter(existing?.inventoryPolicy, Boolean(mapping))

@@ -23,9 +23,11 @@ Map every offering backed by the same physical stock when preparing its cutoff;
 an unrelated, unmapped counter must not represent that stock concurrently.
 
 This delivery implements per-product activation and refusal. Full operating
-cutover, opening-count reconciliation and eventual retirement of all legacy
-columns remain issue #21. Applying migrations or activating real stock requires
-separate operational authorization. The delivery only rehearses disposable data.
+cutover, opening-count reconciliation and retirement of leftover legacy writers
+are issue #21: [inventory cutover](../cutover/inventario-corte.md) and
+[cutover validation](inventory-cutover.md). Applying migrations or activating
+real stock requires separate operational authorization. The delivery only
+rehearses disposable data.
 
 ## Commitments and physical effects
 

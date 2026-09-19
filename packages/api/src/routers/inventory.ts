@@ -16,6 +16,14 @@ import {
   previewCorrection,
   stockCorrectionInput,
 } from "../lib/inventory/corrections";
+import {
+  cutoverOperationInput,
+  cutoverReview,
+  finalizeCutover,
+  rollbackCutover,
+  rollbackDirectStock,
+  rollbackMappingInput,
+} from "../lib/inventory/cutover";
 import { Exact } from "../lib/inventory/decimal";
 import {
   activateDirectStock,
@@ -111,6 +119,22 @@ export const inventoryRouter = router({
   activateDirectStock: adminProcedure
     .input(mappingInput.extend({ operationId: z.string().uuid() }))
     .mutation(async ({ input }) => await activateDirectStock(input)),
+  cutoverReview: adminProcedure.query(async () => await cutoverReview()),
+  finalizeCutover: adminProcedure
+    .input(cutoverOperationInput)
+    .mutation(
+      async ({ input, ctx }) =>
+        await finalizeCutover(input, ctx.session.user.id)
+    ),
+  rollbackCutover: adminProcedure
+    .input(cutoverOperationInput)
+    .mutation(
+      async ({ input, ctx }) =>
+        await rollbackCutover(input, ctx.session.user.id)
+    ),
+  rollbackDirectStock: adminProcedure
+    .input(rollbackMappingInput)
+    .mutation(async ({ input }) => await rollbackDirectStock(input)),
   setInventoryPolicy: adminProcedure
     .input(inventoryPolicyInput)
     .mutation(async ({ input }) => await setInventoryPolicy(input)),

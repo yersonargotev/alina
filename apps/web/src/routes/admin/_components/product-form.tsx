@@ -44,10 +44,6 @@ interface ProductFormDialogProps {
   sharedStock?: boolean;
 }
 
-function tracksSharedInventory(policy: InventoryPolicy) {
-  return policy === "recipe" || policy === "untracked";
-}
-
 function stockHelpText(sharedStock: boolean, policy: InventoryPolicy) {
   if (sharedStock) {
     return "Existencias gestionadas en Inventario compartido";
@@ -302,52 +298,53 @@ export function ProductFormDialog({
           />
         </div>
 
-        {/* Stock fields */}
-        <Separator className="my-1" />
-        <p className="font-medium text-muted-foreground text-xs">
-          {stockHelpText(sharedStock, form.inventoryPolicy)}
-        </p>
+        {sharedStock || form.inventoryPolicy !== "legacy" ? (
+          <p className="text-muted-foreground text-sm">
+            {stockHelpText(sharedStock, form.inventoryPolicy)}
+          </p>
+        ) : (
+          <>
+            <Separator className="my-1" />
+            <p className="font-medium text-muted-foreground text-xs">
+              {stockHelpText(sharedStock, form.inventoryPolicy)}
+            </p>
 
-        <div className="grid grid-cols-2 gap-3">
-          <div className="grid gap-1.5">
-            <Label htmlFor="product-stock">Stock actual</Label>
-            <Input
-              disabled={
-                sharedStock || tracksSharedInventory(form.inventoryPolicy)
-              }
-              id="product-stock"
-              min="0"
-              onChange={(e) =>
-                onSetForm((f) => ({ ...f, stockCount: e.target.value }))
-              }
-              placeholder="Ilimitado"
-              step="1"
-              type="number"
-              value={form.stockCount}
-            />
-          </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="grid gap-1.5">
+                <Label htmlFor="product-stock">Stock actual</Label>
+                <Input
+                  id="product-stock"
+                  min="0"
+                  onChange={(e) =>
+                    onSetForm((f) => ({ ...f, stockCount: e.target.value }))
+                  }
+                  placeholder="Ilimitado"
+                  step="1"
+                  type="number"
+                  value={form.stockCount}
+                />
+              </div>
 
-          <div className="grid gap-1.5">
-            <Label htmlFor="product-low-stock">Alerta baja</Label>
-            <Input
-              disabled={
-                sharedStock || tracksSharedInventory(form.inventoryPolicy)
-              }
-              id="product-low-stock"
-              min="0"
-              onChange={(e) =>
-                onSetForm((f) => ({
-                  ...f,
-                  lowStockThreshold: e.target.value,
-                }))
-              }
-              placeholder="Sin alerta"
-              step="1"
-              type="number"
-              value={form.lowStockThreshold}
-            />
-          </div>
-        </div>
+              <div className="grid gap-1.5">
+                <Label htmlFor="product-low-stock">Alerta baja</Label>
+                <Input
+                  id="product-low-stock"
+                  min="0"
+                  onChange={(e) =>
+                    onSetForm((f) => ({
+                      ...f,
+                      lowStockThreshold: e.target.value,
+                    }))
+                  }
+                  placeholder="Sin alerta"
+                  step="1"
+                  type="number"
+                  value={form.lowStockThreshold}
+                />
+              </div>
+            </div>
+          </>
+        )}
       </form>
     </ResponsiveDialog>
   );

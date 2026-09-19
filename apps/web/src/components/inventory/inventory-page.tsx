@@ -23,6 +23,7 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { useTRPC } from "@/utils/trpc";
 import { CorrectionForm } from "./correction-form";
+import { CutoverPanel } from "./cutover-panel";
 import { CheckField } from "./fields";
 import { ItemForm } from "./item-form";
 import { ReceiptForm } from "./receipt-form";
@@ -37,6 +38,13 @@ type Editor =
       item: StockItem;
     }
   | null;
+
+function InventoryCutoverSection({ isAdmin }: { isAdmin: boolean }) {
+  if (!isAdmin) {
+    return null;
+  }
+  return <CutoverPanel />;
+}
 
 function editorTitle(editor: Editor): string {
   let title = "Detalle de inventario";
@@ -319,6 +327,7 @@ export function InventoryPage({
         label="Mostrar archivados"
         onChange={setIncludeArchived}
       />
+      <InventoryCutoverSection isAdmin={isAdmin} />
       {items.isPending ? <CardGridSkeleton cards={4} /> : null}
       {items.error ? (
         <p role="alert">

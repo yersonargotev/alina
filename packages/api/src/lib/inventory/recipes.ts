@@ -146,6 +146,13 @@ export async function setInventoryPolicy(input: InventoryPolicyInput) {
           "El producto ya tiene existencias físicas vinculadas; la asignación es inmutable",
       });
     }
+    if (input.policy === "untracked" && target.stockCount !== null) {
+      throw new TRPCError({
+        code: "CONFLICT",
+        message:
+          "El producto tiene un contador. Vincúlalo a inventario; no lo marques sin seguimiento para ocultar existencias",
+      });
+    }
     await tx
       .update(product)
       .set({ inventoryPolicy: input.policy })

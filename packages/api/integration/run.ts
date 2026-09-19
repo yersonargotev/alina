@@ -181,6 +181,7 @@ try {
     "0019_encargo_revisions.sql",
     "0020_encargo_prepared_disposition.sql",
     "0021_encargo_handover.sql",
+    "0022_inventory_cutover.sql",
   ].map(
     async (file) =>
       await readFile(resolve(root, "packages/db/src/migrations", file), "utf8")
@@ -200,7 +201,7 @@ try {
     "-v",
     "ON_ERROR_STOP=1",
     "-c",
-    "DROP TABLE encargo_handover_event, encargo_disposition, encargo_payment, encargo_refund_authorization, encargo_requirement, encargo_agreement_line, encargo_agreement_revision, encargo, portion_conversion_output, portion_conversion_policy, portion_conversion, production_output, production_input, production, order_item_recipe, recipe_revision_option_effect, recipe_revision_component, recipe, recipe_revision, stock_movement, stock_correction, stock_reservation, product_stock_mapping, order_operation, stock_removal, stock_lot, stock_receipt, stock_item",
+    "DROP TABLE inventory_cutover_event, encargo_handover_event, encargo_disposition, encargo_payment, encargo_refund_authorization, encargo_requirement, encargo_agreement_line, encargo_agreement_revision, encargo, portion_conversion_output, portion_conversion_policy, portion_conversion, production_output, production_input, production, order_item_recipe, recipe_revision_option_effect, recipe_revision_component, recipe, recipe_revision, stock_movement, stock_correction, stock_reservation, product_stock_mapping, order_operation, stock_removal, stock_lot, stock_receipt, stock_item",
   ]);
   for (let attempt = 0; attempt < 2; attempt++) {
     await command([
