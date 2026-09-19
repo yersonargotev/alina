@@ -6,7 +6,7 @@ import {
 } from "@alina/ui/components/card";
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { BarChart3, Clock, TrendingUp } from "lucide-react";
+import { BarChart3, Clock, Package, TrendingUp, Wallet } from "lucide-react";
 import { lazy, Suspense } from "react";
 import { z } from "zod";
 
@@ -20,6 +20,7 @@ import {
   getDefaultDateRange,
   getDefaultPeriodB,
   type HourlyRevenue,
+  isInventoryReportTab,
   PAYMENT_METHOD_OPTIONS,
   REPORT_TABS,
   type ReportSearch,
@@ -28,6 +29,11 @@ import {
   transformHourlyData,
   transformTopProductsData,
 } from "./reportes.helpers";
+import {
+  InventoryReportFilters,
+  MargenesTab,
+  UsoTab,
+} from "./reportes-inventario";
 
 // ── Recharts lazy imports ─────────────────────────────────────────────────
 
@@ -66,13 +72,17 @@ const ResponsiveContainer = lazy(() =>
 // ── Route ─────────────────────────────────────────────────────────────────
 
 const reportSearchSchema = z.object({
-  tab: z.enum(["productos", "horas", "comparativas"]).optional(),
+  tab: z
+    .enum(["productos", "horas", "comparativas", "uso", "margenes"])
+    .optional(),
   dateFrom: z.string().date().optional(),
   dateTo: z.string().date().optional(),
   categoryId: z.string().uuid().optional(),
+  itemId: z.string().uuid().optional(),
   paymentMethod: z.enum(["efectivo", "tarjeta", "transferencia"]).optional(),
   periodBFrom: z.string().date().optional(),
   periodBTo: z.string().date().optional(),
+  productId: z.string().uuid().optional(),
 });
 
 export const Route = createFileRoute("/admin/reportes")({
@@ -632,10 +642,13 @@ function ReportesPage() {
   const dateFrom = search.dateFrom ?? defaults.dateFrom;
   const dateTo = search.dateTo ?? defaults.dateTo;
   const paymentMethod = search.paymentMethod;
+  const itemId = search.itemId;
+  const productId = search.productId;
 
   const defaultPeriodB = getDefaultPeriodB(dateFrom, dateTo);
   const periodBFrom = search.periodBFrom ?? defaultPeriodB.dateFrom;
   const periodBTo = search.periodBTo ?? defaultPeriodB.dateTo;
+  const inventoryTab = isInventoryReportTab(activeTab);
 
   const updateSearch = (updates: Partial<ReportSearch>) => {
     navigate({
@@ -661,30 +674,64 @@ function ReportesPage() {
     enabled: activeTab === "horas",
   });
 
+  const inventoryReportQuery = useQuery({
+    ...trpc.inventory.reports.queryOptions({
+      dateFrom,
+      dateTo,
+      ...(itemId ? { itemId } : {}),
+      ...(productId ? { productId } : {}),
+    }),
+    enabled: inventoryTab,
+  });
+  const inventoryItemsQuery = useQuery({
+    ...trpc.inventory.list.queryOptions({ includeArchived: true }),
+    enabled: inventoryTab,
+  });
+  const catalogQuery = useQuery({
+    ...trpc.products.list.queryOptions({ onlyAvailable: false }),
+    enabled: inventoryTab,
+  });
+
   return (
     <div className="space-y-4 p-3 md:p-4">
       {/* Header */}
       <div className="flex flex-col gap-1">
         <h1 className="font-bold text-xl md:text-2xl">Reportes</h1>
         <p className="text-muted-foreground text-sm">
-          Analítica histórica de ventas — {formatDateLabel(dateFrom)} al{" "}
-          {formatDateLabel(dateTo)}
+          {inventoryTab
+            ? "Uso, merma y margen de materiales"
+            : "Analítica histórica de ventas"}{" "}
+          — {formatDateLabel(dateFrom)} al {formatDateLabel(dateTo)}
         </p>
       </div>
 
-      {/* Filters */}
-      <ReportFilters
-        dateFrom={dateFrom}
-        dateTo={dateTo}
-        onDateFromChange={(v) => updateSearch({ dateFrom: v })}
-        onDateToChange={(v) => updateSearch({ dateTo: v })}
-        onPaymentMethodChange={(v) =>
-          updateSearch({
-            paymentMethod: v as ReportSearch["paymentMethod"],
-          })
-        }
-        paymentMethod={paymentMethod}
-      />
+      {inventoryTab ? (
+        <InventoryReportFilters
+          dateFrom={dateFrom}
+          dateTo={dateTo}
+          itemId={itemId}
+          items={inventoryItemsQuery.data ?? []}
+          onDateFromChange={(v) => updateSearch({ dateFrom: v })}
+          onDateToChange={(v) => updateSearch({ dateTo: v })}
+          onItemIdChange={(v) => updateSearch({ itemId: v })}
+          onProductIdChange={(v) => updateSearch({ productId: v })}
+          productId={productId}
+          products={catalogQuery.data ?? []}
+        />
+      ) : (
+        <ReportFilters
+          dateFrom={dateFrom}
+          dateTo={dateTo}
+          onDateFromChange={(v) => updateSearch({ dateFrom: v })}
+          onDateToChange={(v) => updateSearch({ dateTo: v })}
+          onPaymentMethodChange={(v) =>
+            updateSearch({
+              paymentMethod: v as ReportSearch["paymentMethod"],
+            })
+          }
+          paymentMethod={paymentMethod}
+        />
+      )}
 
       {/* Tabs */}
       <div
@@ -698,6 +745,10 @@ function ReportesPage() {
             Icon = BarChart3;
           } else if (tab.value === "horas") {
             Icon = Clock;
+          } else if (tab.value === "uso") {
+            Icon = Package;
+          } else if (tab.value === "margenes") {
+            Icon = Wallet;
           }
           const isActive = activeTab === tab.value;
           return (
@@ -743,6 +794,20 @@ function ReportesPage() {
           periodATo={dateTo}
           periodBFrom={periodBFrom}
           periodBTo={periodBTo}
+        />
+      ) : null}
+
+      {activeTab === "uso" ? (
+        <UsoTab
+          data={inventoryReportQuery.data}
+          isLoading={inventoryReportQuery.isLoading}
+        />
+      ) : null}
+
+      {activeTab === "margenes" ? (
+        <MargenesTab
+          data={inventoryReportQuery.data}
+          isLoading={inventoryReportQuery.isLoading}
         />
       ) : null}
     </div>

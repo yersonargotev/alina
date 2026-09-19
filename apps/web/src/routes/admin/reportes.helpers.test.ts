@@ -1,11 +1,14 @@
 import { describe, expect, it } from "bun:test";
 
 import {
+  formatCostStatus,
   formatCurrency,
   formatHour,
   formatNumber,
+  formatSignedQuantity,
   getDefaultPeriodB,
   type HourlyRevenue,
+  isInventoryReportTab,
   type TopProduct,
   transformHourlyData,
   transformTopProductsData,
@@ -138,5 +141,31 @@ describe("transformTopProductsData", () => {
       quantity: 42,
       revenue: 84_000,
     });
+  });
+});
+
+describe("formatSignedQuantity", () => {
+  it("strips trailing zeroes and keeps the minus sign", () => {
+    expect(formatSignedQuantity("20.000000")).toBe("20");
+    expect(formatSignedQuantity("-12.500000")).toBe("−12.5");
+  });
+});
+
+describe("formatCostStatus", () => {
+  it("keeps incomplete historical costs explicit", () => {
+    expect(formatCostStatus(null, "incomplete")).toBe("Incompleto");
+    expect(formatCostStatus("10.0000000000", "incomplete")).toBe("Incompleto");
+  });
+
+  it("formats complete posted costs as currency", () => {
+    expect(formatCostStatus("1500", "complete")).toBe(formatCurrency(1500));
+  });
+});
+
+describe("isInventoryReportTab", () => {
+  it("identifies usage and material-margin tabs", () => {
+    expect(isInventoryReportTab("uso")).toBe(true);
+    expect(isInventoryReportTab("margenes")).toBe(true);
+    expect(isInventoryReportTab("productos")).toBe(false);
   });
 });

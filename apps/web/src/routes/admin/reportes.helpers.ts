@@ -2,16 +2,22 @@ import { formatPrice } from "@alina/ui/lib/utils";
 
 // ── Types ─────────────────────────────────────────────────────────────────
 
-export type ReportTab = "productos" | "horas" | "comparativas";
+export type ReportTab =
+  | "productos"
+  | "horas"
+  | "comparativas"
+  | "uso"
+  | "margenes";
 
 export interface ReportSearch {
   categoryId?: string;
   dateFrom?: string;
   dateTo?: string;
+  itemId?: string;
   paymentMethod?: "efectivo" | "tarjeta" | "transferencia";
-  // Comparative period B
   periodBFrom?: string;
   periodBTo?: string;
+  productId?: string;
   tab?: ReportTab;
 }
 
@@ -48,7 +54,13 @@ export const REPORT_TABS: { value: ReportTab; label: string }[] = [
   { value: "productos", label: "Top Productos" },
   { value: "horas", label: "Ingresos por Hora" },
   { value: "comparativas", label: "Comparativas" },
+  { value: "uso", label: "Uso y merma" },
+  { value: "margenes", label: "Márgenes de materiales" },
 ];
+
+export const isInventoryReportTab = (
+  tab: ReportTab
+): tab is "uso" | "margenes" => tab === "uso" || tab === "margenes";
 
 export const PAYMENT_METHOD_OPTIONS = [
   { value: "efectivo", label: "Efectivo" },
@@ -120,6 +132,30 @@ export const formatHour = (hour: number): string =>
 
 /** Format number with thousands separators */
 export const formatNumber = (n: number): string => n.toLocaleString("es-MX");
+
+const TRAILING_DECIMAL_ZEROES = /\.?0+$/;
+const LEADING_MINUS = /^-/;
+
+/** Format a signed inventory quantity for admin reports */
+export const formatSignedQuantity = (value: string): string => {
+  const sign = value.startsWith("-") ? "−" : "";
+  const magnitude = value.replace(LEADING_MINUS, "");
+  const compact = magnitude.includes(".")
+    ? magnitude.replace(TRAILING_DECIMAL_ZEROES, "")
+    : magnitude;
+  return `${sign}${compact || "0"}`;
+};
+
+/** Format a posted cost or margin; incomplete values stay explicit */
+export const formatCostStatus = (
+  value: string | null,
+  status: "complete" | "incomplete"
+): string => {
+  if (status === "incomplete" || value === null) {
+    return "Incompleto";
+  }
+  return formatCurrency(Number(value));
+};
 
 /** Build a custom tooltip label for recharts */
 export const buildRevenueTooltip = (value: number): string =>

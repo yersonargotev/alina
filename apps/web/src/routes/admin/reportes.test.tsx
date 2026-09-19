@@ -26,15 +26,17 @@ const DOLLAR_ZERO_RE = /^\$0/;
  */
 
 describe("REPORT_TABS", () => {
-  it("has exactly 3 tabs", () => {
-    expect(REPORT_TABS).toHaveLength(3);
+  it("has exactly 5 tabs", () => {
+    expect(REPORT_TABS).toHaveLength(5);
   });
 
-  it("contains productos, horas, and comparativas tabs", () => {
+  it("contains sales and inventory report tabs", () => {
     const values = REPORT_TABS.map((t) => t.value);
     expect(values).toContain("productos");
     expect(values).toContain("horas");
     expect(values).toContain("comparativas");
+    expect(values).toContain("uso");
+    expect(values).toContain("margenes");
   });
 
   it("all tabs have non-empty labels", () => {

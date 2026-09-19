@@ -49,6 +49,8 @@ import {
   recipeDetail,
   setInventoryPolicy,
 } from "../lib/inventory/recipes";
+import { inventoryReportInput } from "../lib/inventory/report-math";
+import { inventoryReport } from "../lib/inventory/reports";
 import {
   orderCommitments,
   substituteReservation,
@@ -317,4 +319,7 @@ export const inventoryRouter = router({
     .mutation(
       async ({ input, ctx }) => await correctRemoval(input, ctx.session.user.id)
     ),
+  reports: adminProcedure
+    .input(inventoryReportInput)
+    .query(async ({ input }) => await inventoryReport(input)),
 });

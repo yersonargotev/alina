@@ -19,7 +19,7 @@ import { ResponsiveDialog } from "@alina/ui/components/responsive-dialog";
 import { CardGridSkeleton } from "@alina/ui/components/skeletons/card-grid-skeleton";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { inferRouterOutputs } from "@trpc/server";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { useTRPC } from "@/utils/trpc";
 import { CorrectionForm } from "./correction-form";
@@ -243,16 +243,21 @@ function useInventoryMutations(
 }
 
 export function InventoryPage({
+  focusedItemId,
   userRole,
 }: {
+  focusedItemId?: string;
   userRole: "admin" | "mesera" | "cocina" | "caja";
 }) {
   const isAdmin = userRole === "admin";
   const canRecordRemoval = ["admin", "cocina", "caja"].includes(userRole);
   const trpc = useTRPC();
   const queryClient = useQueryClient();
-  const [includeArchived, setIncludeArchived] = useState(false);
+  const [includeArchived, setIncludeArchived] = useState(
+    Boolean(focusedItemId)
+  );
   const [editor, setEditor] = useState<Editor>(null);
+  const [openedFocus, setOpenedFocus] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const items = useQuery(
     trpc.inventory.list.queryOptions(
@@ -260,6 +265,16 @@ export function InventoryPage({
       { refetchInterval: 5000 }
     )
   );
+  useEffect(() => {
+    if (!(focusedItemId && items.data) || openedFocus === focusedItemId) {
+      return;
+    }
+    const item = items.data.find((row) => row.id === focusedItemId);
+    if (item) {
+      setEditor({ kind: "detail", item });
+      setOpenedFocus(focusedItemId);
+    }
+  }, [focusedItemId, items.data, openedFocus]);
   const detailId = editor?.kind === "detail" ? editor.item.id : "";
   const detail = useQuery(
     trpc.inventory.detail.queryOptions(
