@@ -70,11 +70,21 @@ describe("summarizeShiftPayments", () => {
     expect(summary.totalSales).toBe(4000);
   });
 
-  it("turno sin ventas espera solo el fondo inicial", () => {
-    const summary = summarizeShiftPayments([], 2500);
+  it("suma cobros de encargo al efectivo sin contarlos como órdenes de mesa", () => {
+    const summary = summarizeShiftPayments(
+      [order({ paymentMethod: "efectivo", totalAmount: 5000 })],
+      10_000,
+      [
+        { paymentMethod: "efectivo", amount: 3000 },
+        { paymentMethod: "tarjeta", amount: 1500 },
+      ]
+    );
 
-    expect(summary.orderCount).toBe(0);
-    expect(summary.expectedCash).toBe(2500);
+    expect(summary.orderCount).toBe(1);
+    expect(summary.cashSales).toBe(8000);
+    expect(summary.cardSales).toBe(1500);
+    expect(summary.expectedCash).toBe(18_000);
+    expect(summary.totalSales).toBe(9500);
   });
 });
 

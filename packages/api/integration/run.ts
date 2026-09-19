@@ -175,6 +175,7 @@ try {
     "0013_encargos.sql",
     "0014_recipe_service.sql",
     "0015_portions.sql",
+    "0016_encargo_payments.sql",
   ].map(
     async (file) =>
       await readFile(resolve(root, "packages/db/src/migrations", file), "utf8")
@@ -194,7 +195,7 @@ try {
     "-v",
     "ON_ERROR_STOP=1",
     "-c",
-    "DROP TABLE encargo_requirement, encargo_agreement_line, encargo_agreement_revision, encargo, portion_conversion_output, portion_conversion_policy, portion_conversion, production_output, production_input, production, order_item_recipe, recipe_revision_option_effect, recipe_revision_component, recipe, recipe_revision, stock_movement, stock_correction, stock_reservation, product_stock_mapping, order_operation, stock_removal, stock_lot, stock_receipt, stock_item",
+    "DROP TABLE encargo_payment, encargo_requirement, encargo_agreement_line, encargo_agreement_revision, encargo, portion_conversion_output, portion_conversion_policy, portion_conversion, production_output, production_input, production, order_item_recipe, recipe_revision_option_effect, recipe_revision_component, recipe, recipe_revision, stock_movement, stock_correction, stock_reservation, product_stock_mapping, order_operation, stock_removal, stock_lot, stock_receipt, stock_item",
   ]);
   for (let attempt = 0; attempt < 2; attempt++) {
     await command([

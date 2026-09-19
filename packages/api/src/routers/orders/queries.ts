@@ -1,5 +1,5 @@
 import { db } from "@alina/db";
-import { order, orderItem } from "@alina/db/schema";
+import { encargoPayment, order, orderItem } from "@alina/db/schema";
 import { TRPCError } from "@trpc/server";
 import { and, eq, gte, isNull, lt, notInArray } from "drizzle-orm";
 import { z } from "zod";
@@ -170,12 +170,19 @@ export const ordersQueries = {
       const paidOrders = await db.query.order.findMany({
         where: and(
           eq(order.status, "paid"),
+          eq(order.kind, "table"),
           gte(order.createdAt, dayStart),
           lt(order.createdAt, dayEnd)
         ),
         with: {
           items: true,
         },
+      });
+      const encargoEvents = await db.query.encargoPayment.findMany({
+        where: and(
+          gte(encargoPayment.occurredAt, dayStart),
+          lt(encargoPayment.occurredAt, dayEnd)
+        ),
       });
 
       let totalSales = 0;
@@ -198,6 +205,14 @@ export const ordersQueries = {
         if (paymentMethod && paymentMethod in byPaymentMethod) {
           byPaymentMethod[paymentMethod] =
             (byPaymentMethod[paymentMethod] ?? 0) + 1;
+        }
+      }
+
+      for (const event of encargoEvents) {
+        totalSales += event.amount;
+        if (event.paymentMethod in byPaymentMethod) {
+          byPaymentMethod[event.paymentMethod] =
+            (byPaymentMethod[event.paymentMethod] ?? 0) + 1;
         }
       }
 

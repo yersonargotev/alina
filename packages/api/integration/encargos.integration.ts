@@ -196,6 +196,7 @@ test("mesera confirms any-product encargo without table or advance", async () =>
     totalAmount: 13_300,
     paidAmount: 0,
     balance: 13_300,
+    events: [],
   });
   const flourNeed = confirmed.requirements.find(
     (row) => row.itemId === flour.id

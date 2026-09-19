@@ -3,6 +3,7 @@ import {
   encargo,
   encargoAgreementLine,
   encargoAgreementRevision,
+  encargoPayment,
   encargoRequirement,
   order,
   orderItem,
@@ -13,7 +14,7 @@ import {
   stockItem,
 } from "@alina/db/schema";
 import { TRPCError } from "@trpc/server";
-import { desc, eq, inArray } from "drizzle-orm";
+import { asc, desc, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 import { validateModifiersAndComputePrices } from "../../routers/orders/helpers";
 import { stockBalances } from "./balance";
@@ -59,6 +60,21 @@ const requirementSnapshot = z.object({
   shortageQuantity: z.string(),
   allocatedQuantity: z.string(),
 });
+export const encargoPaymentEventSnapshot = z.object({
+  id: z.string(),
+  kind: z.literal("payment"),
+  amount: z.number(),
+  paymentMethod: z.enum(["efectivo", "tarjeta", "transferencia"]),
+  occurredAt: z.coerce.date(),
+  recordedAt: z.coerce.date(),
+  actorId: z.string(),
+  source: z.enum(["caja", "admin"]),
+  cashShiftId: z.string(),
+  collectionChannel: z.enum(["pickup", "delivery"]),
+  collectorName: z.string().nullable(),
+  collectorUserId: z.string().nullable(),
+  reference: z.string().nullable(),
+});
 export const encargoSnapshot = z.object({
   id: z.string(),
   orderId: z.string(),
@@ -85,6 +101,7 @@ export const encargoSnapshot = z.object({
     totalAmount: z.number(),
     paidAmount: z.number(),
     balance: z.number(),
+    events: z.array(encargoPaymentEventSnapshot),
   }),
   agreement: z.object({
     revisionId: z.string(),
@@ -95,7 +112,7 @@ export const encargoSnapshot = z.object({
 });
 export type EncargoSnapshot = z.infer<typeof encargoSnapshot>;
 
-function paymentStatus(totalAmount: number, paidAmount: number) {
+export function paymentStatus(totalAmount: number, paidAmount: number) {
   if (paidAmount <= 0) {
     return "unpaid" as const;
   }
@@ -105,13 +122,38 @@ function paymentStatus(totalAmount: number, paidAmount: number) {
   return "paid" as const;
 }
 
-function paymentProjection(totalAmount: number, paidAmount: number) {
+function paymentProjection(
+  totalAmount: number,
+  paidAmount: number,
+  events: z.infer<typeof encargoPaymentEventSnapshot>[] = []
+) {
   return {
     status: paymentStatus(totalAmount, paidAmount),
     totalAmount,
     paidAmount,
     balance: totalAmount - paidAmount,
+    events,
   };
+}
+
+function toPaymentEvent(
+  row: typeof encargoPayment.$inferSelect
+): z.infer<typeof encargoPaymentEventSnapshot> {
+  return encargoPaymentEventSnapshot.parse({
+    id: row.id,
+    kind: "payment",
+    amount: row.amount,
+    paymentMethod: row.paymentMethod,
+    occurredAt: row.occurredAt,
+    recordedAt: row.recordedAt,
+    actorId: row.actorId,
+    source: row.source,
+    cashShiftId: row.cashShiftId,
+    collectionChannel: row.collectionChannel,
+    collectorName: row.collectorName,
+    collectorUserId: row.collectorUserId,
+    reference: row.reference,
+  });
 }
 
 async function loadProducts(tx: InventoryTransaction, productIds: string[]) {
@@ -284,6 +326,7 @@ function agreementTotal(lines: Array<{ quantity: number; unitPrice: number }>) {
 
 function toSnapshot(input: {
   encargo: typeof encargo.$inferSelect;
+  events?: z.infer<typeof encargoPaymentEventSnapshot>[];
   lines: z.infer<typeof agreementLineSnapshot>[];
   requirements: z.infer<typeof requirementSnapshot>[];
   revisionNumber: number;
@@ -307,7 +350,8 @@ function toSnapshot(input: {
     handover: { status: input.encargo.handoverStatus },
     payment: paymentProjection(
       agreementTotal(input.lines),
-      input.encargo.paidAmount
+      input.encargo.paidAmount,
+      input.events ?? []
     ),
     agreement: {
       revisionId: input.encargo.currentRevisionId,
@@ -318,7 +362,22 @@ function toSnapshot(input: {
   });
 }
 
-async function projectEncargoTx(
+export async function lockEncargo(tx: InventoryTransaction, id: string) {
+  const [row] = await tx
+    .select()
+    .from(encargo)
+    .where(eq(encargo.id, id))
+    .for("update");
+  if (!row) {
+    throw new TRPCError({
+      code: "NOT_FOUND",
+      message: "Encargo no encontrado",
+    });
+  }
+  return row;
+}
+
+export async function projectEncargoTx(
   tx: InventoryTransaction,
   row: typeof encargo.$inferSelect
 ) {
@@ -334,6 +393,11 @@ async function projectEncargoTx(
     .select()
     .from(encargoRequirement)
     .where(eq(encargoRequirement.revisionId, row.currentRevisionId));
+  const payments = await tx
+    .select()
+    .from(encargoPayment)
+    .where(eq(encargoPayment.encargoId, row.id))
+    .orderBy(asc(encargoPayment.occurredAt), asc(encargoPayment.recordedAt));
   const itemIds = requirements.map((entry) => entry.itemId);
   const items = itemIds.length
     ? await tx.select().from(stockItem).where(inArray(stockItem.id, itemIds))
@@ -341,6 +405,7 @@ async function projectEncargoTx(
   const names = new Map(items.map((item) => [item.id, item.name]));
   return toSnapshot({
     encargo: row,
+    events: payments.map(toPaymentEvent),
     lines: lines.map((line) => ({
       orderItemId: line.orderItemId,
       productId: line.productId,
@@ -402,7 +467,10 @@ export async function listEncargos() {
         },
         preparation: { status: row.preparationStatus },
         handover: { status: row.handoverStatus },
-        payment: paymentProjection(row.totalAmount, row.paidAmount),
+        payment: {
+          ...paymentProjection(row.totalAmount, row.paidAmount),
+          events: [],
+        },
       }));
     },
     { isolationLevel: "repeatable read", accessMode: "read only" }

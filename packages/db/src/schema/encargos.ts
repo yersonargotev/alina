@@ -12,6 +12,7 @@ import {
 } from "drizzle-orm/pg-core";
 
 import { user } from "./auth";
+import { cashShift } from "./cash-shift";
 import { stockItem } from "./inventory";
 import { order, orderItem } from "./orders";
 import { priceHistory } from "./price-history";
@@ -23,6 +24,10 @@ export type EncargoConfirmationStatus = "confirmed";
 export type EncargoPreparationStatus = "pending";
 export type EncargoHandoverStatus = "pending";
 export type EncargoPaymentStatus = "unpaid" | "partial" | "paid";
+export type EncargoPaymentKind = "payment";
+export type EncargoPaymentMethod = "efectivo" | "tarjeta" | "transferencia";
+export type EncargoPaymentSource = "caja" | "admin";
+export type EncargoCollectionChannel = "pickup" | "delivery";
 
 export interface EncargoOptionSnapshot {
   modifierId: string | null;
@@ -162,6 +167,43 @@ export const encargoRequirement = pgTable(
   ]
 ).enableRLS();
 
+export const encargoPayment = pgTable(
+  "encargo_payment",
+  {
+    id: text("id").primaryKey(),
+    encargoId: text("encargo_id")
+      .notNull()
+      .references(() => encargo.id),
+    kind: text("kind").$type<EncargoPaymentKind>().notNull().default("payment"),
+    amount: integer("amount").notNull(),
+    paymentMethod: text("payment_method")
+      .$type<EncargoPaymentMethod>()
+      .notNull(),
+    occurredAt: timestamp("occurred_at", { withTimezone: true }).notNull(),
+    recordedAt: timestamp("recorded_at", { withTimezone: true })
+      .notNull()
+      .default(sql`clock_timestamp()`),
+    actorId: text("actor_id")
+      .notNull()
+      .references(() => user.id),
+    source: text("source").$type<EncargoPaymentSource>().notNull(),
+    cashShiftId: text("cash_shift_id")
+      .notNull()
+      .references(() => cashShift.id),
+    collectionChannel: text("collection_channel")
+      .$type<EncargoCollectionChannel>()
+      .notNull(),
+    collectorName: text("collector_name"),
+    collectorUserId: text("collector_user_id").references(() => user.id),
+    reference: text("reference"),
+  },
+  (table) => [
+    index("encargo_payment_encargo_idx").on(table.encargoId),
+    index("encargo_payment_shift_idx").on(table.cashShiftId),
+    index("encargo_payment_occurred_idx").on(table.occurredAt),
+  ]
+).enableRLS();
+
 export const encargoRelations = relations(encargo, ({ one, many }) => ({
   order: one(order, {
     fields: [encargo.orderId],
@@ -172,6 +214,7 @@ export const encargoRelations = relations(encargo, ({ one, many }) => ({
     references: [user.id],
   }),
   revisions: many(encargoAgreementRevision),
+  payments: many(encargoPayment),
 }));
 
 export const encargoAgreementRevisionRelations = relations(
@@ -217,3 +260,24 @@ export const encargoRequirementRelations = relations(
     }),
   })
 );
+
+export const encargoPaymentRelations = relations(encargoPayment, ({ one }) => ({
+  encargo: one(encargo, {
+    fields: [encargoPayment.encargoId],
+    references: [encargo.id],
+  }),
+  actor: one(user, {
+    fields: [encargoPayment.actorId],
+    references: [user.id],
+    relationName: "encargoPaymentActor",
+  }),
+  collector: one(user, {
+    fields: [encargoPayment.collectorUserId],
+    references: [user.id],
+    relationName: "encargoPaymentCollector",
+  }),
+  cashShift: one(cashShift, {
+    fields: [encargoPayment.cashShiftId],
+    references: [cashShift.id],
+  }),
+}));

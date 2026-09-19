@@ -16,12 +16,16 @@ import { useTRPC } from "@/utils/trpc";
 import {
   CONFIRMATION_LABEL,
   channelLabel,
+  formatEventTime,
   HANDOVER_LABEL,
-  PAYMENT_LABEL,
+  methodLabel,
   PaymentSummary,
   PREPARATION_LABEL,
+  paymentLabel,
+  paymentTone,
   StateBadge,
 } from "./encargo-copy";
+import { EncargoPaymentForm } from "./encargo-payment-form";
 
 export function EncargoDetail({
   basePath,
@@ -35,6 +39,7 @@ export function EncargoDetail({
     trpc.encargos.detail.queryOptions({ id: encargoId })
   );
   const listTo = basePath === "/mesera" ? "/mesera/encargos" : "/caja/encargos";
+  const canRecordPayment = basePath === "/caja";
 
   if (detailQuery.isLoading) {
     return <OrderFormSkeleton />;
@@ -62,7 +67,10 @@ export function EncargoDetail({
         <StateBadge label={CONFIRMATION_LABEL} tone="ok" />
         <StateBadge label={PREPARATION_LABEL} tone="wait" />
         <StateBadge label={HANDOVER_LABEL} tone="wait" />
-        <StateBadge label={PAYMENT_LABEL} tone="pay" />
+        <StateBadge
+          label={paymentLabel(encargo.payment.status)}
+          tone={paymentTone(encargo.payment.status)}
+        />
       </div>
       <Card>
         <CardHeader>
@@ -105,9 +113,56 @@ export function EncargoDetail({
             totalAmount={encargo.payment.totalAmount}
           />
           <p className="text-muted-foreground text-xs">
-            Confirmado. Preparación, entrega y cobro se registran en pasos
-            posteriores. Este acuerdo no reserva existencias.
+            Confirmado. Preparación y entrega se registran en pasos posteriores.
+            Este acuerdo no reserva existencias.
           </p>
+        </CardContent>
+      </Card>
+      <Card>
+        <CardHeader>
+          <CardTitle>Historial de cobros</CardTitle>
+        </CardHeader>
+        <CardContent className="grid gap-3 text-sm">
+          {encargo.payment.events.length ? (
+            encargo.payment.events.map((event) => (
+              <div className="rounded-md border px-3 py-2" key={event.id}>
+                <div className="flex justify-between gap-3">
+                  <p className="font-medium">${formatPrice(event.amount)}</p>
+                  <p>{methodLabel(event.paymentMethod)}</p>
+                </div>
+                <p className="text-muted-foreground text-xs">
+                  {event.collectionChannel === "delivery"
+                    ? `Domicilio · ${event.collectorName ?? "Recaudador"}`
+                    : "Cobro en tienda"}{" "}
+                  · {formatEventTime(event.occurredAt)}
+                </p>
+                <p className="text-muted-foreground text-xs">
+                  Registrado {formatEventTime(event.recordedAt)} ·{" "}
+                  {event.source === "admin" ? "Admin" : "Caja"}
+                  {event.reference ? ` · Ref. ${event.reference}` : ""}
+                </p>
+              </div>
+            ))
+          ) : (
+            <p className="text-muted-foreground">
+              Aún no hay adelantos ni cobros de saldo.
+            </p>
+          )}
+          {canRecordPayment && encargo.payment.balance > 0 ? (
+            <>
+              <Separator />
+              <EncargoPaymentForm
+                balance={encargo.payment.balance}
+                collectionDefault={encargo.fulfillmentChannel}
+                encargoId={encargo.id}
+              />
+            </>
+          ) : null}
+          {canRecordPayment && encargo.payment.balance === 0 ? (
+            <p className="text-muted-foreground text-xs">
+              El encargo está pagado. Los adelantos no se vuelven a cobrar.
+            </p>
+          ) : null}
         </CardContent>
       </Card>
       <Card>

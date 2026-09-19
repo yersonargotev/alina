@@ -18,6 +18,11 @@ export interface ShiftPaidOrder {
   totalAmount: number | null;
 }
 
+export interface ShiftEncargoEvent {
+  amount: number;
+  paymentMethod: string | null;
+}
+
 export interface CashShiftSummary {
   cardSales: number;
   cashSales: number;
@@ -43,39 +48,66 @@ export function orderTotal(order: ShiftPaidOrder): number {
   );
 }
 
+function addMethodAmount(
+  method: string | null,
+  amount: number,
+  buckets: {
+    cardSales: number;
+    cashSales: number;
+    otherSales: number;
+    transferSales: number;
+  }
+) {
+  if (method === "efectivo") {
+    buckets.cashSales += amount;
+    return;
+  }
+  if (method === "tarjeta") {
+    buckets.cardSales += amount;
+    return;
+  }
+  if (method === "transferencia") {
+    buckets.transferSales += amount;
+    return;
+  }
+  buckets.otherSales += amount;
+}
+
 /**
- * Groups paid orders by payment method and derives the expected cash.
+ * Groups paid table orders and encargo monetary events by payment method
+ * and derives the expected cash. Table-order count stays on `orders`.
  */
 export function summarizeShiftPayments(
   orders: ShiftPaidOrder[],
-  openingCash: number
+  openingCash: number,
+  encargoEvents: ShiftEncargoEvent[] = []
 ): CashShiftSummary {
-  let cashSales = 0;
-  let cardSales = 0;
-  let transferSales = 0;
-  let otherSales = 0;
+  const buckets = {
+    cashSales: 0,
+    cardSales: 0,
+    transferSales: 0,
+    otherSales: 0,
+  };
 
   for (const paidOrder of orders) {
-    const total = orderTotal(paidOrder);
-    if (paidOrder.paymentMethod === "efectivo") {
-      cashSales += total;
-    } else if (paidOrder.paymentMethod === "tarjeta") {
-      cardSales += total;
-    } else if (paidOrder.paymentMethod === "transferencia") {
-      transferSales += total;
-    } else {
-      otherSales += total;
-    }
+    addMethodAmount(paidOrder.paymentMethod, orderTotal(paidOrder), buckets);
+  }
+  for (const event of encargoEvents) {
+    addMethodAmount(event.paymentMethod, event.amount, buckets);
   }
 
   return {
-    cardSales,
-    cashSales,
-    expectedCash: openingCash + cashSales,
+    cardSales: buckets.cardSales,
+    cashSales: buckets.cashSales,
+    expectedCash: openingCash + buckets.cashSales,
     orderCount: orders.length,
-    otherSales,
-    totalSales: cashSales + cardSales + transferSales + otherSales,
-    transferSales,
+    otherSales: buckets.otherSales,
+    totalSales:
+      buckets.cashSales +
+      buckets.cardSales +
+      buckets.transferSales +
+      buckets.otherSales,
+    transferSales: buckets.transferSales,
   };
 }
 

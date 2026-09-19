@@ -1114,6 +1114,12 @@ export const ordersMutations = {
     .mutation(async ({ ctx, input }) => {
       const updated = await db.transaction(async (tx) => {
         const locked = await lockOrder(tx, input.orderId);
+        if (locked.kind === "encargo") {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: "Registre el cobro del encargo en el flujo de encargos",
+          });
+        }
         if (locked.status === "paid") {
           return locked;
         }

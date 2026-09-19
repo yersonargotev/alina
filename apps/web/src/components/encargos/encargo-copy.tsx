@@ -6,6 +6,41 @@ export const PREPARATION_LABEL = "Preparación pendiente";
 export const HANDOVER_LABEL = "Entrega pendiente";
 export const PAYMENT_LABEL = "Pago pendiente";
 
+export function paymentLabel(status: "unpaid" | "partial" | "paid") {
+  if (status === "paid") {
+    return "Pagado";
+  }
+  if (status === "partial") {
+    return "Pago parcial";
+  }
+  return PAYMENT_LABEL;
+}
+
+export function paymentTone(status: "unpaid" | "partial" | "paid") {
+  return status === "paid" ? "ok" : "pay";
+}
+
+export function methodLabel(method: "efectivo" | "tarjeta" | "transferencia") {
+  if (method === "tarjeta") {
+    return "Tarjeta";
+  }
+  if (method === "transferencia") {
+    return "Transferencia";
+  }
+  return "Efectivo";
+}
+
+export function formatEventTime(value: Date | string) {
+  const date = typeof value === "string" ? new Date(value) : value;
+  return date.toLocaleString("es", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
 export function money(amount: number) {
   return `$${formatPrice(amount)}`;
 }

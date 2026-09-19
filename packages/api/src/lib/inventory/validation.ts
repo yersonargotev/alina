@@ -281,3 +281,30 @@ export const encargoConfirmInput = z
     }
   });
 export type EncargoConfirmInput = z.infer<typeof encargoConfirmInput>;
+
+export const encargoPaymentInput = z
+  .object({
+    operationId: z.uuid(),
+    encargoId: z.uuid(),
+    amount: z.number().int().min(1).max(999_999_999),
+    paymentMethod: z.enum(["efectivo", "tarjeta", "transferencia"]),
+    collectionChannel: z.enum(["pickup", "delivery"]),
+    occurredAt: z.iso.datetime().optional(),
+    cashShiftId: z.uuid().optional(),
+    collectorName: z.string().trim().min(1).max(200).optional(),
+    collectorUserId: z.uuid().optional(),
+    reference: z.string().trim().max(200).optional(),
+  })
+  .superRefine((input, context) => {
+    if (input.collectionChannel !== "delivery") {
+      return;
+    }
+    if (!input.collectorName) {
+      context.addIssue({
+        code: "custom",
+        message: "Identifique a quien recauda el cobro a domicilio",
+        path: ["collectorName"],
+      });
+    }
+  });
+export type EncargoPaymentInput = z.infer<typeof encargoPaymentInput>;

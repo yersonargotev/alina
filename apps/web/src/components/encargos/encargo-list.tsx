@@ -15,9 +15,10 @@ import {
   CONFIRMATION_LABEL,
   channelLabel,
   HANDOVER_LABEL,
-  PAYMENT_LABEL,
   PaymentSummary,
   PREPARATION_LABEL,
+  paymentLabel,
+  paymentTone,
   StateBadge,
 } from "./encargo-copy";
 
@@ -69,7 +70,10 @@ export function EncargoList({ basePath }: { basePath: "/caja" | "/mesera" }) {
                       <StateBadge label={CONFIRMATION_LABEL} tone="ok" />
                       <StateBadge label={PREPARATION_LABEL} tone="wait" />
                       <StateBadge label={HANDOVER_LABEL} tone="wait" />
-                      <StateBadge label={PAYMENT_LABEL} tone="pay" />
+                      <StateBadge
+                        label={paymentLabel(row.payment.status)}
+                        tone={paymentTone(row.payment.status)}
+                      />
                     </div>
                   </CardHeader>
                   <CardContent>
