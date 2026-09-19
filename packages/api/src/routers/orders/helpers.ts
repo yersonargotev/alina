@@ -246,10 +246,12 @@ export async function insertModifiersAndDecrementStock(
   }
 }
 
-export function getTableLabel(table?: {
-  label?: string | null;
-  number?: number | null;
-}) {
+export function getTableLabel(
+  table?: {
+    label?: string | null;
+    number?: number | null;
+  } | null
+) {
   if (table?.label) {
     return table.label;
   }

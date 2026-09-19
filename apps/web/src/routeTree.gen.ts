@@ -32,18 +32,24 @@ import { Route as AdminReportesRouteImport } from './routes/admin/reportes'
 import { Route as AdminUsuariosRouteImport } from './routes/admin/usuarios'
 import { Route as CajaIndexRouteImport } from './routes/caja/index'
 import { Route as CajaCierreRouteImport } from './routes/caja/cierre'
+import { Route as CajaEncargosRouteImport } from './routes/caja/encargos'
 import { Route as CajaHistorialRouteImport } from './routes/caja/historial'
 import { Route as CajaInventarioRouteImport } from './routes/caja/inventario'
+import { Route as CajaNuevoEncargoRouteImport } from './routes/caja/nuevo-encargo'
 import { Route as CajaPorcionesRouteImport } from './routes/caja/porciones'
 import { Route as CocinaIndexRouteImport } from './routes/cocina/index'
 import { Route as CocinaInventarioRouteImport } from './routes/cocina/inventario'
 import { Route as CocinaPorcionesRouteImport } from './routes/cocina/porciones'
 import { Route as CocinaProduccionRouteImport } from './routes/cocina/produccion'
 import { Route as MeseraIndexRouteImport } from './routes/mesera/index'
+import { Route as MeseraEncargosRouteImport } from './routes/mesera/encargos'
 import { Route as MeseraInventarioRouteImport } from './routes/mesera/inventario'
+import { Route as MeseraNuevoEncargoRouteImport } from './routes/mesera/nuevo-encargo'
 import { Route as MeseraNuevoPedidoRouteImport } from './routes/mesera/nuevo-pedido'
 import { Route as TrpcSplatRouteImport } from './routes/trpc/$'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
+import { Route as CajaEncargoEncargoIdRouteImport } from './routes/caja/encargo.$encargoId'
+import { Route as MeseraEncargoEncargoIdRouteImport } from './routes/mesera/encargo.$encargoId'
 import { Route as MeseraMesaTableIdRouteImport } from './routes/mesera/mesa.$tableId'
 
 const IndexRoute = IndexRouteImport.update({
@@ -161,6 +167,11 @@ const CajaCierreRoute = CajaCierreRouteImport.update({
   path: '/cierre',
   getParentRoute: () => CajaRouteRoute,
 } as any)
+const CajaEncargosRoute = CajaEncargosRouteImport.update({
+  id: '/encargos',
+  path: '/encargos',
+  getParentRoute: () => CajaRouteRoute,
+} as any)
 const CajaHistorialRoute = CajaHistorialRouteImport.update({
   id: '/historial',
   path: '/historial',
@@ -169,6 +180,11 @@ const CajaHistorialRoute = CajaHistorialRouteImport.update({
 const CajaInventarioRoute = CajaInventarioRouteImport.update({
   id: '/inventario',
   path: '/inventario',
+  getParentRoute: () => CajaRouteRoute,
+} as any)
+const CajaNuevoEncargoRoute = CajaNuevoEncargoRouteImport.update({
+  id: '/nuevo-encargo',
+  path: '/nuevo-encargo',
   getParentRoute: () => CajaRouteRoute,
 } as any)
 const CajaPorcionesRoute = CajaPorcionesRouteImport.update({
@@ -201,9 +217,19 @@ const MeseraIndexRoute = MeseraIndexRouteImport.update({
   path: '/',
   getParentRoute: () => MeseraRouteRoute,
 } as any)
+const MeseraEncargosRoute = MeseraEncargosRouteImport.update({
+  id: '/encargos',
+  path: '/encargos',
+  getParentRoute: () => MeseraRouteRoute,
+} as any)
 const MeseraInventarioRoute = MeseraInventarioRouteImport.update({
   id: '/inventario',
   path: '/inventario',
+  getParentRoute: () => MeseraRouteRoute,
+} as any)
+const MeseraNuevoEncargoRoute = MeseraNuevoEncargoRouteImport.update({
+  id: '/nuevo-encargo',
+  path: '/nuevo-encargo',
   getParentRoute: () => MeseraRouteRoute,
 } as any)
 const MeseraNuevoPedidoRoute = MeseraNuevoPedidoRouteImport.update({
@@ -220,6 +246,16 @@ const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
   id: '/api/auth/$',
   path: '/api/auth/$',
   getParentRoute: () => rootRouteImport,
+} as any)
+const CajaEncargoEncargoIdRoute = CajaEncargoEncargoIdRouteImport.update({
+  id: '/encargo/$encargoId',
+  path: '/encargo/$encargoId',
+  getParentRoute: () => CajaRouteRoute,
+} as any)
+const MeseraEncargoEncargoIdRoute = MeseraEncargoEncargoIdRouteImport.update({
+  id: '/encargo/$encargoId',
+  path: '/encargo/$encargoId',
+  getParentRoute: () => MeseraRouteRoute,
 } as any)
 const MeseraMesaTableIdRoute = MeseraMesaTableIdRouteImport.update({
   id: '/mesa/$tableId',
@@ -249,13 +285,17 @@ export interface FileRoutesByFullPath {
   '/admin/reportes': typeof AdminReportesRoute
   '/admin/usuarios': typeof AdminUsuariosRoute
   '/caja/cierre': typeof CajaCierreRoute
+  '/caja/encargos': typeof CajaEncargosRoute
   '/caja/historial': typeof CajaHistorialRoute
   '/caja/inventario': typeof CajaInventarioRoute
+  '/caja/nuevo-encargo': typeof CajaNuevoEncargoRoute
   '/caja/porciones': typeof CajaPorcionesRoute
   '/cocina/inventario': typeof CocinaInventarioRoute
   '/cocina/porciones': typeof CocinaPorcionesRoute
   '/cocina/produccion': typeof CocinaProduccionRoute
+  '/mesera/encargos': typeof MeseraEncargosRoute
   '/mesera/inventario': typeof MeseraInventarioRoute
+  '/mesera/nuevo-encargo': typeof MeseraNuevoEncargoRoute
   '/mesera/nuevo-pedido': typeof MeseraNuevoPedidoRoute
   '/trpc/$': typeof TrpcSplatRoute
   '/admin/': typeof AdminIndexRoute
@@ -263,6 +303,8 @@ export interface FileRoutesByFullPath {
   '/cocina/': typeof CocinaIndexRoute
   '/mesera/': typeof MeseraIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/caja/encargo/$encargoId': typeof CajaEncargoEncargoIdRoute
+  '/mesera/encargo/$encargoId': typeof MeseraEncargoEncargoIdRoute
   '/mesera/mesa/$tableId': typeof MeseraMesaTableIdRoute
 }
 export interface FileRoutesByTo {
@@ -283,13 +325,17 @@ export interface FileRoutesByTo {
   '/admin/reportes': typeof AdminReportesRoute
   '/admin/usuarios': typeof AdminUsuariosRoute
   '/caja/cierre': typeof CajaCierreRoute
+  '/caja/encargos': typeof CajaEncargosRoute
   '/caja/historial': typeof CajaHistorialRoute
   '/caja/inventario': typeof CajaInventarioRoute
+  '/caja/nuevo-encargo': typeof CajaNuevoEncargoRoute
   '/caja/porciones': typeof CajaPorcionesRoute
   '/cocina/inventario': typeof CocinaInventarioRoute
   '/cocina/porciones': typeof CocinaPorcionesRoute
   '/cocina/produccion': typeof CocinaProduccionRoute
+  '/mesera/encargos': typeof MeseraEncargosRoute
   '/mesera/inventario': typeof MeseraInventarioRoute
+  '/mesera/nuevo-encargo': typeof MeseraNuevoEncargoRoute
   '/mesera/nuevo-pedido': typeof MeseraNuevoPedidoRoute
   '/trpc/$': typeof TrpcSplatRoute
   '/admin': typeof AdminIndexRoute
@@ -297,6 +343,8 @@ export interface FileRoutesByTo {
   '/cocina': typeof CocinaIndexRoute
   '/mesera': typeof MeseraIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/caja/encargo/$encargoId': typeof CajaEncargoEncargoIdRoute
+  '/mesera/encargo/$encargoId': typeof MeseraEncargoEncargoIdRoute
   '/mesera/mesa/$tableId': typeof MeseraMesaTableIdRoute
 }
 export interface FileRoutesById {
@@ -322,13 +370,17 @@ export interface FileRoutesById {
   '/admin/reportes': typeof AdminReportesRoute
   '/admin/usuarios': typeof AdminUsuariosRoute
   '/caja/cierre': typeof CajaCierreRoute
+  '/caja/encargos': typeof CajaEncargosRoute
   '/caja/historial': typeof CajaHistorialRoute
   '/caja/inventario': typeof CajaInventarioRoute
+  '/caja/nuevo-encargo': typeof CajaNuevoEncargoRoute
   '/caja/porciones': typeof CajaPorcionesRoute
   '/cocina/inventario': typeof CocinaInventarioRoute
   '/cocina/porciones': typeof CocinaPorcionesRoute
   '/cocina/produccion': typeof CocinaProduccionRoute
+  '/mesera/encargos': typeof MeseraEncargosRoute
   '/mesera/inventario': typeof MeseraInventarioRoute
+  '/mesera/nuevo-encargo': typeof MeseraNuevoEncargoRoute
   '/mesera/nuevo-pedido': typeof MeseraNuevoPedidoRoute
   '/trpc/$': typeof TrpcSplatRoute
   '/admin/': typeof AdminIndexRoute
@@ -336,6 +388,8 @@ export interface FileRoutesById {
   '/cocina/': typeof CocinaIndexRoute
   '/mesera/': typeof MeseraIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/caja/encargo/$encargoId': typeof CajaEncargoEncargoIdRoute
+  '/mesera/encargo/$encargoId': typeof MeseraEncargoEncargoIdRoute
   '/mesera/mesa/$tableId': typeof MeseraMesaTableIdRoute
 }
 export interface FileRouteTypes {
@@ -362,13 +416,17 @@ export interface FileRouteTypes {
     | '/admin/reportes'
     | '/admin/usuarios'
     | '/caja/cierre'
+    | '/caja/encargos'
     | '/caja/historial'
     | '/caja/inventario'
+    | '/caja/nuevo-encargo'
     | '/caja/porciones'
     | '/cocina/inventario'
     | '/cocina/porciones'
     | '/cocina/produccion'
+    | '/mesera/encargos'
     | '/mesera/inventario'
+    | '/mesera/nuevo-encargo'
     | '/mesera/nuevo-pedido'
     | '/trpc/$'
     | '/admin/'
@@ -376,6 +434,8 @@ export interface FileRouteTypes {
     | '/cocina/'
     | '/mesera/'
     | '/api/auth/$'
+    | '/caja/encargo/$encargoId'
+    | '/mesera/encargo/$encargoId'
     | '/mesera/mesa/$tableId'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -396,13 +456,17 @@ export interface FileRouteTypes {
     | '/admin/reportes'
     | '/admin/usuarios'
     | '/caja/cierre'
+    | '/caja/encargos'
     | '/caja/historial'
     | '/caja/inventario'
+    | '/caja/nuevo-encargo'
     | '/caja/porciones'
     | '/cocina/inventario'
     | '/cocina/porciones'
     | '/cocina/produccion'
+    | '/mesera/encargos'
     | '/mesera/inventario'
+    | '/mesera/nuevo-encargo'
     | '/mesera/nuevo-pedido'
     | '/trpc/$'
     | '/admin'
@@ -410,6 +474,8 @@ export interface FileRouteTypes {
     | '/cocina'
     | '/mesera'
     | '/api/auth/$'
+    | '/caja/encargo/$encargoId'
+    | '/mesera/encargo/$encargoId'
     | '/mesera/mesa/$tableId'
   id:
     | '__root__'
@@ -434,13 +500,17 @@ export interface FileRouteTypes {
     | '/admin/reportes'
     | '/admin/usuarios'
     | '/caja/cierre'
+    | '/caja/encargos'
     | '/caja/historial'
     | '/caja/inventario'
+    | '/caja/nuevo-encargo'
     | '/caja/porciones'
     | '/cocina/inventario'
     | '/cocina/porciones'
     | '/cocina/produccion'
+    | '/mesera/encargos'
     | '/mesera/inventario'
+    | '/mesera/nuevo-encargo'
     | '/mesera/nuevo-pedido'
     | '/trpc/$'
     | '/admin/'
@@ -448,6 +518,8 @@ export interface FileRouteTypes {
     | '/cocina/'
     | '/mesera/'
     | '/api/auth/$'
+    | '/caja/encargo/$encargoId'
+    | '/mesera/encargo/$encargoId'
     | '/mesera/mesa/$tableId'
   fileRoutesById: FileRoutesById
 }
@@ -628,6 +700,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof CajaCierreRouteImport
       parentRoute: typeof CajaRouteRoute
     }
+    '/caja/encargos': {
+      id: '/caja/encargos'
+      path: '/encargos'
+      fullPath: '/caja/encargos'
+      preLoaderRoute: typeof CajaEncargosRouteImport
+      parentRoute: typeof CajaRouteRoute
+    }
     '/caja/historial': {
       id: '/caja/historial'
       path: '/historial'
@@ -640,6 +719,13 @@ declare module '@tanstack/react-router' {
       path: '/inventario'
       fullPath: '/caja/inventario'
       preLoaderRoute: typeof CajaInventarioRouteImport
+      parentRoute: typeof CajaRouteRoute
+    }
+    '/caja/nuevo-encargo': {
+      id: '/caja/nuevo-encargo'
+      path: '/nuevo-encargo'
+      fullPath: '/caja/nuevo-encargo'
+      preLoaderRoute: typeof CajaNuevoEncargoRouteImport
       parentRoute: typeof CajaRouteRoute
     }
     '/caja/porciones': {
@@ -684,11 +770,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof MeseraIndexRouteImport
       parentRoute: typeof MeseraRouteRoute
     }
+    '/mesera/encargos': {
+      id: '/mesera/encargos'
+      path: '/encargos'
+      fullPath: '/mesera/encargos'
+      preLoaderRoute: typeof MeseraEncargosRouteImport
+      parentRoute: typeof MeseraRouteRoute
+    }
     '/mesera/inventario': {
       id: '/mesera/inventario'
       path: '/inventario'
       fullPath: '/mesera/inventario'
       preLoaderRoute: typeof MeseraInventarioRouteImport
+      parentRoute: typeof MeseraRouteRoute
+    }
+    '/mesera/nuevo-encargo': {
+      id: '/mesera/nuevo-encargo'
+      path: '/nuevo-encargo'
+      fullPath: '/mesera/nuevo-encargo'
+      preLoaderRoute: typeof MeseraNuevoEncargoRouteImport
       parentRoute: typeof MeseraRouteRoute
     }
     '/mesera/nuevo-pedido': {
@@ -711,6 +811,20 @@ declare module '@tanstack/react-router' {
       fullPath: '/api/auth/$'
       preLoaderRoute: typeof ApiAuthSplatRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/caja/encargo/$encargoId': {
+      id: '/caja/encargo/$encargoId'
+      path: '/encargo/$encargoId'
+      fullPath: '/caja/encargo/$encargoId'
+      preLoaderRoute: typeof CajaEncargoEncargoIdRouteImport
+      parentRoute: typeof CajaRouteRoute
+    }
+    '/mesera/encargo/$encargoId': {
+      id: '/mesera/encargo/$encargoId'
+      path: '/encargo/$encargoId'
+      fullPath: '/mesera/encargo/$encargoId'
+      preLoaderRoute: typeof MeseraEncargoEncargoIdRouteImport
+      parentRoute: typeof MeseraRouteRoute
     }
     '/mesera/mesa/$tableId': {
       id: '/mesera/mesa/$tableId'
@@ -758,18 +872,24 @@ const AdminRouteRouteWithChildren = AdminRouteRoute._addFileChildren(
 
 interface CajaRouteRouteChildren {
   CajaCierreRoute: typeof CajaCierreRoute
+  CajaEncargosRoute: typeof CajaEncargosRoute
   CajaHistorialRoute: typeof CajaHistorialRoute
   CajaInventarioRoute: typeof CajaInventarioRoute
+  CajaNuevoEncargoRoute: typeof CajaNuevoEncargoRoute
   CajaPorcionesRoute: typeof CajaPorcionesRoute
   CajaIndexRoute: typeof CajaIndexRoute
+  CajaEncargoEncargoIdRoute: typeof CajaEncargoEncargoIdRoute
 }
 
 const CajaRouteRouteChildren: CajaRouteRouteChildren = {
   CajaCierreRoute: CajaCierreRoute,
+  CajaEncargosRoute: CajaEncargosRoute,
   CajaHistorialRoute: CajaHistorialRoute,
   CajaInventarioRoute: CajaInventarioRoute,
+  CajaNuevoEncargoRoute: CajaNuevoEncargoRoute,
   CajaPorcionesRoute: CajaPorcionesRoute,
   CajaIndexRoute: CajaIndexRoute,
+  CajaEncargoEncargoIdRoute: CajaEncargoEncargoIdRoute,
 }
 
 const CajaRouteRouteWithChildren = CajaRouteRoute._addFileChildren(
@@ -795,16 +915,22 @@ const CocinaRouteRouteWithChildren = CocinaRouteRoute._addFileChildren(
 )
 
 interface MeseraRouteRouteChildren {
+  MeseraEncargosRoute: typeof MeseraEncargosRoute
   MeseraInventarioRoute: typeof MeseraInventarioRoute
+  MeseraNuevoEncargoRoute: typeof MeseraNuevoEncargoRoute
   MeseraNuevoPedidoRoute: typeof MeseraNuevoPedidoRoute
   MeseraIndexRoute: typeof MeseraIndexRoute
+  MeseraEncargoEncargoIdRoute: typeof MeseraEncargoEncargoIdRoute
   MeseraMesaTableIdRoute: typeof MeseraMesaTableIdRoute
 }
 
 const MeseraRouteRouteChildren: MeseraRouteRouteChildren = {
+  MeseraEncargosRoute: MeseraEncargosRoute,
   MeseraInventarioRoute: MeseraInventarioRoute,
+  MeseraNuevoEncargoRoute: MeseraNuevoEncargoRoute,
   MeseraNuevoPedidoRoute: MeseraNuevoPedidoRoute,
   MeseraIndexRoute: MeseraIndexRoute,
+  MeseraEncargoEncargoIdRoute: MeseraEncargoEncargoIdRoute,
   MeseraMesaTableIdRoute: MeseraMesaTableIdRoute,
 }
 

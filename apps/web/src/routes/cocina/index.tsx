@@ -298,7 +298,12 @@ function KitchenOrderCard({
   onReady: (itemId: string) => void;
   order: KitchenBoardOrder;
 }) {
-  const tableLabel = order.table.label ?? `Mesa ${order.table.number}`;
+  let tableLabel = "Mesa";
+  if (order.table?.label) {
+    tableLabel = order.table.label;
+  } else if (order.table) {
+    tableLabel = `Mesa ${order.table.number}`;
+  }
   const elapsed = getElapsedTime(order.createdAt);
   const elapsedColor = getElapsedColor(order.createdAt);
 

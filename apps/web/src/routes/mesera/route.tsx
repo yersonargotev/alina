@@ -12,7 +12,14 @@ import {
   Outlet,
   useMatches,
 } from "@tanstack/react-router";
-import { ClipboardList, Grid3X3, LogOut, Menu, Package } from "lucide-react";
+import {
+  CalendarClock,
+  ClipboardList,
+  Grid3X3,
+  LogOut,
+  Menu,
+  Package,
+} from "lucide-react";
 import { useState } from "react";
 
 import { NotificationBell } from "@/components/notification-bell";
@@ -40,6 +47,12 @@ const NAV_LINKS = [
     to: "/mesera/nuevo-pedido",
     label: "Nuevo Pedido",
     icon: ClipboardList,
+    exact: false,
+  },
+  {
+    to: "/mesera/encargos",
+    label: "Encargos",
+    icon: CalendarClock,
     exact: false,
   },
 ] as const;

@@ -27,7 +27,7 @@ export interface KitchenBoardOrder {
   table: {
     label: string | null;
     number: number;
-  };
+  } | null;
   waitress: {
     name: string;
   };

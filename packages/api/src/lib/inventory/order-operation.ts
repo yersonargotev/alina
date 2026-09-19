@@ -24,6 +24,7 @@ const line = z.object({
 export const createdSnapshot = z.object({
   id: z.string(),
   tableId: z.string(),
+  kind: z.enum(["table", "encargo"]).default("table"),
   status: z.enum([
     "pending",
     "in_progress",
