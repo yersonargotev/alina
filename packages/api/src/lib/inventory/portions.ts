@@ -72,7 +72,7 @@ export interface ConversionProjection {
   sourceLotLabel: string | null;
   sourceProductId: string | null;
   sourceQuantity: string;
-  valuationStatus: "complete" | "incomplete";
+  valuationStatus?: "complete" | "incomplete";
 }
 
 export interface PortionPolicyProjection {
@@ -211,8 +211,9 @@ function withCosts(
   return {
     ...projection,
     consumedValue: undefined,
-    outputValue: undefined,
     lossValue: undefined,
+    outputValue: undefined,
+    valuationStatus: undefined,
     outputs: projection.outputs.map((row) => ({
       ...row,
       unitCost: undefined,

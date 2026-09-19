@@ -84,7 +84,7 @@ function ProductionCard({
               ? displayQuantity(production.outputQuantity)
               : "Pendiente"}
           </p>
-          {production.valuationStatus === "incomplete" ? (
+          {isAdmin && production.valuationStatus === "incomplete" ? (
             <p>Valoración incompleta</p>
           ) : null}
           {isAdmin && production.consumedValue ? (

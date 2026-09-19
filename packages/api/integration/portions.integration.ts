@@ -656,11 +656,13 @@ test("operators see conversion quantities while costs stay admin-only", async ()
   });
   expect(converted.consumedValue).toBeUndefined();
   expect(converted.outputValue).toBeUndefined();
+  expect(converted.valuationStatus).toBeUndefined();
   expect(JSON.stringify(converted)).not.toContain("30.0000000000");
   const cajaView = await caja.inventory.conversion({ id: converted.id });
   expect(cajaView.actualYield).toBe("5.000000");
   expect(cajaView.remainingOutputQuantity).toBe("5.000000");
   expect(cajaView.consumedValue).toBeUndefined();
+  expect(cajaView.valuationStatus).toBeUndefined();
   const adminView = await admin.inventory.conversion({ id: converted.id });
   expect(adminView.consumedValue).toBe("30.0000000000");
   await expect(mesera.inventory.conversions()).rejects.toMatchObject({

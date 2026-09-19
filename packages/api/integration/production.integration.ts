@@ -146,6 +146,7 @@ test("completed production posts inputs and actual output atomically", async () 
     quantity: "8.000000",
   });
   expect(recorded.consumedValue).toBeUndefined();
+  expect(recorded.valuationStatus).toBeUndefined();
   expect(recorded.outputs[0]?.quantity).toBe("2.000000");
   const adminView = await admin.inventory.production({ id: recorded.id });
   expect(adminView.consumedValue).toBe("80.0000000000");

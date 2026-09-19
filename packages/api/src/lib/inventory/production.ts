@@ -98,7 +98,7 @@ export interface ProductionProjection {
   recordedAt: Date;
   status: "in_progress" | "completed";
   theoreticalOutput: string;
-  valuationStatus: "complete" | "incomplete";
+  valuationStatus?: "complete" | "incomplete";
 }
 
 async function lockLot(
@@ -659,8 +659,9 @@ function withCosts(
   return {
     ...projection,
     consumedValue: undefined,
-    outputValue: undefined,
     lossValue: undefined,
+    outputValue: undefined,
+    valuationStatus: undefined,
     inputs: projection.inputs.map((row) => ({
       ...row,
       unitCost: undefined,

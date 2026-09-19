@@ -85,7 +85,7 @@ function ConversionCard({
               {displayQuantity(conversion.configuredYield)} por unidad
             </p>
           ) : null}
-          {conversion.valuationStatus === "incomplete" ? (
+          {isAdmin && conversion.valuationStatus === "incomplete" ? (
             <p>Valoración incompleta</p>
           ) : null}
           {isAdmin && conversion.consumedValue ? (
