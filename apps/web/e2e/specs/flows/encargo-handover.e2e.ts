@@ -281,9 +281,7 @@ test("caja revises a paid pickup and executes the resulting refund", async ({
   await expect(page.getByText("Antes y después")).toBeVisible();
   await page.getByRole("button", { name: "Aceptar revisión" }).click();
   await expect(page.getByText("Revisión aceptada")).toBeVisible();
-  await expect(
-    page.getByRole("heading", { name: "Autorizaciones y liquidación" })
-  ).toBeVisible();
+  await expect(page.getByText("Autorizaciones y liquidación")).toBeVisible();
   await page
     .locator("#encargo-authorize-reason")
     .fill("Sobró una unidad después del cobro");
