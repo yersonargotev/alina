@@ -281,9 +281,16 @@ test("caja revises a paid pickup and executes the resulting refund", async ({
   await expect(page.getByText("Antes y después")).toBeVisible();
   await page.getByRole("button", { name: "Aceptar revisión" }).click();
   await expect(page.getByText("Revisión aceptada")).toBeVisible();
-
-  await page.getByLabel("Motivo").fill("Sobró una unidad después del cobro");
+  await expect(
+    page.getByRole("heading", { name: "Autorizaciones y liquidación" })
+  ).toBeVisible();
+  await page
+    .locator("#encargo-authorize-reason")
+    .fill("Sobró una unidad después del cobro");
   await page.getByRole("button", { name: "Actualizar autorización" }).click();
+  await expect(
+    page.getByText("Autorización actualizada. Caja debe ejecutarla.")
+  ).toBeVisible();
   await expect(page.getByText("Pendiente de caja")).toBeVisible();
   await page.getByRole("button", { name: "Ejecutar devolución" }).click();
   await expect(page.getByText("Devolución ejecutada")).toBeVisible();
