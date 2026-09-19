@@ -16,7 +16,8 @@ import {
   CONFIRMATION_LABEL,
   channelLabel,
   EXCESS_LABEL,
-  HANDOVER_LABEL,
+  handoverLabel,
+  handoverTone,
   PaymentSummary,
   paymentLabel,
   paymentTone,
@@ -29,11 +30,13 @@ import {
 
 function EncargoStateBadges({
   cancellation,
+  handover,
   payment,
   preparation,
   refundAuthorization,
 }: {
   cancellation: { status: "active" | "cancelled" };
+  handover: { status: "pending" | "dispatched" | "completed" };
   payment: {
     excessAmount: number;
     retainedAmount: number;
@@ -70,7 +73,12 @@ function EncargoStateBadges({
           tone={preparationTone(preparation.status, preparation.covered)}
         />
       )}
-      {cancelled ? null : <StateBadge label={HANDOVER_LABEL} tone="wait" />}
+      {cancelled ? null : (
+        <StateBadge
+          label={handoverLabel(handover.status)}
+          tone={handoverTone(handover.status)}
+        />
+      )}
       {moneyBadge}
     </div>
   );
@@ -135,6 +143,7 @@ export function EncargoList({
                     </div>
                     <EncargoStateBadges
                       cancellation={row.cancellation}
+                      handover={row.handover}
                       payment={row.payment}
                       preparation={row.preparation}
                       refundAuthorization={row.refundAuthorization}

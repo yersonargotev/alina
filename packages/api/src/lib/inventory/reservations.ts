@@ -476,6 +476,59 @@ export async function consumeOrderItems(
   }
 }
 
+export async function consumeEligibleReservations(
+  tx: InventoryTransaction,
+  targets: Array<{ itemId: string; orderItemId: string }>,
+  actorId: string
+) {
+  if (!targets.length) {
+    return;
+  }
+  const allowed = new Set(
+    targets.map((row) => `${row.orderItemId}:${row.itemId}`)
+  );
+  const orderItemIds = [...new Set(targets.map((row) => row.orderItemId))];
+  for (const itemId of [...new Set(targets.map((row) => row.itemId))].sort()) {
+    let item = await lockStockItem(tx, itemId);
+    await repairCommitments(tx, itemId, actorId);
+    const current = await tx
+      .select()
+      .from(stockReservation)
+      .where(
+        and(
+          eq(stockReservation.itemId, itemId),
+          inArray(stockReservation.orderItemId, orderItemIds),
+          inArray(stockReservation.status, ["active", "shortage"])
+        )
+      );
+    const eligible = current.filter((row) =>
+      allowed.has(`${row.orderItemId}:${row.itemId}`)
+    );
+    if (eligible.some((row) => row.status === "shortage")) {
+      conflict("Stock elegible insuficiente para entregar");
+    }
+    const asOf = businessDate();
+    const active = eligible.filter((row) => row.status === "active");
+    for (const reservation of active) {
+      if (!item.lotTracked) {
+        item = await consumeAllocation(tx, item, reservation, actorId);
+        continue;
+      }
+      if (!reservation.lotId) {
+        conflict("Stock elegible insuficiente para entregar");
+      }
+      const [lot] = await tx
+        .select()
+        .from(stockLot)
+        .where(eq(stockLot.id, reservation.lotId));
+      if (!lot || lotEligibility(item, lot, asOf) !== "eligible") {
+        conflict("Stock elegible insuficiente para entregar");
+      }
+      item = await consumeAllocation(tx, item, reservation, actorId);
+    }
+  }
+}
+
 async function consumeAllocation(
   tx: InventoryTransaction,
   item: typeof stockItem.$inferSelect,

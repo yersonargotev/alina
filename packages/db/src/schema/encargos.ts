@@ -27,7 +27,8 @@ export type EncargoPreparationStatus =
   | "scheduled"
   | "in_progress"
   | "ready";
-export type EncargoHandoverStatus = "pending";
+export type EncargoHandoverStatus = "pending" | "dispatched" | "completed";
+export type EncargoHandoverKind = "dispatch" | "complete";
 export type EncargoPaymentStatus = "unpaid" | "partial" | "paid";
 export type EncargoPaymentKind = "payment" | "refund";
 export type EncargoPaymentMethod = "efectivo" | "tarjeta" | "transferencia";
@@ -163,6 +164,10 @@ export const encargo = pgTable(
     cancelledAt: timestamp("cancelled_at", { withTimezone: true }),
     cancelledBy: text("cancelled_by").references(() => user.id),
     cancellationReason: text("cancellation_reason"),
+    dispatchedAt: timestamp("dispatched_at", { withTimezone: true }),
+    dispatchedBy: text("dispatched_by").references(() => user.id),
+    completedAt: timestamp("completed_at", { withTimezone: true }),
+    completedBy: text("completed_by").references(() => user.id),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .default(sql`clock_timestamp()`),
@@ -289,6 +294,35 @@ export const encargoRefundAuthorization = pgTable(
   ]
 ).enableRLS();
 
+export const encargoHandoverEvent = pgTable(
+  "encargo_handover_event",
+  {
+    id: text("id").primaryKey(),
+    encargoId: text("encargo_id")
+      .notNull()
+      .references(() => encargo.id),
+    kind: text("kind").$type<EncargoHandoverKind>().notNull(),
+    operationId: text("operation_id").notNull(),
+    actorId: text("actor_id")
+      .notNull()
+      .references(() => user.id),
+    occurredAt: timestamp("occurred_at", { withTimezone: true })
+      .notNull()
+      .default(sql`clock_timestamp()`),
+    notes: text("notes"),
+  },
+  (table) => [
+    index("encargo_handover_event_encargo_idx").on(table.encargoId),
+    uniqueIndex("encargo_handover_event_operation_idx").on(table.operationId),
+    uniqueIndex("encargo_handover_event_complete_idx")
+      .on(table.encargoId)
+      .where(sql`${table.kind} = 'complete'`),
+    uniqueIndex("encargo_handover_event_dispatch_idx")
+      .on(table.encargoId)
+      .where(sql`${table.kind} = 'dispatch'`),
+  ]
+).enableRLS();
+
 export const encargoDisposition = pgTable(
   "encargo_disposition",
   {
@@ -385,7 +419,22 @@ export const encargoRelations = relations(encargo, ({ one, many }) => ({
   payments: many(encargoPayment),
   refundAuthorizations: many(encargoRefundAuthorization),
   dispositions: many(encargoDisposition),
+  handoverEvents: many(encargoHandoverEvent),
 }));
+
+export const encargoHandoverEventRelations = relations(
+  encargoHandoverEvent,
+  ({ one }) => ({
+    encargo: one(encargo, {
+      fields: [encargoHandoverEvent.encargoId],
+      references: [encargo.id],
+    }),
+    actor: one(user, {
+      fields: [encargoHandoverEvent.actorId],
+      references: [user.id],
+    }),
+  })
+);
 
 export const encargoAgreementRevisionRelations = relations(
   encargoAgreementRevision,

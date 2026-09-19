@@ -12,7 +12,13 @@ import { TRPCError } from "@trpc/server";
 import { asc, eq, inArray } from "drizzle-orm";
 import { Exact, quantityString } from "./decimal";
 import { aggregateDemand, compatibilityIdentity } from "./demand";
-import { encargoSnapshot, lockEncargo, projectEncargoTx } from "./encargos";
+import {
+  assertNotInTransit,
+  encargoSnapshot,
+  handoverConflict,
+  lockEncargo,
+  projectEncargoTx,
+} from "./encargos";
 import { type InventoryTransaction, lockStockItem } from "./operations";
 import {
   beginOrderOperation,
@@ -348,6 +354,7 @@ async function scheduleEncargoTx(
   if (row.cancelledAt) {
     conflict("El encargo está cancelado");
   }
+  assertNotInTransit(row);
   if (row.preparationStatus !== "pending") {
     conflict("El encargo ya está programado");
   }
@@ -430,6 +437,7 @@ async function revalidateEncargoTx(
   if (row.cancelledAt) {
     conflict("El encargo está cancelado");
   }
+  handoverConflict(row);
   if (row.preparationStatus === "pending") {
     conflict("El encargo aún no está programado");
   }
@@ -473,6 +481,7 @@ async function requireScheduledLine(
   if (row.cancelledAt) {
     conflict("El encargo está cancelado");
   }
+  assertNotInTransit(row);
   if (row.preparationStatus === "pending") {
     conflict("El encargo aún no está programado");
   }

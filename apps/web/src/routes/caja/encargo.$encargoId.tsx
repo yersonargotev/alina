@@ -12,6 +12,8 @@ function CajaEncargoDetail() {
     <EncargoDetail
       basePath="/caja"
       canAuthorizeRefund={userRole === "admin"}
+      canCompleteHandover={userRole === "admin"}
+      canDispatch={userRole === "admin"}
       canExecuteRefund
       encargoId={encargoId}
     />

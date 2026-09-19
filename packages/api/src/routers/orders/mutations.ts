@@ -70,6 +70,16 @@ export const orderItemInput = z.object({
   modifiers: z.array(z.object({ modifierId: z.string().uuid() })).optional(),
 });
 
+function rejectEncargoTableHandover(kind: string) {
+  if (kind === "encargo") {
+    throw new TRPCError({
+      code: "CONFLICT",
+      message:
+        "La entrega del encargo se completa en el flujo de encargos. El despacho no prueba el pago ni la recepción.",
+    });
+  }
+}
+
 /** Fetch and validate products from a list of item inputs. */
 async function fetchAndValidateProducts(
   items: Array<{ productId: string }>,
@@ -760,6 +770,7 @@ export const ordersMutations = {
           return deliveredOrderSnapshot.parse(previous);
         }
         const locked = await lockOrder(tx, input.orderId);
+        rejectEncargoTableHandover(locked.kind);
         const existingOrder = await tx.query.order.findFirst({
           where: eq(order.id, input.orderId),
           with: { table: true, items: { where: isNull(orderItem.removedAt) } },
@@ -888,6 +899,7 @@ export const ordersMutations = {
           return deliveredItemsSnapshot.parse(previous);
         }
         const locked = await lockOrder(tx, input.orderId);
+        rejectEncargoTableHandover(locked.kind);
         const existingOrder = await tx.query.order.findFirst({
           where: eq(order.id, input.orderId),
           with: { table: true, items: { where: isNull(orderItem.removedAt) } },
@@ -1048,6 +1060,7 @@ export const ordersMutations = {
 
       const result = await db.transaction(async (tx) => {
         const locked = await lockOrder(tx, input.orderId);
+        rejectEncargoTableHandover(locked.kind);
         if (locked.status === "cancelled" || locked.status === "paid") {
           throw new TRPCError({ code: "CONFLICT", message: "Orden cerrada" });
         }

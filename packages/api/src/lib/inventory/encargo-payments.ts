@@ -64,6 +64,9 @@ async function recordEncargoPaymentTx(
   if (row.cancelledAt) {
     invalid("El encargo está cancelado");
   }
+  if (row.handoverStatus === "completed") {
+    invalid("El encargo ya fue entregado al cliente");
+  }
   const shift = await lockOpenCashShift(tx, input.cashShiftId);
   const events = await tx
     .select({ amount: encargoPayment.amount, kind: encargoPayment.kind })

@@ -12,6 +12,7 @@ import { applyPreparedChanges, preparedLineIds } from "./encargo-disposition";
 import { lockOpenCashShift, paymentSource } from "./encargo-payments";
 import {
   encargoSnapshot,
+  handoverConflict,
   lockEncargo,
   monetaryTotals,
   paymentStatus,
@@ -188,6 +189,7 @@ async function cancelUnpreparedTx(
   if (row.cancelledAt) {
     conflict("El encargo ya está cancelado");
   }
+  handoverConflict(row);
   const snapshot = await projectEncargoTx(tx, row);
   assertUnprepared(snapshot);
   const events = await loadEvents(tx, row.id);
@@ -273,6 +275,7 @@ async function cancelPreparedTx(
   if (row.cancelledAt) {
     conflict("El encargo ya está cancelado");
   }
+  handoverConflict(row);
   const snapshot = await projectEncargoTx(tx, row);
   const prepared = preparedLineIds(snapshot);
   if (!prepared.size) {
@@ -374,6 +377,9 @@ async function authorizeRefundTx(
   if (!row) {
     throw new Error("Encargo lock returned no row");
   }
+  if (row.handoverStatus === "completed") {
+    conflict("El encargo ya fue entregado al cliente");
+  }
   const snapshot = await projectEncargoTx(tx, row);
   const events = await loadEvents(tx, row.id);
   const { collectedAmount, refundedAmount } = monetaryTotals(events);
@@ -444,6 +450,9 @@ async function executeRefundTx(
   }
   const row = await lockEncargo(tx, preview.encargoId);
   await lockOrder(tx, row.orderId);
+  if (row.handoverStatus === "completed") {
+    conflict("El encargo ya fue entregado al cliente");
+  }
   const [authorization] = await tx
     .select()
     .from(encargoRefundAuthorization)

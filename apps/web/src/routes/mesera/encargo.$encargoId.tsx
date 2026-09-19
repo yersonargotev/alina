@@ -7,5 +7,12 @@ export const Route = createFileRoute("/mesera/encargo/$encargoId")({
 
 function MeseraEncargoDetail() {
   const { encargoId } = Route.useParams();
-  return <EncargoDetail basePath="/mesera" encargoId={encargoId} />;
+  return (
+    <EncargoDetail
+      basePath="/mesera"
+      canCompleteHandover
+      canDispatch
+      encargoId={encargoId}
+    />
+  );
 }

@@ -5,6 +5,7 @@ import {
   encargoAgreementLine,
   encargoAgreementRevision,
   encargoDisposition,
+  encargoHandoverEvent,
   encargoPayment,
   encargoRefundAuthorization,
   encargoRequirement,
@@ -205,6 +206,13 @@ const dispositionSnapshot = z.object({
   actorId: z.string(),
   recordedAt: z.coerce.date(),
 });
+const handoverEventSnapshot = z.object({
+  id: z.string(),
+  kind: z.enum(["dispatch", "complete"]),
+  actorId: z.string(),
+  occurredAt: z.coerce.date(),
+  notes: z.string().nullable(),
+});
 export const encargoSnapshot = z.object({
   id: z.string(),
   orderId: z.string(),
@@ -228,7 +236,12 @@ export const encargoSnapshot = z.object({
     covered: z.boolean(),
   }),
   handover: z.object({
-    status: z.literal("pending"),
+    status: z.enum(["pending", "dispatched", "completed"]),
+    dispatchedAt: z.coerce.date().nullable().default(null),
+    dispatchedBy: z.string().nullable().default(null),
+    completedAt: z.coerce.date().nullable().default(null),
+    completedBy: z.string().nullable().default(null),
+    events: z.array(handoverEventSnapshot).default([]),
   }),
   payment: z.object({
     status: z.enum(["unpaid", "partial", "paid"]),
@@ -263,6 +276,43 @@ export const encargoSnapshot = z.object({
   dispositions: z.array(dispositionSnapshot).default([]),
 });
 export type EncargoSnapshot = z.infer<typeof encargoSnapshot>;
+
+export function handoverConflict(row: typeof encargo.$inferSelect) {
+  if (row.cancelledAt) {
+    throw new TRPCError({
+      code: "CONFLICT",
+      message: "El encargo está cancelado",
+    });
+  }
+  if (row.handoverStatus === "completed") {
+    throw new TRPCError({
+      code: "CONFLICT",
+      message: "El encargo ya fue entregado al cliente",
+    });
+  }
+}
+
+export function assertNotInTransit(row: typeof encargo.$inferSelect) {
+  handoverConflict(row);
+  if (row.handoverStatus === "dispatched") {
+    throw new TRPCError({
+      code: "CONFLICT",
+      message: "El encargo ya fue despachado",
+    });
+  }
+}
+
+export function assertRevisionCurrent(
+  row: typeof encargo.$inferSelect,
+  expectedRevisionId: string
+) {
+  if (row.currentRevisionId !== expectedRevisionId) {
+    throw new TRPCError({
+      code: "CONFLICT",
+      message: "La cotización ya no está vigente",
+    });
+  }
+}
 
 export function paymentStatus(totalAmount: number, paidAmount: number) {
   if (paidAmount <= 0) {
@@ -612,11 +662,24 @@ function requirementState(input: {
   return "demand";
 }
 
+function toHandoverEvents(
+  events: (typeof encargoHandoverEvent.$inferSelect)[] | undefined
+) {
+  return (events ?? []).map((row) => ({
+    id: row.id,
+    kind: row.kind,
+    actorId: row.actorId,
+    occurredAt: row.occurredAt,
+    notes: row.notes,
+  }));
+}
+
 function toSnapshot(input: {
   authorizations?: (typeof encargoRefundAuthorization.$inferSelect)[];
   dispositions?: z.infer<typeof dispositionSnapshot>[];
   encargo: typeof encargo.$inferSelect;
   events?: z.infer<typeof encargoPaymentEventSnapshot>[];
+  handoverEvents?: (typeof encargoHandoverEvent.$inferSelect)[];
   lines: z.infer<typeof agreementLineSnapshot>[];
   previousRevisionId?: string | null;
   productions: z.infer<typeof productionSnapshot>[];
@@ -653,7 +716,14 @@ function toSnapshot(input: {
       plannedPreparationDate: input.encargo.plannedPreparationDate,
       covered,
     },
-    handover: { status: input.encargo.handoverStatus },
+    handover: {
+      status: input.encargo.handoverStatus,
+      dispatchedAt: input.encargo.dispatchedAt,
+      dispatchedBy: input.encargo.dispatchedBy,
+      completedAt: input.encargo.completedAt,
+      completedBy: input.encargo.completedBy,
+      events: toHandoverEvents(input.handoverEvents),
+    },
     payment: paymentProjection(
       agreementTotal(input.lines),
       input.events ?? [],
@@ -804,6 +874,14 @@ export async function projectEncargoTx(
       asc(encargoRefundAuthorization.authorizedAt),
       asc(encargoRefundAuthorization.id)
     );
+  const handoverEvents = await tx
+    .select()
+    .from(encargoHandoverEvent)
+    .where(eq(encargoHandoverEvent.encargoId, row.id))
+    .orderBy(
+      asc(encargoHandoverEvent.occurredAt),
+      asc(encargoHandoverEvent.id)
+    );
   const reservations = await loadEncargoReservations(tx, row.orderId);
   const orderItems = await tx
     .select({ id: orderItem.id })
@@ -943,6 +1021,7 @@ export async function projectEncargoTx(
     authorizations,
     encargo: row,
     events: payments.map(toPaymentEvent),
+    handoverEvents,
     lines: lines.map((line) => ({
       orderItemId: line.orderItemId,
       productId: line.productId,
@@ -1071,7 +1150,14 @@ export async function listEncargos() {
             status: row.preparationStatus,
             covered: !shortageByOrder.has(row.orderId),
           },
-          handover: { status: row.handoverStatus },
+          handover: {
+            status: row.handoverStatus,
+            dispatchedAt: row.dispatchedAt,
+            dispatchedBy: row.dispatchedBy,
+            completedAt: row.completedAt,
+            completedBy: row.completedBy,
+            events: [],
+          },
           cancellation: cancellationOf(row),
           refundAuthorization: current ? toRefundAuthorization(current) : null,
           payment: {

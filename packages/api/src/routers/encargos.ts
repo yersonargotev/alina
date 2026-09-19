@@ -1,5 +1,9 @@
 import { z } from "zod";
 import { router } from "../index";
+import {
+  completeEncargoHandover,
+  dispatchEncargo,
+} from "../lib/inventory/encargo-handover";
 import { recordEncargoPayment } from "../lib/inventory/encargo-payments";
 import {
   authorizeEncargoRefund,
@@ -28,8 +32,10 @@ import {
   encargoAuthorizeRefundInput,
   encargoCancelPreparedInput,
   encargoCancelUnpreparedInput,
+  encargoCompleteHandoverInput,
   encargoCompletePreparationInput,
   encargoConfirmInput,
+  encargoDispatchInput,
   encargoExecuteRefundInput,
   encargoPaymentInput,
   encargoQuoteInput,
@@ -45,6 +51,7 @@ import {
   cajaProcedure,
   cocinaProcedure,
   encargoProcedure,
+  meseraProcedure,
 } from "../middleware/rbac";
 
 export const encargosRouter = router({
@@ -126,5 +133,17 @@ export const encargosRouter = router({
     .mutation(
       async ({ input, ctx }) =>
         await recordEncargoProduction(input, ctx.session.user.id)
+    ),
+  dispatch: meseraProcedure
+    .input(encargoDispatchInput)
+    .mutation(
+      async ({ input, ctx }) =>
+        await dispatchEncargo(input, ctx.session.user.id)
+    ),
+  completeHandover: meseraProcedure
+    .input(encargoCompleteHandoverInput)
+    .mutation(
+      async ({ input, ctx }) =>
+        await completeEncargoHandover(input, ctx.session.user.id)
     ),
 });

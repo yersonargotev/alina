@@ -25,7 +25,8 @@ import {
   channelLabel,
   EXCESS_LABEL,
   formatEventTime,
-  HANDOVER_LABEL,
+  handoverLabel,
+  handoverTone,
   methodLabel,
   PaymentSummary,
   paymentLabel,
@@ -36,6 +37,7 @@ import {
   RETAINED_LABEL,
   StateBadge,
 } from "./encargo-copy";
+import { EncargoHandoverPanel } from "./encargo-handover-form";
 import { EncargoPaymentForm } from "./encargo-payment-form";
 import {
   EncargoLots,
@@ -291,12 +293,16 @@ export function EncargoDetail({
   actions,
   basePath,
   canAuthorizeRefund = false,
+  canCompleteHandover = false,
+  canDispatch = false,
   canExecuteRefund = false,
   encargoId,
 }: {
   actions?: ReactNode;
   basePath: EncargoBasePath;
   canAuthorizeRefund?: boolean;
+  canCompleteHandover?: boolean;
+  canDispatch?: boolean;
   canExecuteRefund?: boolean;
   encargoId: string;
 }) {
@@ -354,7 +360,12 @@ export function EncargoDetail({
             )}
           />
         )}
-        {cancelled ? null : <StateBadge label={HANDOVER_LABEL} tone="wait" />}
+        {cancelled ? null : (
+          <StateBadge
+            label={handoverLabel(encargo.handover.status)}
+            tone={handoverTone(encargo.handover.status)}
+          />
+        )}
         <EncargoMoneyBadge
           cancelled={cancelled}
           payment={encargo.payment}
@@ -449,7 +460,10 @@ export function EncargoDetail({
               Aún no hay adelantos ni cobros de saldo.
             </p>
           )}
-          {canRecordPayment && !cancelled && encargo.payment.balance > 0 ? (
+          {canRecordPayment &&
+          !cancelled &&
+          encargo.handover.status !== "completed" &&
+          encargo.payment.balance > 0 ? (
             <>
               <Separator />
               <EncargoPaymentForm
@@ -493,9 +507,13 @@ export function EncargoDetail({
           };
         })}
         prepared={!unprepared}
-        show={canAuthorizeRefund && !cancelled}
+        show={
+          canAuthorizeRefund &&
+          !cancelled &&
+          encargo.handover.status !== "completed"
+        }
       />
-      {canRevise && !cancelled ? (
+      {canRevise && !cancelled && encargo.handover.status === "pending" ? (
         <Card>
           <CardHeader>
             <CardTitle>Revisar cantidades</CardTitle>
@@ -531,6 +549,18 @@ export function EncargoDetail({
         </Card>
       ) : null}
       {actions}
+      <Card>
+        <CardHeader>
+          <CardTitle>Despacho y entrega al cliente</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <EncargoHandoverPanel
+            canComplete={canCompleteHandover}
+            canDispatch={canDispatch}
+            encargo={encargo}
+          />
+        </CardContent>
+      </Card>
       <EncargoRequirements encargo={encargo} />
       <EncargoLots encargo={encargo} />
       <EncargoProductions encargo={encargo} />

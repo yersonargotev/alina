@@ -431,3 +431,21 @@ export const encargoExecuteRefundInput = z
 export type EncargoExecuteRefundInput = z.infer<
   typeof encargoExecuteRefundInput
 >;
+
+export const encargoDispatchInput = z.object({
+  operationId: z.uuid(),
+  encargoId: z.uuid(),
+  expectedRevisionId: z.uuid(),
+  notes: z.string().trim().max(1000).optional(),
+});
+export type EncargoDispatchInput = z.infer<typeof encargoDispatchInput>;
+
+export const encargoCompleteHandoverInput = z.object({
+  operationId: z.uuid(),
+  encargoId: z.uuid(),
+  expectedRevisionId: z.uuid(),
+  notes: z.string().trim().max(1000).optional(),
+});
+export type EncargoCompleteHandoverInput = z.infer<
+  typeof encargoCompleteHandoverInput
+>;

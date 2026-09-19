@@ -4,11 +4,35 @@ import { formatPrice } from "@alina/ui/lib/utils";
 export const CONFIRMATION_LABEL = "Confirmado";
 export const PREPARATION_LABEL = "Preparación pendiente";
 export const HANDOVER_LABEL = "Entrega pendiente";
+export const DISPATCHED_LABEL = "Despachado, sin entregar";
+export const COMPLETED_HANDOVER_LABEL = "Entregado al cliente";
 export const PAYMENT_LABEL = "Pago pendiente";
 export const CANCELLED_LABEL = "Cancelado";
 export const REFUND_PENDING_LABEL = "Devolución pendiente";
 export const EXCESS_LABEL = "Excedente por devolver";
 export const RETAINED_LABEL = "Retenido por cancelación";
+
+export function handoverLabel(status: "pending" | "dispatched" | "completed") {
+  if (status === "completed") {
+    return COMPLETED_HANDOVER_LABEL;
+  }
+  if (status === "dispatched") {
+    return DISPATCHED_LABEL;
+  }
+  return HANDOVER_LABEL;
+}
+
+export function handoverTone(
+  status: "pending" | "dispatched" | "completed"
+): keyof typeof STATE_TONE {
+  if (status === "completed") {
+    return "ok";
+  }
+  if (status === "dispatched") {
+    return "pay";
+  }
+  return "wait";
+}
 
 export function paymentLabel(status: "unpaid" | "partial" | "paid") {
   if (status === "paid") {

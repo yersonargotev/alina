@@ -36,6 +36,7 @@ import {
 } from "./encargo-schedule";
 import {
   agreementTotal,
+  assertNotInTransit,
   type EncargoSnapshot,
   encargoSnapshot,
   futureDemand,
@@ -467,6 +468,7 @@ async function quotePlan(tx: InventoryTransaction, input: EncargoQuoteInput) {
   if (row.cancelledAt) {
     conflict("El encargo está cancelado");
   }
+  assertNotInTransit(row);
   if (row.currentRevisionId !== input.expectedRevisionId) {
     conflict("La cotización ya no está vigente");
   }
