@@ -9,4 +9,5 @@ export * from "./notifications";
 export * from "./orders";
 export * from "./pos";
 export * from "./price-history";
+export * from "./recipes";
 export * from "./settings";

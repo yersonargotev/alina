@@ -17,11 +17,13 @@ interface ProductData {
   availableUnits?: string | null;
   id: string;
   image: string | null;
+  inventoryPolicy?: "legacy" | "untracked" | "direct_stock" | "recipe";
   isAvailable: boolean;
   lowStockThreshold: number | null;
   modifierGroups: ModifierGroupData[];
   name: string;
   price: number;
+  recipeStatus?: "valid" | "invalid" | "missing" | null;
   stockCount: number | null;
 }
 
@@ -45,7 +47,18 @@ interface ProductSelectorProps {
   selectedItems: SelectedItem[];
 }
 
-/** Renders the action area for a product card (disabled, modifier, or quantity). */
+function offeringOutOfStock(product: ProductData) {
+  if (product.inventoryPolicy === "recipe") {
+    return product.recipeStatus !== "valid";
+  }
+  if (product.inventoryPolicy === "untracked") {
+    return false;
+  }
+  if (product.availableUnits == null) {
+    return product.stockCount !== null && product.stockCount <= 0;
+  }
+  return BigInt(product.availableUnits) === 0n;
+}
 function ProductCardActions({
   product,
   quantity,
@@ -116,15 +129,18 @@ function ProductCardActions({
 
 /** Renders stock badge for a product. */
 function StockBadge({ product }: { product: ProductData }) {
+  if (
+    product.inventoryPolicy === "recipe" &&
+    product.recipeStatus !== "valid"
+  ) {
+    return <Badge variant="destructive">Receta inválida</Badge>;
+  }
   if (product.availableUnits != null) {
     return (
       <Badge variant="secondary">Disponibles: {product.availableUnits}</Badge>
     );
   }
-  const isOutOfStock =
-    product.availableUnits == null
-      ? product.stockCount !== null && product.stockCount <= 0
-      : BigInt(product.availableUnits) === 0n;
+  const isOutOfStock = offeringOutOfStock(product);
   const isLowStock =
     product.stockCount !== null &&
     product.lowStockThreshold !== null &&
@@ -235,10 +251,7 @@ export function ProductSelector({
               <div className="grid @lg:grid-cols-4 @md:grid-cols-3 @sm:grid-cols-2 grid-cols-2 gap-2">
                 {category.products.map((product) => {
                   const quantity = selectedMap.get(product.id) ?? 0;
-                  const isOutOfStock =
-                    product.availableUnits == null
-                      ? product.stockCount !== null && product.stockCount <= 0
-                      : BigInt(product.availableUnits) === 0n;
+                  const isOutOfStock = offeringOutOfStock(product);
                   const isDisabled = !product.isAvailable || isOutOfStock;
                   const hasModifiers = product.modifierGroups.length > 0;
 

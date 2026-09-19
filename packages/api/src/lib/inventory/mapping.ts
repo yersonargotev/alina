@@ -62,6 +62,11 @@ async function preview(
       "El producto ya tiene una asignación de inventario activa e inmutable"
     );
   }
+  if (target.inventoryPolicy === "recipe") {
+    blockers.push(
+      "El producto usa una receta; no puede vincular existencias físicas"
+    );
+  }
   if (!item || item.archived) {
     blockers.push("Selecciona un artículo de inventario activo");
   }
@@ -130,6 +135,10 @@ export async function activateDirectStock(
     if (!created) {
       throw new Error("Mapping insert returned no row");
     }
+    await tx
+      .update(product)
+      .set({ inventoryPolicy: "direct_stock" })
+      .where(eq(product.id, input.productId));
     return created;
   });
 }

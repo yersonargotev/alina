@@ -7,6 +7,7 @@ import {
 } from "@alina/db/schema";
 import { TRPCError } from "@trpc/server";
 import { and, eq, gte, sql } from "drizzle-orm";
+import { usesLegacyProductCounter } from "../../lib/inventory/recipes";
 
 type ModifierGroupWithModifiers = Awaited<
   ReturnType<
@@ -209,6 +210,7 @@ export async function insertModifiersAndDecrementStock(
     if (
       !p ||
       p.stockCount === null ||
+      !usesLegacyProductCounter(p.inventoryPolicy, false) ||
       mappings.some((mapping) => mapping.productId === item.productId)
     ) {
       continue;

@@ -122,6 +122,15 @@ beforeEach(async () => {
           }),
         },
       },
+      inventory: {
+        pathKey: () => ["inventory"],
+        setInventoryPolicy: {
+          mutationOptions: (options: object) => ({
+            ...options,
+            ...makeMutationOptions("misc"),
+          }),
+        },
+      },
     }),
   }));
 

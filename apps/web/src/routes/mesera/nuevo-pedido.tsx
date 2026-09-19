@@ -112,6 +112,8 @@ function NuevoPedido() {
           isAvailable: p.isAvailable,
           stockCount: p.stockCount,
           availableUnits: p.availableUnits,
+          inventoryPolicy: p.inventoryPolicy,
+          recipeStatus: p.recipeStatus,
           lowStockThreshold: p.lowStockThreshold,
           modifierGroups: (p.modifierGroups ?? [])
             .filter((g) => g.isActive)

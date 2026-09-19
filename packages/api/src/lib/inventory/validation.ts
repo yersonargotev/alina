@@ -101,3 +101,74 @@ export function prepareConfiguration(input: z.infer<typeof configuration>) {
     })),
   };
 }
+
+const recipeRole = z.enum(["ingredient", "packaging", "prepared_component"]);
+
+export const recipeComponentInput = z.object({
+  itemId: z.string().min(1),
+  quantity: quantityInput,
+  role: recipeRole,
+});
+
+export const recipeOptionEffectInput = z
+  .object({
+    modifierId: z.string().uuid(),
+    kind: z.enum(["extra", "remove", "substitute"]),
+    targetItemId: z.string().min(1).nullable(),
+    itemId: z.string().min(1).nullable(),
+    quantity: quantityInput.nullable(),
+    role: recipeRole.nullable(),
+  })
+  .superRefine((effect, context) => {
+    if (effect.kind === "remove") {
+      if (!effect.targetItemId) {
+        context.addIssue({
+          code: "custom",
+          message: "La eliminación requiere el insumo a quitar",
+        });
+      }
+      return;
+    }
+    if (!(effect.itemId && effect.quantity && effect.role)) {
+      context.addIssue({
+        code: "custom",
+        message: "El extra o la sustitución requieren artículo y cantidad",
+      });
+    }
+    if (effect.kind === "substitute" && !effect.targetItemId) {
+      context.addIssue({
+        code: "custom",
+        message: "La sustitución requiere el insumo a reemplazar",
+      });
+    }
+  });
+
+export const recipePublishInput = z.object({
+  operationId: z.uuid(),
+  productId: z.string().uuid(),
+  yieldQuantity: quantityInput,
+  outputItemId: z.string().min(1),
+  components: z.array(recipeComponentInput).min(1).max(200),
+  optionEffects: z.array(recipeOptionEffectInput).max(200),
+});
+export type RecipePublishInput = z.infer<typeof recipePublishInput>;
+
+export const inventoryPolicyInput = z.object({
+  productId: z.string().uuid(),
+  policy: z.enum(["untracked", "recipe"]),
+});
+export type InventoryPolicyInput = z.infer<typeof inventoryPolicyInput>;
+
+export const recipeDemandInput = z.object({
+  lines: z
+    .array(
+      z.object({
+        productId: z.string().uuid(),
+        quantity: z.number().int().positive(),
+        modifierIds: z.array(z.string().uuid()),
+      })
+    )
+    .min(1)
+    .max(200),
+});
+export type RecipeDemandInput = z.infer<typeof recipeDemandInput>;

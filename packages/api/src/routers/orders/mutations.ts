@@ -22,6 +22,7 @@ import {
   recordOrderOperation,
   requireOrderOperation,
 } from "../../lib/inventory/order-operation";
+import { usesLegacyProductCounter } from "../../lib/inventory/recipes";
 import {
   consumeOrderItems,
   lockOrder,
@@ -514,6 +515,10 @@ export const ordersMutations = {
           .select()
           .from(productStockMapping)
           .where(eq(productStockMapping.productId, item.productId));
+        const [offering] = await tx
+          .select()
+          .from(product)
+          .where(eq(product.id, item.productId));
         await releaseOrderItems(
           tx,
           [item.id],
@@ -527,6 +532,7 @@ export const ordersMutations = {
 
         if (
           !mapping &&
+          usesLegacyProductCounter(offering?.inventoryPolicy, false) &&
           (item.preparationStatus === "preparing" ||
             item.preparationStatus === "ready")
         ) {
