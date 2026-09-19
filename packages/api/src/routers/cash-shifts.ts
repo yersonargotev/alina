@@ -1,5 +1,5 @@
 import { db } from "@alina/db";
-import { cashShift, order } from "@alina/db/schema";
+import { cashShift, encargoPayment, order } from "@alina/db/schema";
 import { TRPCError } from "@trpc/server";
 import { and, desc, eq, gte, isNull, or } from "drizzle-orm";
 import { z } from "zod";
@@ -21,14 +21,16 @@ const closeShiftInput = z.object({
 });
 
 /**
- * Paid orders whose payment belongs to a shift opened at `since`.
+ * Paid table orders whose payment belongs to a shift opened at `since`.
  * Prefers paidAt; falls back to updatedAt for rows paid before the
  * paid_at column existed (backfilled by migration 0005).
+ * Encargo collections are attributed separately via cash_shift_id.
  */
 async function paidOrdersSince(since: Date) {
   return await db.query.order.findMany({
     where: and(
       eq(order.status, "paid"),
+      eq(order.kind, "table"),
       or(
         gte(order.paidAt, since),
         and(isNull(order.paidAt), gte(order.updatedAt, since))
@@ -36,6 +38,24 @@ async function paidOrdersSince(since: Date) {
     ),
     with: { items: true },
   });
+}
+
+async function encargoPaymentsForShift(shiftId: string) {
+  return await db.query.encargoPayment.findMany({
+    where: eq(encargoPayment.cashShiftId, shiftId),
+  });
+}
+
+async function shiftSummary(shift: {
+  id: string;
+  openedAt: Date;
+  openingCash: number;
+}) {
+  const [paidOrders, encargoEvents] = await Promise.all([
+    paidOrdersSince(shift.openedAt),
+    encargoPaymentsForShift(shift.id),
+  ]);
+  return summarizeShiftPayments(paidOrders, shift.openingCash, encargoEvents);
 }
 
 export const cashShiftsRouter = router({
@@ -83,8 +103,7 @@ export const cashShiftsRouter = router({
       return null;
     }
 
-    const paidOrders = await paidOrdersSince(shift.openedAt);
-    const summary = summarizeShiftPayments(paidOrders, shift.openingCash);
+    const summary = await shiftSummary(shift);
 
     return { shift, summary };
   }),
@@ -104,8 +123,7 @@ export const cashShiftsRouter = router({
         });
       }
 
-      const paidOrders = await paidOrdersSince(shift.openedAt);
-      const summary = summarizeShiftPayments(paidOrders, shift.openingCash);
+      const summary = await shiftSummary(shift);
       const { difference, kind } = describeDifference(
         input.closingCash,
         summary.expectedCash

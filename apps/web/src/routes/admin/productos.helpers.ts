@@ -1,12 +1,18 @@
 import { formatPrice } from "@alina/ui/lib/utils";
 
 export type FulfillmentMode = "kitchen_required" | "ready_to_serve";
+export type InventoryPolicy =
+  | "legacy"
+  | "untracked"
+  | "direct_stock"
+  | "recipe";
 
 export interface ProductFormData {
   categoryId: string;
   description: string;
   fulfillmentMode: FulfillmentMode;
   image: string;
+  inventoryPolicy: InventoryPolicy;
   lowStockThreshold: string;
   name: string;
   price: string;
@@ -18,6 +24,7 @@ export interface ProductFormProduct {
   description: string | null;
   fulfillmentMode: FulfillmentMode;
   image: string | null;
+  inventoryPolicy?: InventoryPolicy;
   lowStockThreshold: number | null;
   name: string;
   price: number;
@@ -30,6 +37,7 @@ export const EMPTY_PRODUCT_FORM: ProductFormData = {
   categoryId: "",
   description: "",
   fulfillmentMode: "kitchen_required",
+  inventoryPolicy: "legacy",
   image: "",
   stockCount: "",
   lowStockThreshold: "",
@@ -40,6 +48,13 @@ export const FULFILLMENT_MODE_LABELS: Record<FulfillmentMode, string> = {
   ready_to_serve: "Listo para entregar",
 };
 
+export const INVENTORY_POLICY_LABELS: Record<InventoryPolicy, string> = {
+  legacy: "Sin configurar",
+  untracked: "Sin inventario",
+  direct_stock: "Existencias físicas",
+  recipe: "Receta",
+};
+
 export const toProductFormData = (
   product: ProductFormProduct
 ): ProductFormData => ({
@@ -48,6 +63,7 @@ export const toProductFormData = (
   categoryId: product.categoryId,
   description: product.description ?? "",
   fulfillmentMode: product.fulfillmentMode,
+  inventoryPolicy: product.inventoryPolicy ?? "legacy",
   image: product.image ?? "",
   stockCount: product.stockCount === null ? "" : String(product.stockCount),
   lowStockThreshold:

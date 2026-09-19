@@ -1,5 +1,5 @@
 import { db } from "@alina/db";
-import { orderOperation, productStockMapping } from "@alina/db/schema";
+import { orderOperation, product, productStockMapping } from "@alina/db/schema";
 import { TRPCError } from "@trpc/server";
 import { eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
@@ -24,6 +24,7 @@ const line = z.object({
 export const createdSnapshot = z.object({
   id: z.string(),
   tableId: z.string(),
+  kind: z.enum(["table", "encargo"]).default("table"),
   status: z.enum([
     "pending",
     "in_progress",
@@ -103,7 +104,11 @@ export async function requireOrderOperation(
     .from(productStockMapping)
     .where(inArray(productStockMapping.productId, productIds))
     .limit(1);
-  if (mapping) {
+  const offerings = await tx
+    .select({ inventoryPolicy: product.inventoryPolicy })
+    .from(product)
+    .where(inArray(product.id, productIds));
+  if (mapping || offerings.some((row) => row.inventoryPolicy === "recipe")) {
     throw new TRPCError({
       code: "BAD_REQUEST",
       message: "Se requiere operationId para inventario activado",

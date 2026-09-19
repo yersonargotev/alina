@@ -16,9 +16,8 @@ export const order = pgTable(
     id: text("id")
       .primaryKey()
       .$defaultFn(() => crypto.randomUUID()),
-    tableId: text("table_id")
-      .notNull()
-      .references(() => storeTable.id),
+    tableId: text("table_id").references(() => storeTable.id),
+    kind: text("kind").$type<"table" | "encargo">().notNull().default("table"),
     status: orderStatusEnum("status").default("pending").notNull(),
     waitressId: text("waitress_id")
       .notNull()
@@ -37,6 +36,7 @@ export const order = pgTable(
   (table) => [
     index("order_tableId_idx").on(table.tableId),
     index("order_status_idx").on(table.status),
+    index("order_kind_idx").on(table.kind),
     index("order_waitressId_idx").on(table.waitressId),
     index("order_createdAt_idx").on(table.createdAt),
   ]

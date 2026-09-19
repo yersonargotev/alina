@@ -14,6 +14,55 @@ import {
   type FulfillmentMode,
 } from "../productos.helpers";
 
+function ProductPolicyBadges({
+  product,
+  stockVariant,
+}: {
+  product: {
+    availableUnits?: string | null;
+    fulfillmentMode: FulfillmentMode;
+    inventoryPolicy?: "legacy" | "direct_stock" | "untracked" | "recipe";
+    isAvailable: boolean;
+    recipeStatus?: "valid" | "invalid" | "missing" | null;
+    stockCount: number | null;
+  };
+  stockVariant: "destructive" | "secondary";
+}) {
+  const showLegacyStock =
+    product.inventoryPolicy !== "direct_stock" &&
+    product.inventoryPolicy !== "recipe" &&
+    product.inventoryPolicy !== "untracked" &&
+    product.stockCount !== null;
+  return (
+    <div className="flex gap-1">
+      {product.inventoryPolicy === "direct_stock" ? (
+        <Badge variant="secondary">Disponibles: {product.availableUnits}</Badge>
+      ) : null}
+      {product.inventoryPolicy === "recipe" ? (
+        <Badge
+          variant={
+            product.recipeStatus === "valid" ? "secondary" : "destructive"
+          }
+        >
+          {product.recipeStatus === "valid" ? "Receta" : "Receta inválida"}
+        </Badge>
+      ) : null}
+      {product.inventoryPolicy === "untracked" ? (
+        <Badge variant="outline">Sin inventario</Badge>
+      ) : null}
+      {showLegacyStock ? (
+        <Badge variant={stockVariant}>Stock: {product.stockCount}</Badge>
+      ) : null}
+      <Badge variant="outline">
+        {FULFILLMENT_MODE_LABELS[product.fulfillmentMode]}
+      </Badge>
+      <Badge variant={product.isAvailable ? "default" : "destructive"}>
+        {product.isAvailable ? "Disponible" : "No disponible"}
+      </Badge>
+    </div>
+  );
+}
+
 /**
  * Product card with stock badge, modifier count, and action buttons.
  */
@@ -22,6 +71,7 @@ export function ProductCard({
   categoryName,
   onEdit,
   onHistory,
+  onRecipe,
   onStockMapping,
   onModifiers,
   onToggleAvailability,
@@ -30,13 +80,15 @@ export function ProductCard({
   categoryName: string;
   onEdit: () => void;
   onHistory?: () => void;
+  onRecipe?: () => void;
   onStockMapping?: () => void;
   onModifiers: () => void;
   onToggleAvailability: () => void;
   product: {
     fulfillmentMode: FulfillmentMode;
-    inventoryPolicy?: "legacy" | "direct_stock";
+    inventoryPolicy?: "legacy" | "direct_stock" | "untracked" | "recipe";
     availableUnits?: string | null;
+    recipeStatus?: "valid" | "invalid" | "missing" | null;
     isAvailable: boolean;
     lowStockThreshold: number | null;
     modifierGroups: unknown[];
@@ -59,23 +111,7 @@ export function ProductCard({
       <CardHeader className="pb-2">
         <div className="flex items-center justify-between gap-2">
           <CardTitle className="text-sm">{product.name}</CardTitle>
-          <div className="flex gap-1">
-            {product.inventoryPolicy === "direct_stock" ? (
-              <Badge variant="secondary">
-                Disponibles: {product.availableUnits}
-              </Badge>
-            ) : null}
-            {product.inventoryPolicy !== "direct_stock" &&
-            product.stockCount !== null ? (
-              <Badge variant={stockVariant}>Stock: {product.stockCount}</Badge>
-            ) : null}
-            <Badge variant="outline">
-              {FULFILLMENT_MODE_LABELS[product.fulfillmentMode]}
-            </Badge>
-            <Badge variant={product.isAvailable ? "default" : "destructive"}>
-              {product.isAvailable ? "Disponible" : "No disponible"}
-            </Badge>
-          </div>
+          <ProductPolicyBadges product={product} stockVariant={stockVariant} />
         </div>
       </CardHeader>
       <CardContent>
@@ -91,9 +127,16 @@ export function ProductCard({
         ) : null}
 
         <div className="flex flex-wrap gap-2">
-          {onStockMapping && product.inventoryPolicy !== "direct_stock" ? (
+          {onStockMapping &&
+          product.inventoryPolicy !== "direct_stock" &&
+          product.inventoryPolicy !== "recipe" ? (
             <Button onClick={onStockMapping} size="sm" variant="outline">
               Vincular inventario
+            </Button>
+          ) : null}
+          {onRecipe && product.inventoryPolicy !== "direct_stock" ? (
+            <Button onClick={onRecipe} size="sm" variant="outline">
+              Receta
             </Button>
           ) : null}
           {onHistory ? (

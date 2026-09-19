@@ -2,6 +2,7 @@ import { db } from "@alina/db";
 import {
   order,
   orderItem,
+  orderItemRecipe,
   product,
   productStockMapping,
   stockReservation,
@@ -23,12 +24,22 @@ import {
   requireOrderOperation,
 } from "../../lib/inventory/order-operation";
 import {
+  cancelRecipeOrderItems,
+  completeRecipePreparation,
+  ensureRecipeOutput,
+  startRecipePreparation,
+} from "../../lib/inventory/recipe-service";
+import { usesLegacyProductCounter } from "../../lib/inventory/recipes";
+import {
   consumeOrderItems,
   lockOrder,
   lockProducts,
-  releaseOrderItems,
   reserveOrderItems,
 } from "../../lib/inventory/reservations";
+import {
+  preparedDispositionInput,
+  productionLotInput,
+} from "../../lib/inventory/validation";
 import { emitNotification } from "../../lib/notification-service";
 import {
   canCancel,
@@ -58,6 +69,16 @@ export const orderItemInput = z.object({
   notes: z.string().optional(),
   modifiers: z.array(z.object({ modifierId: z.string().uuid() })).optional(),
 });
+
+function rejectEncargoTableHandover(kind: string) {
+  if (kind === "encargo") {
+    throw new TRPCError({
+      code: "CONFLICT",
+      message:
+        "La entrega del encargo se completa en el flujo de encargos. El despacho no prueba el pago ni la recepción.",
+    });
+  }
+}
 
 /** Fetch and validate products from a list of item inputs. */
 async function fetchAndValidateProducts(
@@ -211,7 +232,18 @@ export const ordersMutations = {
           productMap
         );
 
-        await reserveOrderItems(tx, orderItems, ctx.session.user.id);
+        await reserveOrderItems(
+          tx,
+          orderItems.map((item, index) => ({
+            id: item.id,
+            productId: item.productId,
+            quantity: item.quantity,
+            modifierIds: (input.items[index]?.modifiers ?? []).map(
+              (modifier) => modifier.modifierId
+            ),
+          })),
+          ctx.session.user.id
+        );
         const derivedStatus = deriveOrderStatus(
           orderItems.map((i) => ({
             fulfillmentMode: i.fulfillmentMode,
@@ -344,7 +376,18 @@ export const ordersMutations = {
           productMap
         );
 
-        await reserveOrderItems(tx, items, ctx.session.user.id);
+        await reserveOrderItems(
+          tx,
+          items.map((item, index) => ({
+            id: item.id,
+            productId: item.productId,
+            quantity: item.quantity,
+            modifierIds: (input.items[index]?.modifiers ?? []).map(
+              (modifier) => modifier.modifierId
+            ),
+          })),
+          ctx.session.user.id
+        );
         const allItems = await tx.query.orderItem.findMany({
           where: and(
             eq(orderItem.orderId, input.orderId),
@@ -514,9 +557,13 @@ export const ordersMutations = {
           .select()
           .from(productStockMapping)
           .where(eq(productStockMapping.productId, item.productId));
-        await releaseOrderItems(
+        const [offering] = await tx
+          .select()
+          .from(product)
+          .where(eq(product.id, item.productId));
+        await cancelRecipeOrderItems(
           tx,
-          [item.id],
+          [current],
           ctx.session.user.id,
           "Order line removed"
         );
@@ -527,6 +574,7 @@ export const ordersMutations = {
 
         if (
           !mapping &&
+          usesLegacyProductCounter(offering?.inventoryPolicy, false) &&
           (item.preparationStatus === "preparing" ||
             item.preparationStatus === "ready")
         ) {
@@ -566,6 +614,9 @@ export const ordersMutations = {
       z.object({
         itemId: z.string().uuid(),
         status: z.enum(["preparing", "ready"]),
+        operationId: z.string().uuid().optional(),
+        outputQuantity: z.string().optional(),
+        lots: z.array(productionLotInput).max(500).optional(),
       })
     )
     .mutation(async ({ ctx, input }) => {
@@ -603,12 +654,36 @@ export const ordersMutations = {
         waitressId = item.order.waitressId;
         previousOrderStatus = item.order.status;
 
+        if (item.preparationStatus === input.status) {
+          return { ...item, derivedStatus: locked.status };
+        }
+
         validateItemPreparationTransition(
           item.preparationStatus,
           input.status,
           item.fulfillmentMode,
           ctx.userRole
         );
+
+        const operationId = input.operationId ?? crypto.randomUUID();
+        if (input.status === "preparing") {
+          await startRecipePreparation(
+            tx,
+            item,
+            ctx.session.user.id,
+            operationId
+          );
+        }
+        if (input.status === "ready") {
+          await completeRecipePreparation(
+            tx,
+            item,
+            ctx.session.user.id,
+            operationId,
+            input.outputQuantity,
+            input.lots
+          );
+        }
 
         const [updated] = await tx
           .update(orderItem)
@@ -695,6 +770,7 @@ export const ordersMutations = {
           return deliveredOrderSnapshot.parse(previous);
         }
         const locked = await lockOrder(tx, input.orderId);
+        rejectEncargoTableHandover(locked.kind);
         const existingOrder = await tx.query.order.findFirst({
           where: eq(order.id, input.orderId),
           with: { table: true, items: { where: isNull(orderItem.removedAt) } },
@@ -734,6 +810,17 @@ export const ordersMutations = {
             .filter((item) => deliverableIds.includes(item.id))
             .map((item) => item.productId)
         );
+        const deliverableItems = existingOrder.items.filter((item) =>
+          deliverableIds.includes(item.id)
+        );
+        for (const line of deliverableItems) {
+          await ensureRecipeOutput(
+            tx,
+            line,
+            ctx.session.user.id,
+            crypto.randomUUID()
+          );
+        }
         await consumeOrderItems(tx, deliverableIds, ctx.session.user.id);
         await tx
           .update(orderItem)
@@ -812,6 +899,7 @@ export const ordersMutations = {
           return deliveredItemsSnapshot.parse(previous);
         }
         const locked = await lockOrder(tx, input.orderId);
+        rejectEncargoTableHandover(locked.kind);
         const existingOrder = await tx.query.order.findFirst({
           where: eq(order.id, input.orderId),
           with: { table: true, items: { where: isNull(orderItem.removedAt) } },
@@ -859,6 +947,14 @@ export const ordersMutations = {
           input.operationId,
           targetItems.map((item) => item.productId)
         );
+        for (const line of targetItems) {
+          await ensureRecipeOutput(
+            tx,
+            line,
+            ctx.session.user.id,
+            crypto.randomUUID()
+          );
+        }
         await consumeOrderItems(tx, input.itemIds, ctx.session.user.id);
         await tx
           .update(orderItem)
@@ -964,6 +1060,7 @@ export const ordersMutations = {
 
       const result = await db.transaction(async (tx) => {
         const locked = await lockOrder(tx, input.orderId);
+        rejectEncargoTableHandover(locked.kind);
         if (locked.status === "cancelled" || locked.status === "paid") {
           throw new TRPCError({ code: "CONFLICT", message: "Orden cerrada" });
         }
@@ -1030,6 +1127,12 @@ export const ordersMutations = {
     .mutation(async ({ ctx, input }) => {
       const updated = await db.transaction(async (tx) => {
         const locked = await lockOrder(tx, input.orderId);
+        if (locked.kind === "encargo") {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: "Registre el cobro del encargo en el flujo de encargos",
+          });
+        }
         if (locked.status === "paid") {
           return locked;
         }
@@ -1107,7 +1210,12 @@ export const ordersMutations = {
 
   /** Cancel an order */
   cancel: protectedProcedure
-    .input(z.object({ orderId: z.string().uuid() }))
+    .input(
+      z.object({
+        orderId: z.string().uuid(),
+        preparedDisposition: z.array(preparedDispositionInput).optional(),
+      })
+    )
     .mutation(async ({ ctx, input }) => {
       const existingOrder = await db.query.order.findFirst({
         where: eq(order.id, input.orderId),
@@ -1153,24 +1261,40 @@ export const ordersMutations = {
               items.map((item) => item.productId)
             )
           );
-        const directReady =
+        const recipeBindings =
+          items.length > 0
+            ? await tx
+                .select()
+                .from(orderItemRecipe)
+                .where(
+                  inArray(
+                    orderItemRecipe.orderItemId,
+                    items.map((item) => item.id)
+                  )
+                )
+            : [];
+        const trackedReady =
           locked.status === "ready" &&
           items.length > 0 &&
-          items.every((item) =>
-            mappings.some((mapping) => mapping.productId === item.productId)
+          items.every(
+            (item) =>
+              mappings.some(
+                (mapping) => mapping.productId === item.productId
+              ) || recipeBindings.some((row) => row.orderItemId === item.id)
           ) &&
           (userRole === "admin" || userRole === "mesera");
-        if (!(canCancel(locked.status, userRole) || directReady)) {
+        if (!(canCancel(locked.status, userRole) || trackedReady)) {
           throw new TRPCError({
             code: "CONFLICT",
             message: "No se puede cancelar esta orden",
           });
         }
-        await releaseOrderItems(
+        await cancelRecipeOrderItems(
           tx,
-          items.map((item) => item.id),
+          items,
           ctx.session.user.id,
-          "Order cancelled"
+          "Order cancelled",
+          input.preparedDisposition ?? []
         );
         const [result] = await tx
           .update(order)

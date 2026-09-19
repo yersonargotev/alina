@@ -15,6 +15,7 @@ import {
 import {
   BarChart3,
   Bell,
+  CalendarClock,
   ClipboardList,
   Grid3X3,
   LayoutDashboard,
@@ -22,8 +23,10 @@ import {
   Menu,
   Package,
   Receipt,
+  Scissors,
   Tags,
   Users,
+  UtensilsCrossed,
 } from "lucide-react";
 import { useState } from "react";
 
@@ -43,6 +46,19 @@ export const Route = createFileRoute("/admin")({
 const NAV_LINKS = [
   { to: "/admin", label: "Dashboard", icon: LayoutDashboard, exact: true },
   { to: "/admin/inventario", label: "Inventario", icon: Package, exact: false },
+  {
+    to: "/admin/produccion",
+    label: "Producción",
+    icon: UtensilsCrossed,
+    exact: false,
+  },
+  { to: "/admin/porciones", label: "Porciones", icon: Scissors, exact: false },
+  {
+    to: "/caja/encargos",
+    label: "Encargos",
+    icon: CalendarClock,
+    exact: false,
+  },
   { to: "/admin/productos", label: "Productos", icon: Package, exact: false },
   { to: "/admin/categorias", label: "Categorias", icon: Tags, exact: false },
   { to: "/admin/mesas", label: "Mesas", icon: Grid3X3, exact: false },

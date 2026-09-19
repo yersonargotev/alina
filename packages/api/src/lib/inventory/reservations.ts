@@ -2,8 +2,11 @@ import { db } from "@alina/db";
 import {
   order,
   orderItem,
+  orderItemRecipe,
   product,
+  production,
   productStockMapping,
+  recipe,
   stockItem,
   stockLot,
   stockMovement,
@@ -18,6 +21,11 @@ import {
   signedCostString,
   signedQuantityString,
 } from "./decimal";
+import {
+  aggregateDemand,
+  compatibilityIdentity,
+  type RecipeRevisionDemand,
+} from "./demand";
 import { lotEligibility } from "./eligibility";
 import {
   type InventoryTransaction,
@@ -25,6 +33,8 @@ import {
   priceRemoval,
 } from "./operations";
 import { beginOrderOperation, recordOrderOperation } from "./order-operation";
+import { loadRevisionDemand, offeringPolicy } from "./recipes";
+import { invalid } from "./validation";
 
 function conflict(message: string): never {
   throw new TRPCError({ code: "CONFLICT", message });
@@ -51,24 +61,102 @@ export async function lockProducts(tx: InventoryTransaction, ids: string[]) {
     .for("update");
 }
 
+export interface ReservableOrderLine {
+  id: string;
+  modifierIds?: string[];
+  productId: string;
+  quantity: number;
+}
+
+async function recipeDemandForLines(
+  tx: InventoryTransaction,
+  lines: ReservableOrderLine[]
+) {
+  const productIds = [...new Set(lines.map((line) => line.productId))];
+  const offerings =
+    productIds.length > 0
+      ? await tx.select().from(product).where(inArray(product.id, productIds))
+      : [];
+  const mappings =
+    productIds.length > 0
+      ? await tx
+          .select()
+          .from(productStockMapping)
+          .where(inArray(productStockMapping.productId, productIds))
+      : [];
+  const mapped = new Set(mappings.map((row) => row.productId));
+  const recipeLines: {
+    compatibilityIdentity: string;
+    demand: { itemId: string; quantity: string }[];
+    line: ReservableOrderLine;
+    revisionId: string;
+  }[] = [];
+  const revisions = new Map<string, RecipeRevisionDemand>();
+  for (const line of lines) {
+    const offering = offerings.find((row) => row.id === line.productId);
+    const policy = offeringPolicy(
+      offering?.inventoryPolicy,
+      mapped.has(line.productId)
+    );
+    if (policy !== "recipe") {
+      continue;
+    }
+    const [pointer] = await tx
+      .select()
+      .from(recipe)
+      .where(eq(recipe.productId, line.productId));
+    if (!pointer) {
+      invalid("Falta una receta publicada");
+    }
+    const loaded = await loadRevisionDemand(tx, pointer.currentRevisionId);
+    if (!loaded || loaded.demand.productId !== line.productId) {
+      invalid("Falta una receta publicada");
+    }
+    revisions.set(line.productId, loaded.demand);
+    const modifierIds = line.modifierIds ?? [];
+    recipeLines.push({
+      line,
+      revisionId: loaded.demand.revisionId,
+      compatibilityIdentity: compatibilityIdentity(line.productId, modifierIds),
+      demand: aggregateDemand(
+        [
+          {
+            productId: line.productId,
+            quantity: line.quantity,
+            modifierIds,
+          },
+        ],
+        revisions
+      ),
+    });
+  }
+  return { mappings, recipeLines };
+}
+
 export async function reserveOrderItems(
   tx: InventoryTransaction,
-  lines: { id: string; productId: string; quantity: number }[],
+  lines: ReservableOrderLine[],
   actorId: string
 ) {
-  const mappings = await tx
-    .select()
-    .from(productStockMapping)
-    .where(
-      inArray(
-        productStockMapping.productId,
-        lines.map((row) => row.productId)
-      )
-    );
-  for (const itemId of [...new Set(mappings.map((row) => row.itemId))].sort()) {
+  const { mappings, recipeLines } = await recipeDemandForLines(tx, lines);
+  const itemIds = [
+    ...new Set([
+      ...mappings.map((row) => row.itemId),
+      ...recipeLines.flatMap((row) => row.demand.map((entry) => entry.itemId)),
+    ]),
+  ].sort();
+  const items = new Map<string, typeof stockItem.$inferSelect>();
+  for (const itemId of itemIds) {
     const item = await lockStockItem(tx, itemId);
     if (item.archived) {
       conflict("Artículo archivado");
+    }
+    items.set(itemId, item);
+  }
+  for (const itemId of itemIds) {
+    const item = items.get(itemId);
+    if (!item) {
+      continue;
     }
     for (const line of lines) {
       const mapping = mappings.find(
@@ -87,6 +175,50 @@ export async function reserveOrderItems(
       );
     }
   }
+  for (const recipeLine of recipeLines) {
+    for (const row of recipeLine.demand) {
+      const item = items.get(row.itemId);
+      if (!item) {
+        invalid("La receta incluye un artículo inexistente");
+      }
+      await allocate(tx, item, recipeLine.line.id, row.quantity, actorId, true);
+    }
+    await tx.insert(orderItemRecipe).values({
+      orderItemId: recipeLine.line.id,
+      recipeRevisionId: recipeLine.revisionId,
+      compatibilityIdentity: recipeLine.compatibilityIdentity,
+    });
+  }
+}
+
+export async function allocateReservation(
+  tx: InventoryTransaction,
+  item: typeof stockItem.$inferSelect,
+  orderItemId: string,
+  quantity: string,
+  actorId: string,
+  strict: boolean,
+  preferredLotId?: string,
+  replacesReservationId?: string,
+  resolutionReason?: string,
+  plannedUseDate?: string | null
+) {
+  await allocate(
+    tx,
+    item,
+    orderItemId,
+    quantity,
+    actorId,
+    strict,
+    preferredLotId,
+    replacesReservationId,
+    resolutionReason,
+    plannedUseDate
+  );
+}
+
+function reservationAsOf(plannedUseDate: string | null | undefined) {
+  return plannedUseDate ?? businessDate();
 }
 
 async function allocate(
@@ -98,8 +230,10 @@ async function allocate(
   strict: boolean,
   preferredLotId?: string,
   replacesReservationId?: string,
-  resolutionReason?: string
+  resolutionReason?: string,
+  plannedUseDate?: string | null
 ) {
+  const asOf = reservationAsOf(plannedUseDate);
   const reservations = await tx
     .select()
     .from(stockReservation)
@@ -120,7 +254,7 @@ async function allocate(
     ? lots
         .filter(
           (lot) =>
-            lotEligibility(item, lot, businessDate()) === "eligible" &&
+            lotEligibility(item, lot, asOf) === "eligible" &&
             (!preferredLotId || lot.id === preferredLotId)
         )
         .map((lot) => ({ id: lot.id, quantity: lot.remainingQuantity }))
@@ -143,6 +277,7 @@ async function allocate(
       lotId: candidate.id,
       quantity: quantityString(taken),
       status: "active",
+      plannedUseDate: plannedUseDate ?? null,
       replacesReservationId,
       resolutionReason,
       actorId,
@@ -164,6 +299,7 @@ async function allocate(
       lotId: null,
       quantity: quantityString(remaining),
       status: "shortage",
+      plannedUseDate: plannedUseDate ?? null,
       replacesReservationId,
       resolutionReason,
       actorId,
@@ -201,6 +337,72 @@ export async function releaseOrderItems(
         inArray(stockReservation.status, ["active", "shortage"])
       )
     );
+}
+
+export async function releaseReservedQuantity(
+  tx: InventoryTransaction,
+  orderItemId: string,
+  itemId: string,
+  lotId: string | null,
+  quantity: string,
+  actorId: string,
+  reason: string
+) {
+  let remaining = new Exact(quantity);
+  if (remaining.lte(0)) {
+    return;
+  }
+  const rows = await tx
+    .select()
+    .from(stockReservation)
+    .where(
+      and(
+        eq(stockReservation.orderItemId, orderItemId),
+        eq(stockReservation.itemId, itemId),
+        inArray(stockReservation.status, ["active", "shortage"])
+      )
+    )
+    .orderBy(asc(stockReservation.createdAt), asc(stockReservation.id));
+  const matching = [
+    ...rows.filter((row) => (row.lotId ?? null) === lotId),
+    ...rows.filter(
+      (row) => (row.lotId ?? null) !== lotId && row.lotId === null
+    ),
+  ];
+  for (const row of matching) {
+    if (remaining.lte(0)) {
+      break;
+    }
+    const rowQty = new Exact(row.quantity);
+    const take = rowQty.lt(remaining) ? rowQty : remaining;
+    await tx
+      .update(stockReservation)
+      .set({
+        status: "released",
+        resolvedAt: new Date(),
+        resolvedBy: actorId,
+        resolutionReason: reason,
+      })
+      .where(eq(stockReservation.id, row.id));
+    const leftover = rowQty.sub(take);
+    if (leftover.gt(0)) {
+      await tx.insert(stockReservation).values({
+        orderItemId,
+        itemId,
+        lotId: row.lotId,
+        quantity: quantityString(leftover),
+        status: "active",
+        plannedUseDate: row.plannedUseDate,
+        replacesReservationId: row.id,
+        resolutionReason: reason,
+        actorId,
+      });
+    }
+    remaining = remaining.sub(take);
+  }
+  if (remaining.gt(0)) {
+    conflict("No hay cantidad preparada reservada para disponer");
+  }
 }
 
 export async function consumeOrderItems(
@@ -270,6 +472,59 @@ export async function consumeOrderItems(
       for (const reservation of assigned) {
         item = await consumeAllocation(tx, item, reservation, actorId);
       }
+    }
+  }
+}
+
+export async function consumeEligibleReservations(
+  tx: InventoryTransaction,
+  targets: Array<{ itemId: string; orderItemId: string }>,
+  actorId: string
+) {
+  if (!targets.length) {
+    return;
+  }
+  const allowed = new Set(
+    targets.map((row) => `${row.orderItemId}:${row.itemId}`)
+  );
+  const orderItemIds = [...new Set(targets.map((row) => row.orderItemId))];
+  for (const itemId of [...new Set(targets.map((row) => row.itemId))].sort()) {
+    let item = await lockStockItem(tx, itemId);
+    await repairCommitments(tx, itemId, actorId);
+    const current = await tx
+      .select()
+      .from(stockReservation)
+      .where(
+        and(
+          eq(stockReservation.itemId, itemId),
+          inArray(stockReservation.orderItemId, orderItemIds),
+          inArray(stockReservation.status, ["active", "shortage"])
+        )
+      );
+    const eligible = current.filter((row) =>
+      allowed.has(`${row.orderItemId}:${row.itemId}`)
+    );
+    if (eligible.some((row) => row.status === "shortage")) {
+      conflict("Stock elegible insuficiente para entregar");
+    }
+    const asOf = businessDate();
+    const active = eligible.filter((row) => row.status === "active");
+    for (const reservation of active) {
+      if (!item.lotTracked) {
+        item = await consumeAllocation(tx, item, reservation, actorId);
+        continue;
+      }
+      if (!reservation.lotId) {
+        conflict("Stock elegible insuficiente para entregar");
+      }
+      const [lot] = await tx
+        .select()
+        .from(stockLot)
+        .where(eq(stockLot.id, reservation.lotId));
+      if (!lot || lotEligibility(item, lot, asOf) !== "eligible") {
+        conflict("Stock elegible insuficiente para entregar");
+      }
+      item = await consumeAllocation(tx, item, reservation, actorId);
     }
   }
 }
@@ -384,18 +639,53 @@ export async function repairCommitments(
     .select()
     .from(stockLot)
     .where(eq(stockLot.itemId, itemId));
+  const lotById = new Map(lots.map((lot) => [lot.id, lot]));
   const capacity = new Map<string | null, InstanceType<typeof Exact>>();
   if (!item.lotTracked) {
     capacity.set(null, new Exact(item.physicalQuantity));
   }
   for (const lot of lots) {
-    const eligible = lotEligibility(item, lot, businessDate()) === "eligible";
-    capacity.set(lot.id, new Exact(eligible ? lot.remainingQuantity : "0"));
+    capacity.set(lot.id, new Exact(lot.remainingQuantity));
   }
+  const assignedOrderItemIds = [
+    ...new Set(active.map((row) => row.orderItemId)),
+  ];
+  const assignedOutputs = new Set(
+    assignedOrderItemIds.length
+      ? (
+          await tx
+            .select({
+              itemId: production.outputItemId,
+              orderItemId: production.assignedOrderItemId,
+            })
+            .from(production)
+            .where(
+              and(
+                eq(production.outputItemId, itemId),
+                eq(production.status, "completed"),
+                inArray(production.assignedOrderItemId, assignedOrderItemIds)
+              )
+            )
+        ).flatMap((row) =>
+          row.orderItemId ? [`${row.orderItemId}:${row.itemId}`] : []
+        )
+      : []
+  );
   const displaced: (typeof stockReservation.$inferSelect)[] = [];
   for (const row of active) {
+    const asOf = reservationAsOf(row.plannedUseDate);
+    const lot = row.lotId ? lotById.get(row.lotId) : null;
+    const preparedOutput = assignedOutputs.has(
+      `${row.orderItemId}:${row.itemId}`
+    );
+    const eligible =
+      preparedOutput ||
+      !item.lotTracked ||
+      (lot !== undefined &&
+        lot !== null &&
+        lotEligibility(item, lot, asOf) === "eligible");
     const available = capacity.get(row.lotId) ?? new Exact(0);
-    if (row.status === "active" && available.gte(row.quantity)) {
+    if (row.status === "active" && eligible && available.gte(row.quantity)) {
       capacity.set(row.lotId, available.sub(row.quantity));
     } else {
       displaced.push(row);
@@ -428,7 +718,8 @@ export async function repairCommitments(
       false,
       undefined,
       row.id,
-      "Reassignment after eligibility or physical balance changed"
+      "Reassignment after eligibility or physical balance changed",
+      row.plannedUseDate
     );
   }
 }
@@ -447,6 +738,7 @@ export async function orderCommitments(orderId: string) {
       resolvedBy: stockReservation.resolvedBy,
       resolutionReason: stockReservation.resolutionReason,
       replacesReservationId: stockReservation.replacesReservationId,
+      plannedUseDate: stockReservation.plannedUseDate,
       lotLabel: stockLot.label,
       expiryDate: stockLot.expiryDate,
     })
@@ -511,7 +803,8 @@ export async function substituteReservation(
       true,
       input.lotId,
       current.id,
-      input.reason
+      input.reason,
+      current.plannedUseDate
     );
     await recordOrderOperation(tx, input.operationId, input, {
       reservationId: current.id,

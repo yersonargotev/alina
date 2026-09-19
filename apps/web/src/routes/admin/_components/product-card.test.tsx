@@ -53,4 +53,29 @@ describe("ProductCard", () => {
 
     expect(html).toContain("Requiere cocina");
   });
+
+  it("renders an invalid recipe badge", () => {
+    const html = renderToStaticMarkup(
+      <ProductCard
+        categoryName="Pastelería"
+        onEdit={noop}
+        onModifiers={noop}
+        onToggleAvailability={noop}
+        product={{
+          fulfillmentMode: "kitchen_required",
+          inventoryPolicy: "recipe",
+          recipeStatus: "missing",
+          isAvailable: true,
+          lowStockThreshold: null,
+          modifierGroups: [],
+          name: "Torta",
+          price: 2500,
+          stockCount: null,
+        }}
+        togglePending={false}
+      />
+    );
+
+    expect(html).toContain("Receta inválida");
+  });
 });

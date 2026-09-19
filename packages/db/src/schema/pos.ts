@@ -46,6 +46,9 @@ export const product = pgTable(
     createdAt: timestamp("created_at").defaultNow().notNull(),
     stockCount: integer("stock_count"),
     lowStockThreshold: integer("low_stock_threshold"),
+    inventoryPolicy: text("inventory_policy").$type<
+      "untracked" | "direct_stock" | "recipe"
+    >(),
     updatedAt: timestamp("updated_at")
       .defaultNow()
       .$onUpdate(() => new Date())

@@ -1,6 +1,10 @@
 import { describe, expect, it } from "bun:test";
 
-import { filterKitchenOrders, type KitchenBoardOrder } from "./helpers";
+import {
+  filterKitchenOrders,
+  type KitchenBoardOrder,
+  withKitchenBoardDefaults,
+} from "./helpers";
 
 const ORDERS: KitchenBoardOrder[] = [
   {
@@ -20,6 +24,8 @@ const ORDERS: KitchenBoardOrder[] = [
         preparationStatus: "pending",
         product: { name: "Sandwich" },
         quantity: 1,
+        recipeOutput: null,
+        shortages: [],
         unitPrice: 1200,
       },
       {
@@ -31,6 +37,8 @@ const ORDERS: KitchenBoardOrder[] = [
         preparationStatus: "ready",
         product: { name: "Jugo" },
         quantity: 1,
+        recipeOutput: null,
+        shortages: [],
         unitPrice: 600,
       },
     ],
@@ -52,6 +60,8 @@ const ORDERS: KitchenBoardOrder[] = [
         preparationStatus: "ready",
         product: { name: "Galleta" },
         quantity: 1,
+        recipeOutput: null,
+        shortages: [],
         unitPrice: 400,
       },
     ],
@@ -71,5 +81,33 @@ describe("filterKitchenOrders", () => {
     const result = filterKitchenOrders(ORDERS);
 
     expect(result.some((order) => order.id === "order-rts-only")).toBe(false);
+  });
+});
+
+describe("withKitchenBoardDefaults", () => {
+  it("fills missing recipe output and shortages", () => {
+    const [mixed] = ORDERS;
+    if (!mixed) {
+      throw new Error("expected kitchen fixture");
+    }
+    const result = withKitchenBoardDefaults([
+      {
+        ...mixed,
+        items: mixed.items.map((item) => ({
+          deliveryStatus: item.deliveryStatus,
+          fulfillmentMode: item.fulfillmentMode,
+          id: item.id,
+          modifiers: item.modifiers,
+          notes: item.notes,
+          preparationStatus: item.preparationStatus,
+          product: item.product,
+          quantity: item.quantity,
+          unitPrice: item.unitPrice,
+        })),
+      },
+    ]);
+
+    expect(result[0]?.items[0]?.recipeOutput).toBeNull();
+    expect(result[0]?.items[0]?.shortages).toEqual([]);
   });
 });

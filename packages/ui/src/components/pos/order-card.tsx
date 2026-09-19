@@ -35,7 +35,7 @@ interface OrderData {
   table: {
     label: string | null;
     number: number;
-  };
+  } | null;
   waitress: {
     name: string;
   };
@@ -138,7 +138,12 @@ export function OrderCard({
 }: OrderCardProps) {
   const actions = getActions(order, role, onAction);
   const elapsed = getElapsedTime(order.createdAt);
-  const tableLabel = order.table.label ?? `Mesa ${order.table.number}`;
+  let tableLabel = "Mesa";
+  if (order.table?.label) {
+    tableLabel = order.table.label;
+  } else if (order.table) {
+    tableLabel = `Mesa ${order.table.number}`;
+  }
 
   return (
     <Card className={cn("w-full", className)}>

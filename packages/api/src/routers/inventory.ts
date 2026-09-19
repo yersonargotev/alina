@@ -16,6 +16,14 @@ import {
   previewCorrection,
   stockCorrectionInput,
 } from "../lib/inventory/corrections";
+import {
+  cutoverOperationInput,
+  cutoverReview,
+  finalizeCutover,
+  rollbackCutover,
+  rollbackDirectStock,
+  rollbackMappingInput,
+} from "../lib/inventory/cutover";
 import { Exact } from "../lib/inventory/decimal";
 import {
   activateDirectStock,
@@ -28,19 +36,52 @@ import {
   recordRemoval,
 } from "../lib/inventory/operations";
 import {
+  conversionDetail,
+  convertToPortions,
+  itemUsedByPortionPolicy,
+  listConversions,
+  listPortionPolicies,
+  setPortionPolicy,
+} from "../lib/inventory/portions";
+import {
+  completeProduction,
+  listProductions,
+  productionDetail,
+  recordCompletedProduction,
+  startProduction,
+} from "../lib/inventory/production";
+import {
+  itemUsedByCurrentRecipe,
+  previewRecipeDemand,
+  publishRecipe,
+  recipeDetail,
+  setInventoryPolicy,
+} from "../lib/inventory/recipes";
+import { inventoryReportInput } from "../lib/inventory/report-math";
+import { inventoryReport } from "../lib/inventory/reports";
+import {
   orderCommitments,
   substituteReservation,
 } from "../lib/inventory/reservations";
 import {
+  completedProductionInput,
   configuration,
+  inventoryPolicyInput,
+  portionConversionInput,
+  portionPolicyInput,
   prepareConfiguration,
+  productionCompleteInput,
+  productionStartInput,
   receiptInput,
+  recipeDemandInput,
+  recipePublishInput,
   removalCorrectionInput,
   removalInput,
 } from "../lib/inventory/validation";
 import {
   adminProcedure,
   anyRoleProcedure,
+  cocinaProcedure,
   meseraProcedure,
   operationsProcedure,
 } from "../middleware/rbac";
@@ -78,6 +119,106 @@ export const inventoryRouter = router({
   activateDirectStock: adminProcedure
     .input(mappingInput.extend({ operationId: z.string().uuid() }))
     .mutation(async ({ input }) => await activateDirectStock(input)),
+  cutoverReview: adminProcedure.query(async () => await cutoverReview()),
+  finalizeCutover: adminProcedure
+    .input(cutoverOperationInput)
+    .mutation(
+      async ({ input, ctx }) =>
+        await finalizeCutover(input, ctx.session.user.id)
+    ),
+  rollbackCutover: adminProcedure
+    .input(cutoverOperationInput)
+    .mutation(
+      async ({ input, ctx }) =>
+        await rollbackCutover(input, ctx.session.user.id)
+    ),
+  rollbackDirectStock: adminProcedure
+    .input(rollbackMappingInput)
+    .mutation(async ({ input }) => await rollbackDirectStock(input)),
+  setInventoryPolicy: adminProcedure
+    .input(inventoryPolicyInput)
+    .mutation(async ({ input }) => await setInventoryPolicy(input)),
+  publishRecipe: adminProcedure
+    .input(recipePublishInput)
+    .mutation(
+      async ({ input, ctx }) => await publishRecipe(input, ctx.session.user.id)
+    ),
+  recipe: anyRoleProcedure
+    .input(z.object({ productId: z.string().uuid() }))
+    .query(
+      async ({ input, ctx }) =>
+        await recipeDetail(input.productId, ctx.userRole === "admin")
+    ),
+  previewDemand: anyRoleProcedure
+    .input(recipeDemandInput)
+    .query(async ({ input }) => await previewRecipeDemand(input)),
+  startProduction: cocinaProcedure
+    .input(productionStartInput)
+    .mutation(
+      async ({ input, ctx }) =>
+        await startProduction(
+          input,
+          ctx.session.user.id,
+          ctx.userRole === "admin"
+        )
+    ),
+  completeProduction: cocinaProcedure
+    .input(productionCompleteInput)
+    .mutation(
+      async ({ input, ctx }) =>
+        await completeProduction(
+          input,
+          ctx.session.user.id,
+          ctx.userRole === "admin"
+        )
+    ),
+  recordCompletedProduction: cocinaProcedure
+    .input(completedProductionInput)
+    .mutation(
+      async ({ input, ctx }) =>
+        await recordCompletedProduction(
+          input,
+          ctx.session.user.id,
+          ctx.userRole === "admin"
+        )
+    ),
+  productions: cocinaProcedure.query(
+    async ({ ctx }) => await listProductions(ctx.userRole === "admin")
+  ),
+  production: cocinaProcedure
+    .input(z.object({ id: z.string().uuid() }))
+    .query(
+      async ({ input, ctx }) =>
+        await productionDetail(input.id, ctx.userRole === "admin")
+    ),
+  setPortionPolicy: adminProcedure
+    .input(portionPolicyInput)
+    .mutation(
+      async ({ input, ctx }) =>
+        await setPortionPolicy(input, ctx.session.user.id)
+    ),
+  portionPolicies: operationsProcedure.query(
+    async () => await listPortionPolicies()
+  ),
+  convertToPortions: cocinaProcedure
+    .input(portionConversionInput)
+    .mutation(
+      async ({ input, ctx }) =>
+        await convertToPortions(
+          input,
+          ctx.session.user.id,
+          ctx.userRole === "admin"
+        )
+    ),
+  conversions: operationsProcedure.query(
+    async ({ ctx }) => await listConversions(ctx.userRole === "admin")
+  ),
+  conversion: operationsProcedure
+    .input(z.object({ id: z.string().uuid() }))
+    .query(
+      async ({ input, ctx }) =>
+        await conversionDetail(input.id, ctx.userRole === "admin")
+    ),
   list: anyRoleProcedure
     .input(z.object({ includeArchived: z.boolean().optional() }))
     .query(
@@ -127,8 +268,10 @@ export const inventoryRouter = router({
           .from(productStockMapping)
           .where(eq(productStockMapping.itemId, item.id))
           .limit(1);
+        const recipeUse = await itemUsedByCurrentRecipe(tx, item.id);
+        const portionUse = await itemUsedByPortionPolicy(tx, item.id);
         if (
-          (history || correction || mapping) &&
+          (history || correction || mapping || recipeUse || portionUse) &&
           (item.canonicalUnit !== input.canonicalUnit ||
             !new Exact(item.increment).eq(input.increment) ||
             item.lotTracked !== input.lotTracked ||
@@ -150,11 +293,36 @@ export const inventoryRouter = router({
   archive: adminProcedure
     .input(z.object({ id: z.string() }))
     .mutation(async ({ input }) => {
-      const [item] = await db
-        .update(stockItem)
-        .set({ archived: true })
-        .where(eq(stockItem.id, input.id))
-        .returning();
+      const item = await db.transaction(async (tx) => {
+        const [existing] = await tx
+          .select()
+          .from(stockItem)
+          .where(eq(stockItem.id, input.id))
+          .for("update");
+        if (!existing) {
+          throw new TRPCError({ code: "NOT_FOUND" });
+        }
+        if (await itemUsedByCurrentRecipe(tx, existing.id)) {
+          throw new TRPCError({
+            code: "CONFLICT",
+            message:
+              "El artículo está en una receta publicada; publica otra receta antes de archivarlo",
+          });
+        }
+        if (await itemUsedByPortionPolicy(tx, existing.id)) {
+          throw new TRPCError({
+            code: "CONFLICT",
+            message:
+              "El artículo tiene un rendimiento de porciones configurado",
+          });
+        }
+        const [archived] = await tx
+          .update(stockItem)
+          .set({ archived: true })
+          .where(eq(stockItem.id, existing.id))
+          .returning();
+        return archived;
+      });
       if (!item) {
         throw new TRPCError({ code: "NOT_FOUND" });
       }
@@ -175,4 +343,7 @@ export const inventoryRouter = router({
     .mutation(
       async ({ input, ctx }) => await correctRemoval(input, ctx.session.user.id)
     ),
+  reports: adminProcedure
+    .input(inventoryReportInput)
+    .query(async ({ input }) => await inventoryReport(input)),
 });

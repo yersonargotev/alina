@@ -17,7 +17,16 @@ import {
   Outlet,
   useMatches,
 } from "@tanstack/react-router";
-import { History, LogOut, Menu, Package, Receipt, Wallet } from "lucide-react";
+import {
+  CalendarClock,
+  History,
+  LogOut,
+  Menu,
+  Package,
+  Receipt,
+  Scissors,
+  Wallet,
+} from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
@@ -37,7 +46,14 @@ export const Route = createFileRoute("/caja")({
 
 const NAV_LINKS = [
   { to: "/caja", label: "Cobrar", icon: Receipt, exact: true },
+  {
+    to: "/caja/encargos",
+    label: "Encargos",
+    icon: CalendarClock,
+    exact: false,
+  },
   { to: "/caja/inventario", label: "Inventario", icon: Package, exact: false },
+  { to: "/caja/porciones", label: "Porciones", icon: Scissors, exact: false },
   { to: "/caja/historial", label: "Historial", icon: History, exact: false },
   { to: "/caja/cierre", label: "Cierre", icon: Wallet, exact: false },
 ] as const;

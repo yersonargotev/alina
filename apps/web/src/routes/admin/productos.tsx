@@ -12,6 +12,7 @@ import type { ModifierGroupData } from "./_components/modifier-group-card";
 import { PriceHistoryDialog } from "./_components/price-history-dialog";
 import { ProductCard } from "./_components/product-card";
 import { ProductFormDialog } from "./_components/product-form";
+import { RecipeDialog } from "./_components/recipe-dialog";
 import { StockMappingDialog } from "./_components/stock-mapping-dialog";
 import {
   buildProductMutationPayload,
@@ -30,6 +31,11 @@ function AdminProductos() {
 
   const [mappingProduct, setMappingProduct] = useState<{
     id: string;
+    name: string;
+  } | null>(null);
+  const [recipeProduct, setRecipeProduct] = useState<{
+    id: string;
+    modifierGroups: ModifierGroupData[];
     name: string;
   } | null>(null);
   const [historyProduct, setHistoryProduct] = useState<{
@@ -122,6 +128,17 @@ function AdminProductos() {
     })
   );
 
+  const setInventoryPolicy = useMutation(
+    trpc.inventory.setInventoryPolicy.mutationOptions({
+      onSuccess: () => {
+        invalidateProducts();
+      },
+      onError: (error) => {
+        toast.error(`Error: ${error.message}`);
+      },
+    })
+  );
+
   const toggleAvailability = useMutation(
     trpc.products.toggleAvailability.mutationOptions({
       onSuccess: () => {
@@ -202,6 +219,7 @@ function AdminProductos() {
     fulfillmentMode: "kitchen_required" | "ready_to_serve";
     id: string;
     image: string | null;
+    inventoryPolicy?: "legacy" | "untracked" | "direct_stock" | "recipe";
     lowStockThreshold: number | null;
     name: string;
     price: number;
@@ -226,9 +244,13 @@ function AdminProductos() {
   };
 
   const submitStockUpdate = (productId: string) => {
+    const policy = products.find(
+      (product) => product.id === productId
+    )?.inventoryPolicy;
     if (
-      products.find((product) => product.id === productId)?.inventoryPolicy ===
-      "direct_stock"
+      policy === "direct_stock" ||
+      policy === "recipe" ||
+      policy === "untracked"
     ) {
       return;
     }
@@ -273,6 +295,15 @@ function AdminProductos() {
         ...payload,
         reason: priceChangeReason.trim() || undefined,
       });
+      if (
+        form.inventoryPolicy === "untracked" ||
+        form.inventoryPolicy === "recipe"
+      ) {
+        setInventoryPolicy.mutate({
+          productId: editingId,
+          policy: form.inventoryPolicy,
+        });
+      }
       submitStockUpdate(editingId);
     } else {
       createProduct.mutate(payload);
@@ -342,6 +373,12 @@ function AdminProductos() {
         <StockMappingDialog
           onClose={() => setMappingProduct(null)}
           product={mappingProduct}
+        />
+      ) : null}
+      {recipeProduct ? (
+        <RecipeDialog
+          onClose={() => setRecipeProduct(null)}
+          product={recipeProduct}
         />
       ) : null}
       {historyProduct ? (
@@ -421,6 +458,14 @@ function AdminProductos() {
                     name: string;
                   }
                 )
+              }
+              onRecipe={() =>
+                setRecipeProduct({
+                  id: product.id,
+                  name: product.name,
+                  modifierGroups: (product.modifierGroups ??
+                    []) as ModifierGroupData[],
+                })
               }
               onStockMapping={() => setMappingProduct(product)}
               onToggleAvailability={() =>

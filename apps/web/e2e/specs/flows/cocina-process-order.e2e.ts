@@ -36,6 +36,11 @@ test("cocina marks a pending item as ready", async ({ page }) => {
   await expect(orderCard.getByRole("button", { name: "Listo" })).toBeVisible();
 
   await orderCard.getByRole("button", { name: "Listo" }).click();
+  const obtained = page.getByLabel("Cantidad obtenida");
+  if (await obtained.isVisible().catch(() => false)) {
+    await obtained.fill(String(1));
+    await page.getByRole("button", { name: "Registrar obtenido" }).click();
+  }
 
   await expect.poll(async () => countItemsWithStatus(orderId, "ready")).toBe(1);
 });

@@ -7,7 +7,15 @@ import {
   SheetTrigger,
 } from "@alina/ui/components/sheet";
 import { createFileRoute, Link, Outlet } from "@tanstack/react-router";
-import { ChefHat, LogOut, Menu, Package } from "lucide-react";
+import {
+  CalendarClock,
+  ChefHat,
+  LogOut,
+  Menu,
+  Package,
+  Scissors,
+  UtensilsCrossed,
+} from "lucide-react";
 import { useState } from "react";
 
 import { NotificationBell } from "@/components/notification-bell";
@@ -26,9 +34,27 @@ export const Route = createFileRoute("/cocina")({
 const NAV_LINKS = [
   { to: "/cocina", label: "Pedidos", icon: ChefHat, exact: true },
   {
+    to: "/cocina/encargos",
+    label: "Encargos",
+    icon: CalendarClock,
+    exact: false,
+  },
+  {
     to: "/cocina/inventario",
     label: "Inventario",
     icon: Package,
+    exact: false,
+  },
+  {
+    to: "/cocina/produccion",
+    label: "Producción",
+    icon: UtensilsCrossed,
+    exact: false,
+  },
+  {
+    to: "/cocina/porciones",
+    label: "Porciones",
+    icon: Scissors,
     exact: false,
   },
 ] as const;

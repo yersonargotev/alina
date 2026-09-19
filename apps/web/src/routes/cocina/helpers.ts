@@ -15,6 +15,14 @@ export interface KitchenBoardItem {
     name: string;
   };
   quantity: number;
+  recipeOutput: {
+    expiryTracked: boolean;
+    lotTracked: boolean;
+  } | null;
+  shortages: {
+    name: string;
+    quantity: string;
+  }[];
   unitPrice: number;
 }
 
@@ -27,11 +35,32 @@ export interface KitchenBoardOrder {
   table: {
     label: string | null;
     number: number;
-  };
+  } | null;
   waitress: {
     name: string;
   };
 }
+
+export const withKitchenBoardDefaults = (
+  orders: Array<
+    Omit<KitchenBoardOrder, "items"> & {
+      items: Array<
+        Omit<KitchenBoardItem, "recipeOutput" | "shortages"> & {
+          recipeOutput?: KitchenBoardItem["recipeOutput"];
+          shortages?: KitchenBoardItem["shortages"];
+        }
+      >;
+    }
+  >
+): KitchenBoardOrder[] =>
+  orders.map((order) => ({
+    ...order,
+    items: order.items.map((item) => ({
+      ...item,
+      recipeOutput: item.recipeOutput ?? null,
+      shortages: item.shortages ?? [],
+    })),
+  }));
 
 export const filterKitchenOrders = (
   orders: KitchenBoardOrder[]

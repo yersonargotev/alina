@@ -1,10 +1,11 @@
 import { db } from "@alina/db";
-import { order, orderItem } from "@alina/db/schema";
+import { encargoPayment, order, orderItem } from "@alina/db/schema";
 import { TRPCError } from "@trpc/server";
 import { and, eq, gte, isNull, lt, notInArray } from "drizzle-orm";
 import { z } from "zod";
 
 import { anyRoleProcedure, cajaProcedure } from "../../middleware/rbac";
+import { withKitchenFacts } from "./kitchen-board";
 
 // Preserve the existing nested product contract while exposing the recorded agreement.
 function withAgreement<
@@ -37,31 +38,12 @@ function withAgreement<
 export const ordersQueries = {
   /** Active orders (not paid or cancelled) */
   getActive: anyRoleProcedure.query(async () => {
-    return (
-      await db.query.order.findMany({
-        where: notInArray(order.status, ["paid", "cancelled"]),
-        with: {
-          items: {
-            where: isNull(orderItem.removedAt),
-            with: { product: true, modifiers: true },
-          },
-          table: true,
-          waitress: true,
-        },
-        orderBy: (o, { desc }) => [desc(o.createdAt)],
-      })
-    ).map(withAgreement);
-  }),
-
-  /** Orders by table */
-  getByTable: anyRoleProcedure
-    .input(z.object({ tableId: z.string().uuid() }))
-    .query(async ({ input }) => {
-      return (
+    return await withKitchenFacts(
+      (
         await db.query.order.findMany({
           where: and(
-            eq(order.tableId, input.tableId),
-            notInArray(order.status, ["paid", "cancelled"])
+            notInArray(order.status, ["paid", "cancelled"]),
+            eq(order.kind, "table")
           ),
           with: {
             items: {
@@ -73,7 +55,33 @@ export const ordersQueries = {
           },
           orderBy: (o, { desc }) => [desc(o.createdAt)],
         })
-      ).map(withAgreement);
+      ).map(withAgreement)
+    );
+  }),
+
+  /** Orders by table */
+  getByTable: anyRoleProcedure
+    .input(z.object({ tableId: z.string().uuid() }))
+    .query(async ({ input }) => {
+      return await withKitchenFacts(
+        (
+          await db.query.order.findMany({
+            where: and(
+              eq(order.tableId, input.tableId),
+              notInArray(order.status, ["paid", "cancelled"])
+            ),
+            with: {
+              items: {
+                where: isNull(orderItem.removedAt),
+                with: { product: true, modifiers: true },
+              },
+              table: true,
+              waitress: true,
+            },
+            orderBy: (o, { desc }) => [desc(o.createdAt)],
+          })
+        ).map(withAgreement)
+      );
     }),
 
   /** Get single order by id */
@@ -167,12 +175,19 @@ export const ordersQueries = {
       const paidOrders = await db.query.order.findMany({
         where: and(
           eq(order.status, "paid"),
+          eq(order.kind, "table"),
           gte(order.createdAt, dayStart),
           lt(order.createdAt, dayEnd)
         ),
         with: {
           items: true,
         },
+      });
+      const encargoEvents = await db.query.encargoPayment.findMany({
+        where: and(
+          gte(encargoPayment.occurredAt, dayStart),
+          lt(encargoPayment.occurredAt, dayEnd)
+        ),
       });
 
       let totalSales = 0;
@@ -195,6 +210,18 @@ export const ordersQueries = {
         if (paymentMethod && paymentMethod in byPaymentMethod) {
           byPaymentMethod[paymentMethod] =
             (byPaymentMethod[paymentMethod] ?? 0) + 1;
+        }
+      }
+
+      for (const event of encargoEvents) {
+        const signed = event.kind === "refund" ? -event.amount : event.amount;
+        totalSales += signed;
+        if (event.kind === "refund") {
+          continue;
+        }
+        if (event.paymentMethod in byPaymentMethod) {
+          byPaymentMethod[event.paymentMethod] =
+            (byPaymentMethod[event.paymentMethod] ?? 0) + 1;
         }
       }
 

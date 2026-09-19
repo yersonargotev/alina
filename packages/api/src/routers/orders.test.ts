@@ -92,6 +92,9 @@ const createMockTx = () => ({
     storeSettings: {
       findFirst: mock(async () => mockQueryResults.storeSettingsFirst ?? null),
     },
+    encargoPayment: {
+      findMany: mock(async () => mockQueryResults.encargoPaymentMany ?? []),
+    },
   },
   insert: mock(() => ({
     values: mock((vals: unknown) => {
@@ -138,6 +141,9 @@ const mockDb = {
     },
     storeSettings: {
       findFirst: mock(async () => mockQueryResults.storeSettingsFirst ?? null),
+    },
+    encargoPayment: {
+      findMany: mock(async () => mockQueryResults.encargoPaymentMany ?? []),
     },
   },
   insert: mock(() => ({

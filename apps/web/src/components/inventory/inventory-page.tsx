@@ -19,10 +19,11 @@ import { ResponsiveDialog } from "@alina/ui/components/responsive-dialog";
 import { CardGridSkeleton } from "@alina/ui/components/skeletons/card-grid-skeleton";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { inferRouterOutputs } from "@trpc/server";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { useTRPC } from "@/utils/trpc";
 import { CorrectionForm } from "./correction-form";
+import { CutoverPanel } from "./cutover-panel";
 import { CheckField } from "./fields";
 import { ItemForm } from "./item-form";
 import { ReceiptForm } from "./receipt-form";
@@ -37,6 +38,13 @@ type Editor =
       item: StockItem;
     }
   | null;
+
+function InventoryCutoverSection({ isAdmin }: { isAdmin: boolean }) {
+  if (!isAdmin) {
+    return null;
+  }
+  return <CutoverPanel />;
+}
 
 function editorTitle(editor: Editor): string {
   let title = "Detalle de inventario";
@@ -243,16 +251,21 @@ function useInventoryMutations(
 }
 
 export function InventoryPage({
+  focusedItemId,
   userRole,
 }: {
+  focusedItemId?: string;
   userRole: "admin" | "mesera" | "cocina" | "caja";
 }) {
   const isAdmin = userRole === "admin";
   const canRecordRemoval = ["admin", "cocina", "caja"].includes(userRole);
   const trpc = useTRPC();
   const queryClient = useQueryClient();
-  const [includeArchived, setIncludeArchived] = useState(false);
+  const [includeArchived, setIncludeArchived] = useState(
+    Boolean(focusedItemId)
+  );
   const [editor, setEditor] = useState<Editor>(null);
+  const [openedFocus, setOpenedFocus] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const items = useQuery(
     trpc.inventory.list.queryOptions(
@@ -260,6 +273,16 @@ export function InventoryPage({
       { refetchInterval: 5000 }
     )
   );
+  useEffect(() => {
+    if (!(focusedItemId && items.data) || openedFocus === focusedItemId) {
+      return;
+    }
+    const item = items.data.find((row) => row.id === focusedItemId);
+    if (item) {
+      setEditor({ kind: "detail", item });
+      setOpenedFocus(focusedItemId);
+    }
+  }, [focusedItemId, items.data, openedFocus]);
   const detailId = editor?.kind === "detail" ? editor.item.id : "";
   const detail = useQuery(
     trpc.inventory.detail.queryOptions(
@@ -304,6 +327,7 @@ export function InventoryPage({
         label="Mostrar archivados"
         onChange={setIncludeArchived}
       />
+      <InventoryCutoverSection isAdmin={isAdmin} />
       {items.isPending ? <CardGridSkeleton cards={4} /> : null}
       {items.error ? (
         <p role="alert">

@@ -22,6 +22,7 @@ const RESOLUTION_LABELS: Record<string, string> = {
     "Reasignación por cambio de elegibilidad o existencias",
   "Order line removed": "Línea retirada del pedido",
   "Order cancelled": "Pedido cancelado",
+  "Inicio de preparación": "Inicio de preparación",
 };
 const STATUS_LABELS = {
   active: "Reservado",
@@ -29,6 +30,11 @@ const STATUS_LABELS = {
   consumed: "Entregado",
   shortage: "Faltante",
 };
+const DESTINATIONS = [
+  { value: "another_sale", label: "Otro venta" },
+  { value: "waste", label: "Merma" },
+  { value: "own_consumption", label: "Consumo propio" },
+] as const;
 
 function SubstituteLot({
   reservation,
@@ -112,6 +118,7 @@ export function OrderReservationsDialog({
   const trpc = useTRPC();
   const queryClient = useQueryClient();
   const [selected, setSelected] = useState<Reservation | null>(null);
+  const [destination, setDestination] = useState("");
   const reservations = useQuery(
     trpc.inventory.orderCommitments.queryOptions(
       { orderId: order.id },
@@ -137,6 +144,41 @@ export function OrderReservationsDialog({
   const hasUnused = reservations.data?.some(
     (entry) => entry.status === "active" || entry.status === "shortage"
   );
+  const readyItems = order.items.filter(
+    (item) => item.preparationStatus === "ready"
+  );
+  const preparedDisposition = readyItems.map((item) => {
+    const rows = (reservations.data ?? []).filter(
+      (entry) => entry.orderItemId === item.id && entry.status === "active"
+    );
+    if (rows.length === 0) {
+      return {
+        orderItemId: item.id,
+        allocations: [
+          {
+            destination: destination as
+              | "another_sale"
+              | "waste"
+              | "own_consumption",
+            lotId: null,
+            quantity: String(item.quantity),
+          },
+        ],
+      };
+    }
+    return {
+      orderItemId: item.id,
+      allocations: rows.map((entry) => ({
+        destination: destination as
+          | "another_sale"
+          | "waste"
+          | "own_consumption",
+        lotId: entry.lotId,
+        quantity: entry.quantity,
+      })),
+    };
+  });
+  const canCancelPrepared = readyItems.length === 0 || destination.length > 0;
   return (
     <ResponsiveDialog
       description="Las reservas protegen existencias; la entrega registra la salida física. Si un lote vence, se comprobará otro al entregar."
@@ -217,10 +259,25 @@ export function OrderReservationsDialog({
                 </li>
               ))}
             </ul>
-            {hasUnused ? (
-              <Button
+            {readyItems.length > 0 ? (
+              <ChoiceField
                 disabled={cancel.isPending}
-                onClick={() => cancel.mutate({ orderId: order.id })}
+                label="Destino del producto preparado"
+                onChange={setDestination}
+                options={[...DESTINATIONS]}
+                value={destination}
+              />
+            ) : null}
+            {hasUnused || readyItems.length > 0 ? (
+              <Button
+                disabled={cancel.isPending || !canCancelPrepared}
+                onClick={() =>
+                  cancel.mutate({
+                    orderId: order.id,
+                    preparedDisposition:
+                      readyItems.length > 0 ? preparedDisposition : undefined,
+                  })
+                }
                 variant="destructive"
               >
                 Cancelar pedido y liberar reservas

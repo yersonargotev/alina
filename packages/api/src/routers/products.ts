@@ -13,7 +13,15 @@ import { and, desc, eq, type SQL } from "drizzle-orm";
 import { z } from "zod";
 import { router } from "../index";
 import { stockBalances } from "../lib/inventory/balance";
+import {
+  cutoverIsFinalized,
+  refuseLegacyStockWrite,
+} from "../lib/inventory/cutover";
 import { Exact } from "../lib/inventory/decimal";
+import {
+  projectOfferings,
+  usesLegacyProductCounter,
+} from "../lib/inventory/recipes";
 import { adminProcedure, anyRoleProcedure } from "../middleware/rbac";
 
 export const productsRouter = router({
@@ -37,7 +45,7 @@ export const productsRouter = router({
         })
         .optional()
     )
-    .query(async ({ input }) => {
+    .query(async ({ input, ctx }) => {
       const conditions: SQL[] = [];
 
       if (input?.categoryId) {
@@ -61,10 +69,16 @@ export const productsRouter = router({
             },
             orderBy: (p, { asc }) => [asc(p.sortOrder)],
           });
-          const mappings = await tx.select().from(productStockMapping);
+          const offerings = await projectOfferings(
+            tx,
+            products,
+            ctx.userRole === "admin"
+          );
           const items = await tx.select().from(stockItem);
           const mappedItemIds = new Set(
-            mappings.map((mapping) => mapping.itemId)
+            offerings.flatMap((offering) =>
+              offering.mapping ? [offering.mapping.itemId] : []
+            )
           );
           const balances = await stockBalances(
             tx,
@@ -75,34 +89,45 @@ export const productsRouter = router({
           const balancesByItem = new Map(
             balances.map((balance) => [balance.id, balance])
           );
-          const mappingsByProduct = new Map(
-            mappings.map((mapping) => [mapping.productId, mapping])
-          );
-          return products.map((entry) => {
-            const mapping = mappingsByProduct.get(entry.id);
-            if (!mapping) {
+          return products.map((entry, index) => {
+            const offering = offerings[index];
+            if (!offering) {
+              throw new Error("Offering projection missing product");
+            }
+            if (
+              offering.inventoryPolicy === "direct_stock" &&
+              offering.mapping
+            ) {
+              const balance = balancesByItem.get(offering.mapping.itemId);
               return {
                 ...entry,
-                inventoryPolicy: "legacy" as const,
-                availableUnits: null,
-                stockMapping: null,
+                inventoryPolicy: offering.inventoryPolicy,
+                recipeStatus: null,
+                recipe: null,
+                availableUnits:
+                  balance && !balance.archived
+                    ? new Exact(balance.availableQuantity)
+                        .div(offering.mapping.quantityPerUnit)
+                        .floor()
+                        .toFixed(0)
+                    : "0",
+                stockMapping: {
+                  itemId: offering.mapping.itemId,
+                  quantityPerUnit: offering.mapping.quantityPerUnit,
+                },
               };
             }
-            const balance = balancesByItem.get(mapping.itemId);
             return {
               ...entry,
-              inventoryPolicy: "direct_stock" as const,
+              inventoryPolicy: offering.inventoryPolicy,
+              recipeStatus: offering.recipeStatus,
+              recipe: offering.recipe,
               availableUnits:
-                balance && !balance.archived
-                  ? new Exact(balance.availableQuantity)
-                      .div(mapping.quantityPerUnit)
-                      .floor()
-                      .toFixed(0)
-                  : "0",
-              stockMapping: {
-                itemId: mapping.itemId,
-                quantityPerUnit: mapping.quantityPerUnit,
-              },
+                offering.inventoryPolicy === "recipe" &&
+                offering.recipeStatus !== "valid"
+                  ? "0"
+                  : null,
+              stockMapping: null,
             };
           });
         },
@@ -138,6 +163,7 @@ export const productsRouter = router({
       }
 
       return await db.transaction(async (tx) => {
+        const finalized = await cutoverIsFinalized(tx);
         const [created] = await tx
           .insert(product)
           .values({
@@ -148,6 +174,7 @@ export const productsRouter = router({
             image: input.image,
             sortOrder: input.sortOrder ?? 0,
             fulfillmentMode: input.fulfillmentMode,
+            ...(finalized ? { inventoryPolicy: "untracked" as const } : {}),
           })
           .returning();
 
@@ -279,7 +306,11 @@ export const productsRouter = router({
           .select()
           .from(productStockMapping)
           .where(eq(productStockMapping.productId, input.id));
-        if (mapping) {
+        await refuseLegacyStockWrite(tx, input.id);
+        if (
+          mapping ||
+          !usesLegacyProductCounter(existing?.inventoryPolicy, Boolean(mapping))
+        ) {
           throw new TRPCError({
             code: "CONFLICT",
             message: "El stock de este producto se administra desde inventario",

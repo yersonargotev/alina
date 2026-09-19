@@ -31,13 +31,17 @@ const REMOVAL_LABELS: Record<StockRemoval["reason"], string> = {
   own_consumption: "Consumo propio",
 };
 
-const MOVEMENT_LABELS: Record<StockMovement["reason"], string> = {
+const MOVEMENT_LABELS: Record<string, string> = {
   receipt: "Recepción",
   sale: "Entrega de pedido",
   removal_correction: "Corrección de retiro",
   stock_count_correction: "Ajuste por conteo",
   stock_lot_dates_correction: "Corrección de fechas",
   stock_valuation_correction: "Corrección de valoración",
+  production_input: "Consumo de producción",
+  production_output: "Producto obtenido",
+  portion_conversion_source: "Conversión a porciones",
+  portion_conversion_output: "Porciones obtenidas",
   ...REMOVAL_LABELS,
 };
 
@@ -47,6 +51,8 @@ function movementReference(movement: StockMovement): string {
     movement.removalId ??
     movement.orderItemId ??
     movement.correctionId ??
+    movement.productionId ??
+    movement.conversionId ??
     ""
   );
 }

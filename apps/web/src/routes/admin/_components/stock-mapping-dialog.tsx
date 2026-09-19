@@ -104,8 +104,15 @@ export function StockMappingDialog({
             Contador anterior:{" "}
             {preview.data.legacyStockCount ?? "sin seguimiento"}. Disponibilidad
             manual: {preview.data.isAvailable ? "activada" : "desactivada"}. La
-            activación utilizará las existencias del artículo seleccionado.
+            activación no copia ese contador a las existencias físicas.
           </p>
+        ) : null}
+        {preview.data?.notes.length ? (
+          <ul className="flex list-disc flex-col gap-2 pl-5 text-muted-foreground text-sm">
+            {preview.data.notes.map((note) => (
+              <li key={note}>{note}</li>
+            ))}
+          </ul>
         ) : null}
         {preview.data?.blockers.length ? (
           <ul

@@ -158,6 +158,8 @@ function MesaView() {
           isAvailable: p.isAvailable,
           stockCount: p.stockCount,
           availableUnits: p.availableUnits,
+          inventoryPolicy: p.inventoryPolicy,
+          recipeStatus: p.recipeStatus,
           lowStockThreshold: p.lowStockThreshold,
           modifierGroups: (p.modifierGroups ?? [])
             .filter((g) => g.isActive)
@@ -250,6 +252,11 @@ function MesaView() {
     if (action === "markDelivered") {
       markDelivered.mutate(delivery.withId({ orderId }));
     } else if (action === "cancel") {
+      const target = orders.find((order) => order.id === orderId);
+      if (target?.items.some((item) => item.preparationStatus === "ready")) {
+        setReservationOrder(target);
+        return;
+      }
       cancelOrder.mutate({ orderId });
     } else if (action === "addItems") {
       setSimpleItems([]);

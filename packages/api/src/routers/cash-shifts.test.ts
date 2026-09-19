@@ -24,6 +24,9 @@ const mockDb = {
     order: {
       findMany: mock(async () => mockQueryResults.orderMany ?? []),
     },
+    encargoPayment: {
+      findMany: mock(async () => mockQueryResults.encargoPaymentMany ?? []),
+    },
   },
   insert: mock(() => ({
     values: mock((vals: unknown) => {
@@ -57,8 +60,12 @@ mock.module("@alina/db/schema", () => ({
   order: {
     id: "order.id",
     status: "order.status",
+    kind: "order.kind",
     paidAt: "order.paidAt",
     updatedAt: "order.updatedAt",
+  },
+  encargoPayment: {
+    cashShiftId: "encargoPayment.cashShiftId",
   },
 }));
 
@@ -143,16 +150,19 @@ describe("cashShifts.getCurrent", () => {
       { paymentMethod: "efectivo", totalAmount: 5000, items: [] },
       { paymentMethod: "tarjeta", totalAmount: 8000, items: [] },
     ];
+    mockQueryResults.encargoPaymentMany = [
+      { paymentMethod: "efectivo", amount: 2000 },
+    ];
 
     const caller = createCaller("caja");
     const result = await caller.cashShifts.getCurrent();
 
     expect(result?.shift.id).toBe("shift-1");
     expect(result?.summary.orderCount).toBe(2);
-    expect(result?.summary.cashSales).toBe(5000);
+    expect(result?.summary.cashSales).toBe(7000);
     expect(result?.summary.cardSales).toBe(8000);
-    // fondo 10_000 + efectivo 5_000
-    expect(result?.summary.expectedCash).toBe(15_000);
+    // fondo 10_000 + efectivo 7_000
+    expect(result?.summary.expectedCash).toBe(17_000);
   });
 });
 

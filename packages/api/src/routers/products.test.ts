@@ -47,10 +47,24 @@ const transactionalDb = {
         getTableName(table) === "product" && mockQueryResults.productFirst
           ? [mockQueryResults.productFirst]
           : [];
-      const result = Object.assign(Promise.resolve(rows), {
-        for: async () => rows,
-      });
-      return Object.assign(result, { where: () => result });
+      const chain = new Proxy(
+        {},
+        {
+          get(_target, prop) {
+            if (prop === "then") {
+              return (
+                resolve: (value: unknown) => unknown,
+                reject?: (reason: unknown) => unknown
+              ) => Promise.resolve(rows).then(resolve, reject);
+            }
+            if (prop === "for") {
+              return async () => rows;
+            }
+            return () => chain;
+          },
+        }
+      );
+      return chain;
     },
   }),
 };
@@ -62,6 +76,10 @@ mock.module("@alina/db", () => ({
       callback: (tx: typeof transactionalDb) => Promise<unknown>
     ) => await callback(transactionalDb),
   },
+}));
+mock.module("../lib/inventory/cutover", () => ({
+  cutoverIsFinalized: async () => false,
+  refuseLegacyStockWrite: async () => undefined,
 }));
 
 const { productsRouter } = await import("./products");

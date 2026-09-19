@@ -1,16 +1,17 @@
 import { db } from "@alina/db";
-import {
-  order,
-  orderItem,
-  product,
-  productStockMapping,
-  stockItem,
-} from "@alina/db/schema";
+import { product, productStockMapping, stockItem } from "@alina/db/schema";
 import { TRPCError } from "@trpc/server";
-import { and, eq, isNull, notInArray, sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { z } from "zod";
+import { loadUnresolvedOrders } from "./cutover";
+import {
+  alreadyDebitedBlocker,
+  kitchenCounterNotes,
+  trackingOf,
+} from "./cutover-math";
 import { Exact, quantityInput, quantityString } from "./decimal";
 import type { InventoryTransaction } from "./operations";
+import { offeringPolicy } from "./recipes";
 
 export const mappingInput = z.object({
   productId: z.string().uuid(),
@@ -44,22 +45,28 @@ async function preview(
     .select()
     .from(productStockMapping)
     .where(eq(productStockMapping.productId, input.productId));
-  const unresolved = await tx
-    .select({ orderId: order.id })
-    .from(orderItem)
-    .innerJoin(order, eq(order.id, orderItem.orderId))
-    .where(
-      and(
-        eq(orderItem.productId, input.productId),
-        isNull(orderItem.removedAt),
-        notInArray(order.status, ["paid", "cancelled"])
-      )
-    )
-    .limit(1);
+  const unresolvedRows = await loadUnresolvedOrders(tx, input.productId);
+  const policy = offeringPolicy(target.inventoryPolicy, Boolean(mapping));
+  const alreadyDebited =
+    trackingOf(policy, target.stockCount) === "legacy_tracked";
+  const unresolved = unresolvedRows.map((row) => ({
+    orderId: row.orderId,
+    alreadyDebited,
+  }));
+  const notes = kitchenCounterNotes({
+    fulfillmentMode: target.fulfillmentMode,
+    legacyStockCount: target.stockCount,
+    mappedItemIsRecipeIngredient: false,
+  });
   const blockers: string[] = [];
   if (mapping) {
     blockers.push(
       "El producto ya tiene una asignación de inventario activa e inmutable"
+    );
+  }
+  if (target.inventoryPolicy === "recipe") {
+    blockers.push(
+      "El producto usa una receta; no puede vincular existencias físicas"
     );
   }
   if (!item || item.archived) {
@@ -70,15 +77,20 @@ async function preview(
   }
   if (unresolved.length) {
     blockers.push(
-      "Resuelve los pedidos abiertos del producto antes de activar inventario"
+      alreadyDebited
+        ? alreadyDebitedBlocker
+        : "Resuelve los pedidos abiertos del producto antes de activar inventario"
     );
   }
   return {
     canActivate: blockers.length === 0,
     blockers,
+    notes,
+    unresolvedOrders: unresolved,
     mapping: mapping ?? null,
     legacyStockCount: target.stockCount,
     isAvailable: target.isAvailable,
+    kitchenCounterCopied: false,
   };
 }
 export async function activationPreview(input: z.infer<typeof mappingInput>) {
@@ -130,6 +142,10 @@ export async function activateDirectStock(
     if (!created) {
       throw new Error("Mapping insert returned no row");
     }
+    await tx
+      .update(product)
+      .set({ inventoryPolicy: "direct_stock" })
+      .where(eq(product.id, input.productId));
     return created;
   });
 }

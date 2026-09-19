@@ -24,6 +24,7 @@ describe("productos.helpers", () => {
     });
 
     expect(form.fulfillmentMode).toBe("ready_to_serve");
+    expect(form.inventoryPolicy).toBe("legacy");
     expect(form.price).toBe("8.50");
     expect(form.stockCount).toBe("5");
     expect(form.lowStockThreshold).toBe("2");

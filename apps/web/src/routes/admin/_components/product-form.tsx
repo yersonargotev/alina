@@ -19,6 +19,8 @@ import { Separator } from "@alina/ui/components/separator";
 
 import {
   FULFILLMENT_MODE_LABELS,
+  INVENTORY_POLICY_LABELS,
+  type InventoryPolicy,
   type ProductFormData,
 } from "../productos.helpers";
 
@@ -40,6 +42,19 @@ interface ProductFormDialogProps {
   priceChanged: boolean;
   priceChangeReason: string;
   sharedStock?: boolean;
+}
+
+function stockHelpText(sharedStock: boolean, policy: InventoryPolicy) {
+  if (sharedStock) {
+    return "Existencias gestionadas en Inventario compartido";
+  }
+  if (policy === "recipe") {
+    return "Existencias según la receta publicada";
+  }
+  if (policy === "untracked") {
+    return "Sin inventario: no se descuenta stock";
+  }
+  return "Inventario (opcional — dejar vacio para stock ilimitado)";
 }
 
 interface FulfillmentModeFieldProps {
@@ -69,6 +84,46 @@ export function FulfillmentModeField({
           </SelectItem>
           <SelectItem value="ready_to_serve">
             {FULFILLMENT_MODE_LABELS.ready_to_serve}
+          </SelectItem>
+        </SelectContent>
+      </Select>
+    </div>
+  );
+}
+
+interface InventoryPolicyFieldProps {
+  disabled?: boolean;
+  onValueChange: (value: InventoryPolicy) => void;
+  value: InventoryPolicy;
+}
+
+export function InventoryPolicyField({
+  value,
+  onValueChange,
+  disabled = false,
+}: InventoryPolicyFieldProps) {
+  return (
+    <div className="grid gap-1.5">
+      <Label htmlFor="product-inventory-policy">Política de inventario</Label>
+      <Select
+        disabled={disabled}
+        onValueChange={(next) =>
+          onValueChange((next ?? value) as InventoryPolicy)
+        }
+        value={value}
+      >
+        <SelectTrigger className="w-full" id="product-inventory-policy">
+          <SelectValue>{INVENTORY_POLICY_LABELS[value]}</SelectValue>
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="legacy">
+            {INVENTORY_POLICY_LABELS.legacy}
+          </SelectItem>
+          <SelectItem value="untracked">
+            {INVENTORY_POLICY_LABELS.untracked}
+          </SelectItem>
+          <SelectItem value="recipe">
+            {INVENTORY_POLICY_LABELS.recipe}
           </SelectItem>
         </SelectContent>
       </Select>
@@ -198,6 +253,26 @@ export function ProductFormDialog({
           value={form.fulfillmentMode}
         />
 
+        {editingId && sharedStock ? (
+          <p className="text-muted-foreground text-sm">
+            Política de inventario: existencias físicas. Independiente del tipo
+            de entrega.
+          </p>
+        ) : null}
+        {editingId && !sharedStock ? (
+          <InventoryPolicyField
+            disabled={isPending}
+            onValueChange={(value) =>
+              onSetForm((f) => ({ ...f, inventoryPolicy: value }))
+            }
+            value={
+              form.inventoryPolicy === "direct_stock"
+                ? "legacy"
+                : form.inventoryPolicy
+            }
+          />
+        ) : null}
+
         <div className="grid gap-1.5">
           <Label htmlFor="product-description">Descripcion (opcional)</Label>
           <Input
@@ -223,50 +298,53 @@ export function ProductFormDialog({
           />
         </div>
 
-        {/* Stock fields */}
-        <Separator className="my-1" />
-        <p className="font-medium text-muted-foreground text-xs">
-          {sharedStock
-            ? "Existencias gestionadas en Inventario compartido"
-            : "Inventario (opcional — dejar vacio para stock ilimitado)"}
-        </p>
+        {sharedStock || form.inventoryPolicy !== "legacy" ? (
+          <p className="text-muted-foreground text-sm">
+            {stockHelpText(sharedStock, form.inventoryPolicy)}
+          </p>
+        ) : (
+          <>
+            <Separator className="my-1" />
+            <p className="font-medium text-muted-foreground text-xs">
+              {stockHelpText(sharedStock, form.inventoryPolicy)}
+            </p>
 
-        <div className="grid grid-cols-2 gap-3">
-          <div className="grid gap-1.5">
-            <Label htmlFor="product-stock">Stock actual</Label>
-            <Input
-              disabled={sharedStock}
-              id="product-stock"
-              min="0"
-              onChange={(e) =>
-                onSetForm((f) => ({ ...f, stockCount: e.target.value }))
-              }
-              placeholder="Ilimitado"
-              step="1"
-              type="number"
-              value={form.stockCount}
-            />
-          </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="grid gap-1.5">
+                <Label htmlFor="product-stock">Stock actual</Label>
+                <Input
+                  id="product-stock"
+                  min="0"
+                  onChange={(e) =>
+                    onSetForm((f) => ({ ...f, stockCount: e.target.value }))
+                  }
+                  placeholder="Ilimitado"
+                  step="1"
+                  type="number"
+                  value={form.stockCount}
+                />
+              </div>
 
-          <div className="grid gap-1.5">
-            <Label htmlFor="product-low-stock">Alerta baja</Label>
-            <Input
-              disabled={sharedStock}
-              id="product-low-stock"
-              min="0"
-              onChange={(e) =>
-                onSetForm((f) => ({
-                  ...f,
-                  lowStockThreshold: e.target.value,
-                }))
-              }
-              placeholder="Sin alerta"
-              step="1"
-              type="number"
-              value={form.lowStockThreshold}
-            />
-          </div>
-        </div>
+              <div className="grid gap-1.5">
+                <Label htmlFor="product-low-stock">Alerta baja</Label>
+                <Input
+                  id="product-low-stock"
+                  min="0"
+                  onChange={(e) =>
+                    onSetForm((f) => ({
+                      ...f,
+                      lowStockThreshold: e.target.value,
+                    }))
+                  }
+                  placeholder="Sin alerta"
+                  step="1"
+                  type="number"
+                  value={form.lowStockThreshold}
+                />
+              </div>
+            </div>
+          </>
+        )}
       </form>
     </ResponsiveDialog>
   );

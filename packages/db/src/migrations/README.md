@@ -63,3 +63,12 @@ psql "$DATABASE_URL" -f packages/db/src/migrations/0003_enable_orders_realtime.s
   install them. They invalidate physical count cutoffs on every item, lot or
   reservation write, including changes that restore the previous balance.
   The disposable integration harness rehearses SQL creation and repeat application.
+- `0019_encargo_revisions.sql` — Adds quote-revision lineage and the accepted
+  before/after summary on `encargo_agreement_revision`. Payments and refunds
+  remain immutable; remaining due is still payments minus refunds. Apply after
+  `0018_encargo_refunds.sql`, under separately authorized deployment.
+- `0022_inventory_cutover.sql` — Adds append-only catalog cutover finalize and
+  rollback events. Does not copy leftover product counters, drop `stock_count`,
+  or invent opening history. Apply after `0021_encargo_handover.sql`, under
+  separately authorized deployment. Rehearsal is covered by
+  `bun -F @alina/api test:integration`.
