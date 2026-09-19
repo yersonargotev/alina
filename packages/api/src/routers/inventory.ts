@@ -28,6 +28,13 @@ import {
   recordRemoval,
 } from "../lib/inventory/operations";
 import {
+  completeProduction,
+  listProductions,
+  productionDetail,
+  recordCompletedProduction,
+  startProduction,
+} from "../lib/inventory/production";
+import {
   itemUsedByCurrentRecipe,
   previewRecipeDemand,
   publishRecipe,
@@ -39,9 +46,12 @@ import {
   substituteReservation,
 } from "../lib/inventory/reservations";
 import {
+  completedProductionInput,
   configuration,
   inventoryPolicyInput,
   prepareConfiguration,
+  productionCompleteInput,
+  productionStartInput,
   receiptInput,
   recipeDemandInput,
   recipePublishInput,
@@ -51,6 +61,7 @@ import {
 import {
   adminProcedure,
   anyRoleProcedure,
+  cocinaProcedure,
   meseraProcedure,
   operationsProcedure,
 } from "../middleware/rbac";
@@ -105,6 +116,45 @@ export const inventoryRouter = router({
   previewDemand: anyRoleProcedure
     .input(recipeDemandInput)
     .query(async ({ input }) => await previewRecipeDemand(input)),
+  startProduction: cocinaProcedure
+    .input(productionStartInput)
+    .mutation(
+      async ({ input, ctx }) =>
+        await startProduction(
+          input,
+          ctx.session.user.id,
+          ctx.userRole === "admin"
+        )
+    ),
+  completeProduction: cocinaProcedure
+    .input(productionCompleteInput)
+    .mutation(
+      async ({ input, ctx }) =>
+        await completeProduction(
+          input,
+          ctx.session.user.id,
+          ctx.userRole === "admin"
+        )
+    ),
+  recordCompletedProduction: cocinaProcedure
+    .input(completedProductionInput)
+    .mutation(
+      async ({ input, ctx }) =>
+        await recordCompletedProduction(
+          input,
+          ctx.session.user.id,
+          ctx.userRole === "admin"
+        )
+    ),
+  productions: cocinaProcedure.query(
+    async ({ ctx }) => await listProductions(ctx.userRole === "admin")
+  ),
+  production: cocinaProcedure
+    .input(z.object({ id: z.string().uuid() }))
+    .query(
+      async ({ input, ctx }) =>
+        await productionDetail(input.id, ctx.userRole === "admin")
+    ),
   list: anyRoleProcedure
     .input(z.object({ includeArchived: z.boolean().optional() }))
     .query(

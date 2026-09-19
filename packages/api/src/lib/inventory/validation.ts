@@ -172,3 +172,39 @@ export const recipeDemandInput = z.object({
     .max(200),
 });
 export type RecipeDemandInput = z.infer<typeof recipeDemandInput>;
+
+export const productionLotInput = z.object({
+  label: z.string().trim().min(1).max(200),
+  quantity: quantityInput,
+  receivedDate: z.iso.date(),
+  expiryDate: z.iso.date().nullable(),
+});
+
+export const productionInputLot = z.object({
+  itemId: z.string().min(1),
+  lotId: z.string().min(1),
+});
+
+export const productionStartInput = z.object({
+  operationId: z.uuid(),
+  productId: z.string().uuid(),
+  recipeRevisionId: z.uuid().optional(),
+  quantity: z.number().int().positive(),
+  modifierIds: z.array(z.string().uuid()),
+  inputLots: z.array(productionInputLot).max(500).optional(),
+});
+export type ProductionStartInput = z.infer<typeof productionStartInput>;
+
+export const productionCompleteInput = z.object({
+  operationId: z.uuid(),
+  productionId: z.uuid(),
+  outputQuantity: quantityInput,
+  lots: z.array(productionLotInput).max(500),
+});
+export type ProductionCompleteInput = z.infer<typeof productionCompleteInput>;
+
+export const completedProductionInput = productionStartInput.extend({
+  outputQuantity: quantityInput,
+  lots: z.array(productionLotInput).max(500),
+});
+export type CompletedProductionInput = z.infer<typeof completedProductionInput>;

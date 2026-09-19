@@ -521,21 +521,14 @@ export async function publishRecipe(
   });
 }
 
-async function revisionDemand(
+export async function loadRevisionDemand(
   tx: InventoryTransaction,
-  productId: string
-): Promise<RecipeRevisionDemand | null> {
-  const [pointer] = await tx
-    .select()
-    .from(recipe)
-    .where(eq(recipe.productId, productId));
-  if (!pointer) {
-    return null;
-  }
+  revisionId: string
+) {
   const [revision] = await tx
     .select()
     .from(recipeRevision)
-    .where(eq(recipeRevision.id, pointer.currentRevisionId));
+    .where(eq(recipeRevision.id, revisionId));
   if (!revision) {
     return null;
   }
@@ -547,8 +540,8 @@ async function revisionDemand(
     .select()
     .from(recipeRevisionOptionEffect)
     .where(eq(recipeRevisionOptionEffect.revisionId, revision.id));
-  return {
-    productId,
+  const demand: RecipeRevisionDemand = {
+    productId: revision.productId,
     revisionId: revision.id,
     yieldQuantity: revision.yieldQuantity,
     outputItemId: revision.outputItemId,
@@ -566,6 +559,22 @@ async function revisionDemand(
       role: row.role,
     })),
   };
+  return { demand, revision };
+}
+
+async function revisionDemand(
+  tx: InventoryTransaction,
+  productId: string
+): Promise<RecipeRevisionDemand | null> {
+  const [pointer] = await tx
+    .select()
+    .from(recipe)
+    .where(eq(recipe.productId, productId));
+  if (!pointer) {
+    return null;
+  }
+  const loaded = await loadRevisionDemand(tx, pointer.currentRevisionId);
+  return loaded?.demand ?? null;
 }
 
 function referencedItemIds(demand: RecipeRevisionDemand): string[] {

@@ -1,0 +1,96 @@
+import { costString, Exact, quantityString } from "./decimal";
+import { invalid } from "./validation";
+
+export interface OutputLotShare {
+  quantity: string;
+  unitCost: string | null;
+  value: string | null;
+}
+
+export interface ProductionValueAllocation {
+  incomplete: boolean;
+  lossValue: string | null;
+  outputs: OutputLotShare[];
+  outputValue: string | null;
+  unitCost: string | null;
+}
+
+export function allocateProductionValue(input: {
+  consumedValue: string | null;
+  lots: { quantity: string }[];
+  outputQuantity: string;
+}): ProductionValueAllocation {
+  const outputQuantity = new Exact(input.outputQuantity);
+  if (outputQuantity.isNegative()) {
+    invalid("La cantidad obtenida no puede ser negativa");
+  }
+  const shares = input.lots.map((lot) => ({
+    quantity: quantityString(new Exact(lot.quantity)),
+  }));
+  if (outputQuantity.isZero()) {
+    if (shares.length > 0) {
+      invalid("La producción sin producto no admite lotes de salida");
+    }
+    return {
+      incomplete: input.consumedValue === null,
+      lossValue:
+        input.consumedValue === null
+          ? null
+          : costString(new Exact(input.consumedValue)),
+      outputValue: input.consumedValue === null ? null : "0.0000000000",
+      outputs: [],
+      unitCost: null,
+    };
+  }
+  if (shares.length === 0) {
+    shares.push({ quantity: quantityString(outputQuantity) });
+  }
+  let lotTotal = new Exact(0);
+  for (const share of shares) {
+    lotTotal = lotTotal.add(share.quantity);
+  }
+  if (!lotTotal.eq(outputQuantity)) {
+    invalid("Los lotes no coinciden con la cantidad obtenida");
+  }
+  if (input.consumedValue === null) {
+    return {
+      incomplete: true,
+      lossValue: null,
+      outputValue: null,
+      outputs: shares.map((share) => ({
+        quantity: share.quantity,
+        unitCost: null,
+        value: null,
+      })),
+      unitCost: null,
+    };
+  }
+  const consumed = new Exact(input.consumedValue);
+  const unitCost = costString(consumed.div(outputQuantity).toDecimalPlaces(10));
+  let remainder = consumed;
+  const outputs: OutputLotShare[] = [];
+  for (const [index, share] of shares.entries()) {
+    const last = index === shares.length - 1;
+    const value = last
+      ? remainder
+      : consumed
+          .mul(share.quantity)
+          .div(outputQuantity)
+          .toDecimalPlaces(10, Exact.ROUND_DOWN);
+    if (!last) {
+      remainder = remainder.sub(value);
+    }
+    outputs.push({
+      quantity: share.quantity,
+      unitCost,
+      value: costString(value),
+    });
+  }
+  return {
+    incomplete: false,
+    lossValue: "0.0000000000",
+    outputValue: costString(consumed),
+    outputs,
+    unitCost,
+  };
+}
