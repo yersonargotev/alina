@@ -192,7 +192,22 @@ export const productionStartInput = z.object({
   quantity: z.number().int().positive(),
   modifierIds: z.array(z.string().uuid()),
   inputLots: z.array(productionInputLot).max(500).optional(),
+  assignedOrderItemId: z.uuid().optional(),
 });
+export const preparedDispositionInput = z.object({
+  orderItemId: z.uuid(),
+  allocations: z
+    .array(
+      z.object({
+        destination: z.enum(["another_sale", "waste", "own_consumption"]),
+        quantity: quantityInput,
+        lotId: z.uuid().nullable().optional(),
+      })
+    )
+    .min(1)
+    .max(50),
+});
+export type PreparedDispositionInput = z.infer<typeof preparedDispositionInput>;
 export type ProductionStartInput = z.infer<typeof productionStartInput>;
 
 export const productionCompleteInput = z.object({

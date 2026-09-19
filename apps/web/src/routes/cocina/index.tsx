@@ -24,6 +24,7 @@ import { toast } from "sonner";
 
 import { createOptimisticHandlers } from "@/utils/optimistic";
 import { useTRPC } from "@/utils/trpc";
+import { useOperationId } from "@/utils/use-operation-id";
 
 import {
   filterKitchenOrders,
@@ -58,6 +59,7 @@ function CocinaIndex() {
   const pendingRef = useRef<HTMLDivElement>(null);
   const previousOrderIdsRef = useRef<Set<string>>(new Set());
   const [, setTick] = useState(0);
+  const preparation = useOperationId();
 
   const ordersQuery = useQuery(trpc.orders.getActive.queryOptions());
 
@@ -142,11 +144,19 @@ function CocinaIndex() {
   );
 
   const handlePrepare = (itemId: string) => {
-    updateItemStatus.mutate({ itemId, status: "preparing" });
+    const payload = { itemId, status: "preparing" as const };
+    updateItemStatus.mutate({
+      ...payload,
+      operationId: preparation.forPayload(payload),
+    });
   };
 
   const handleReady = (itemId: string) => {
-    updateItemStatus.mutate({ itemId, status: "ready" });
+    const payload = { itemId, status: "ready" as const };
+    updateItemStatus.mutate({
+      ...payload,
+      operationId: preparation.forPayload(payload),
+    });
   };
 
   if (ordersQuery.isLoading) {
