@@ -84,7 +84,7 @@ export function EncargoPreparePanel({ encargoId }: { encargoId: string }) {
     })
   );
 
-  if (!encargo) {
+  if (!encargo || encargo.cancellation.status === "cancelled") {
     return null;
   }
 

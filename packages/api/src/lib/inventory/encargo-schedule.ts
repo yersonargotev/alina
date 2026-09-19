@@ -303,6 +303,9 @@ async function scheduleEncargoTx(
   if (!row) {
     throw new Error("Encargo lock returned no row");
   }
+  if (row.cancelledAt) {
+    conflict("El encargo está cancelado");
+  }
   if (row.preparationStatus !== "pending") {
     conflict("El encargo ya está programado");
   }
@@ -382,6 +385,9 @@ async function revalidateEncargoTx(
   if (!row) {
     throw new Error("Encargo lock returned no row");
   }
+  if (row.cancelledAt) {
+    conflict("El encargo está cancelado");
+  }
   if (row.preparationStatus === "pending") {
     conflict("El encargo aún no está programado");
   }
@@ -422,6 +428,9 @@ async function requireScheduledLine(
   row: typeof encargo.$inferSelect,
   orderItemId: string
 ) {
+  if (row.cancelledAt) {
+    conflict("El encargo está cancelado");
+  }
   if (row.preparationStatus === "pending") {
     conflict("El encargo aún no está programado");
   }

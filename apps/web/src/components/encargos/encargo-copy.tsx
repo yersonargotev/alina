@@ -5,6 +5,9 @@ export const CONFIRMATION_LABEL = "Confirmado";
 export const PREPARATION_LABEL = "Preparación pendiente";
 export const HANDOVER_LABEL = "Entrega pendiente";
 export const PAYMENT_LABEL = "Pago pendiente";
+export const CANCELLED_LABEL = "Cancelado";
+export const REFUND_PENDING_LABEL = "Devolución pendiente";
+export const RETAINED_LABEL = "Dinero retenido";
 
 export function paymentLabel(status: "unpaid" | "partial" | "paid") {
   if (status === "paid") {
@@ -82,6 +85,7 @@ const STATE_TONE = {
   ok: "border-emerald-500/30 bg-emerald-500/15 text-emerald-700 dark:text-emerald-400",
   pay: "border-amber-500/30 bg-amber-500/15 text-amber-700 dark:text-amber-400",
   wait: "border-blue-500/30 bg-blue-500/15 text-blue-700 dark:text-blue-400",
+  stop: "border-rose-500/30 bg-rose-500/15 text-rose-700 dark:text-rose-400",
 } as const;
 
 export function StateBadge({
@@ -100,11 +104,17 @@ export function StateBadge({
 
 export function PaymentSummary({
   balance,
+  collectedAmount,
   paidAmount,
+  refundedAmount,
+  retainedAmount,
   totalAmount,
 }: {
   balance: number;
+  collectedAmount?: number;
   paidAmount: number;
+  refundedAmount?: number;
+  retainedAmount?: number;
   totalAmount: number;
 }) {
   return (
@@ -115,8 +125,20 @@ export function PaymentSummary({
       </div>
       <div className="flex justify-between gap-4">
         <dt className="text-muted-foreground">Abonado</dt>
-        <dd>{money(paidAmount)}</dd>
+        <dd>{money(collectedAmount ?? paidAmount)}</dd>
       </div>
+      {refundedAmount ? (
+        <div className="flex justify-between gap-4">
+          <dt className="text-muted-foreground">Devuelto</dt>
+          <dd>{money(refundedAmount)}</dd>
+        </div>
+      ) : null}
+      {retainedAmount ? (
+        <div className="flex justify-between gap-4">
+          <dt className="text-muted-foreground">Retenido</dt>
+          <dd>{money(retainedAmount)}</dd>
+        </div>
+      ) : null}
       <div className="flex justify-between gap-4">
         <dt className="text-muted-foreground">Saldo</dt>
         <dd className="font-semibold">{money(balance)}</dd>

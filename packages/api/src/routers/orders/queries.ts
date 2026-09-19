@@ -209,7 +209,11 @@ export const ordersQueries = {
       }
 
       for (const event of encargoEvents) {
-        totalSales += event.amount;
+        const signed = event.kind === "refund" ? -event.amount : event.amount;
+        totalSales += signed;
+        if (event.kind === "refund") {
+          continue;
+        }
         if (event.paymentMethod in byPaymentMethod) {
           byPaymentMethod[event.paymentMethod] =
             (byPaymentMethod[event.paymentMethod] ?? 0) + 1;

@@ -352,3 +352,52 @@ export const encargoRecordProductionInput = z.object({
 export type EncargoRecordProductionInput = z.infer<
   typeof encargoRecordProductionInput
 >;
+
+export const encargoCancelUnpreparedInput = z.object({
+  operationId: z.uuid(),
+  encargoId: z.uuid(),
+  refundAmount: z.number().int().min(0).max(999_999_999),
+  reason: z.string().trim().min(1).max(1000),
+});
+export type EncargoCancelUnpreparedInput = z.infer<
+  typeof encargoCancelUnpreparedInput
+>;
+
+export const encargoAuthorizeRefundInput = z.object({
+  operationId: z.uuid(),
+  encargoId: z.uuid(),
+  amount: z.number().int().min(0).max(999_999_999),
+  reason: z.string().trim().min(1).max(1000),
+});
+export type EncargoAuthorizeRefundInput = z.infer<
+  typeof encargoAuthorizeRefundInput
+>;
+
+export const encargoExecuteRefundInput = z
+  .object({
+    operationId: z.uuid(),
+    authorizationId: z.uuid(),
+    amount: z.number().int().min(1).max(999_999_999),
+    paymentMethod: z.enum(["efectivo", "tarjeta", "transferencia"]),
+    collectionChannel: z.enum(["pickup", "delivery"]),
+    occurredAt: z.iso.datetime().optional(),
+    cashShiftId: z.uuid().optional(),
+    collectorName: z.string().trim().min(1).max(200).optional(),
+    collectorUserId: z.uuid().optional(),
+    reference: z.string().trim().max(200).optional(),
+  })
+  .superRefine((input, context) => {
+    if (input.collectionChannel !== "delivery") {
+      return;
+    }
+    if (!input.collectorName) {
+      context.addIssue({
+        code: "custom",
+        message: "Identifique a quien entrega la devolución a domicilio",
+        path: ["collectorName"],
+      });
+    }
+  });
+export type EncargoExecuteRefundInput = z.infer<
+  typeof encargoExecuteRefundInput
+>;

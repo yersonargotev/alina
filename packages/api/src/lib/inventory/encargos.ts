@@ -4,6 +4,7 @@ import {
   encargoAgreementLine,
   encargoAgreementRevision,
   encargoPayment,
+  encargoRefundAuthorization,
   encargoRequirement,
   order,
   orderItem,
@@ -90,7 +91,7 @@ const productionSnapshot = z.object({
 });
 export const encargoPaymentEventSnapshot = z.object({
   id: z.string(),
-  kind: z.literal("payment"),
+  kind: z.enum(["payment", "refund"]),
   amount: z.number(),
   paymentMethod: z.enum(["efectivo", "tarjeta", "transferencia"]),
   occurredAt: z.coerce.date(),
@@ -102,6 +103,25 @@ export const encargoPaymentEventSnapshot = z.object({
   collectorName: z.string().nullable(),
   collectorUserId: z.string().nullable(),
   reference: z.string().nullable(),
+  authorizationId: z.string().nullable().default(null),
+});
+const refundAuthorizationSnapshot = z.object({
+  id: z.string(),
+  amount: z.number(),
+  retainedAmount: z.number(),
+  reason: z.string(),
+  status: z.enum(["pending", "executed", "superseded"]),
+  authorizedAt: z.coerce.date(),
+  authorizedBy: z.string(),
+  executedAt: z.coerce.date().nullable(),
+  executedBy: z.string().nullable(),
+  executionOperationId: z.string().nullable(),
+});
+const cancellationSnapshot = z.object({
+  status: z.enum(["active", "cancelled"]),
+  at: z.coerce.date().nullable(),
+  by: z.string().nullable(),
+  reason: z.string().nullable(),
 });
 export const encargoSnapshot = z.object({
   id: z.string(),
@@ -132,9 +152,20 @@ export const encargoSnapshot = z.object({
     status: z.enum(["unpaid", "partial", "paid"]),
     totalAmount: z.number(),
     paidAmount: z.number(),
+    collectedAmount: z.number().default(0),
+    refundedAmount: z.number().default(0),
+    retainedAmount: z.number().default(0),
     balance: z.number(),
     events: z.array(encargoPaymentEventSnapshot),
   }),
+  cancellation: cancellationSnapshot.default({
+    status: "active",
+    at: null,
+    by: null,
+    reason: null,
+  }),
+  refundAuthorization: refundAuthorizationSnapshot.nullable().default(null),
+  refundAuthorizations: z.array(refundAuthorizationSnapshot).default([]),
   agreement: z.object({
     revisionId: z.string(),
     revisionNumber: z.number(),
@@ -156,16 +187,44 @@ export function paymentStatus(totalAmount: number, paidAmount: number) {
   return "paid" as const;
 }
 
+export function monetaryTotals(
+  events: Array<{ amount: number; kind: "payment" | "refund" | string }>
+) {
+  let collectedAmount = 0;
+  let refundedAmount = 0;
+  for (const event of events) {
+    if (event.kind === "refund") {
+      refundedAmount += event.amount;
+    } else {
+      collectedAmount += event.amount;
+    }
+  }
+  return {
+    collectedAmount,
+    refundedAmount,
+    netAmount: collectedAmount - refundedAmount,
+  };
+}
+
 function paymentProjection(
   totalAmount: number,
-  paidAmount: number,
-  events: z.infer<typeof encargoPaymentEventSnapshot>[] = []
+  events: z.infer<typeof encargoPaymentEventSnapshot>[] = [],
+  cancelled = false,
+  authorizedRefund = 0
 ) {
+  const { collectedAmount, refundedAmount, netAmount } = monetaryTotals(events);
+  const pendingRefund = Math.max(authorizedRefund - refundedAmount, 0);
+  const retainedAmount = cancelled
+    ? collectedAmount - refundedAmount - pendingRefund
+    : 0;
   return {
-    status: paymentStatus(totalAmount, paidAmount),
+    status: paymentStatus(totalAmount, netAmount),
     totalAmount,
-    paidAmount,
-    balance: totalAmount - paidAmount,
+    paidAmount: netAmount,
+    collectedAmount,
+    refundedAmount,
+    retainedAmount,
+    balance: cancelled ? 0 : totalAmount - netAmount,
     events,
   };
 }
@@ -175,7 +234,7 @@ function toPaymentEvent(
 ): z.infer<typeof encargoPaymentEventSnapshot> {
   return encargoPaymentEventSnapshot.parse({
     id: row.id,
-    kind: "payment",
+    kind: row.kind,
     amount: row.amount,
     paymentMethod: row.paymentMethod,
     occurredAt: row.occurredAt,
@@ -187,7 +246,52 @@ function toPaymentEvent(
     collectorName: row.collectorName,
     collectorUserId: row.collectorUserId,
     reference: row.reference,
+    authorizationId: row.authorizationId,
   });
+}
+
+function toRefundAuthorization(
+  row: typeof encargoRefundAuthorization.$inferSelect
+): z.infer<typeof refundAuthorizationSnapshot> {
+  return refundAuthorizationSnapshot.parse({
+    id: row.id,
+    amount: row.amount,
+    retainedAmount: row.retainedAmount,
+    reason: row.reason,
+    status: row.status,
+    authorizedAt: row.authorizedAt,
+    authorizedBy: row.authorizedBy,
+    executedAt: row.executedAt,
+    executedBy: row.executedBy,
+    executionOperationId: row.executionOperationId,
+  });
+}
+
+function currentRefundAuthorization(
+  rows: (typeof encargoRefundAuthorization.$inferSelect)[]
+) {
+  const pending = rows.find((row) => row.status === "pending");
+  if (pending) {
+    return pending;
+  }
+  return rows.find((row) => row.status === "executed") ?? null;
+}
+
+function cancellationOf(row: typeof encargo.$inferSelect) {
+  if (!row.cancelledAt) {
+    return {
+      status: "active" as const,
+      at: null,
+      by: null,
+      reason: null,
+    };
+  }
+  return {
+    status: "cancelled" as const,
+    at: row.cancelledAt,
+    by: row.cancelledBy,
+    reason: row.cancellationReason,
+  };
 }
 
 async function loadProducts(tx: InventoryTransaction, productIds: string[]) {
@@ -379,6 +483,7 @@ function requirementState(input: {
 }
 
 function toSnapshot(input: {
+  authorizations?: (typeof encargoRefundAuthorization.$inferSelect)[];
   encargo: typeof encargo.$inferSelect;
   events?: z.infer<typeof encargoPaymentEventSnapshot>[];
   lines: z.infer<typeof agreementLineSnapshot>[];
@@ -388,6 +493,11 @@ function toSnapshot(input: {
   revisionNumber: number;
 }): EncargoSnapshot {
   const covered = !input.reservations.some((row) => row.status === "shortage");
+  const authorizations = (input.authorizations ?? []).map(
+    toRefundAuthorization
+  );
+  const current = currentRefundAuthorization(input.authorizations ?? []);
+  const cancelled = Boolean(input.encargo.cancelledAt);
   return encargoSnapshot.parse({
     id: input.encargo.id,
     orderId: input.encargo.orderId,
@@ -413,9 +523,13 @@ function toSnapshot(input: {
     handover: { status: input.encargo.handoverStatus },
     payment: paymentProjection(
       agreementTotal(input.lines),
-      input.encargo.paidAmount,
-      input.events ?? []
+      input.events ?? [],
+      cancelled,
+      current?.status === "pending" ? current.amount : 0
     ),
+    cancellation: cancellationOf(input.encargo),
+    refundAuthorization: current ? toRefundAuthorization(current) : null,
+    refundAuthorizations: authorizations,
     agreement: {
       revisionId: input.encargo.currentRevisionId,
       revisionNumber: input.revisionNumber,
@@ -538,6 +652,14 @@ export async function projectEncargoTx(
     .from(encargoPayment)
     .where(eq(encargoPayment.encargoId, row.id))
     .orderBy(asc(encargoPayment.occurredAt), asc(encargoPayment.recordedAt));
+  const authorizations = await tx
+    .select()
+    .from(encargoRefundAuthorization)
+    .where(eq(encargoRefundAuthorization.encargoId, row.id))
+    .orderBy(
+      asc(encargoRefundAuthorization.authorizedAt),
+      asc(encargoRefundAuthorization.id)
+    );
   const reservations = await loadEncargoReservations(tx, row.orderId);
   const productions = await loadEncargoProductions(
     tx,
@@ -618,6 +740,7 @@ export async function projectEncargoTx(
     });
   }
   return toSnapshot({
+    authorizations,
     encargo: row,
     events: payments.map(toPaymentEvent),
     lines: lines.map((line) => ({
@@ -679,6 +802,7 @@ export async function listEncargos() {
         .from(encargo)
         .orderBy(desc(encargo.fulfillmentDate), desc(encargo.createdAt));
       const orderIds = rows.map((row) => row.orderId);
+      const encargoIds = rows.map((row) => row.id);
       const shortageByOrder = new Set<string>();
       if (orderIds.length) {
         const open = await tx
@@ -695,27 +819,69 @@ export async function listEncargos() {
           }
         }
       }
-      return rows.map((row) => ({
-        id: row.id,
-        orderId: row.orderId,
-        customerName: row.customerName,
-        customerPhone: row.customerPhone,
-        fulfillmentDate: row.fulfillmentDate,
-        fulfillmentChannel: row.fulfillmentChannel,
-        confirmation: {
-          status: "confirmed" as const,
-          at: row.confirmedAt,
-        },
-        preparation: {
-          status: row.preparationStatus,
-          covered: !shortageByOrder.has(row.orderId),
-        },
-        handover: { status: row.handoverStatus },
-        payment: {
-          ...paymentProjection(row.totalAmount, row.paidAmount),
-          events: [],
-        },
-      }));
+      const events = encargoIds.length
+        ? await tx
+            .select()
+            .from(encargoPayment)
+            .where(inArray(encargoPayment.encargoId, encargoIds))
+        : [];
+      const authorizations = encargoIds.length
+        ? await tx
+            .select()
+            .from(encargoRefundAuthorization)
+            .where(inArray(encargoRefundAuthorization.encargoId, encargoIds))
+        : [];
+      const eventsByEncargo = new Map<
+        string,
+        z.infer<typeof encargoPaymentEventSnapshot>[]
+      >();
+      for (const event of events) {
+        const list = eventsByEncargo.get(event.encargoId) ?? [];
+        list.push(toPaymentEvent(event));
+        eventsByEncargo.set(event.encargoId, list);
+      }
+      const authByEncargo = new Map<
+        string,
+        (typeof encargoRefundAuthorization.$inferSelect)[]
+      >();
+      for (const row of authorizations) {
+        const list = authByEncargo.get(row.encargoId) ?? [];
+        list.push(row);
+        authByEncargo.set(row.encargoId, list);
+      }
+      return rows.map((row) => {
+        const current = currentRefundAuthorization(
+          authByEncargo.get(row.id) ?? []
+        );
+        return {
+          id: row.id,
+          orderId: row.orderId,
+          customerName: row.customerName,
+          customerPhone: row.customerPhone,
+          fulfillmentDate: row.fulfillmentDate,
+          fulfillmentChannel: row.fulfillmentChannel,
+          confirmation: {
+            status: "confirmed" as const,
+            at: row.confirmedAt,
+          },
+          preparation: {
+            status: row.preparationStatus,
+            covered: !shortageByOrder.has(row.orderId),
+          },
+          handover: { status: row.handoverStatus },
+          cancellation: cancellationOf(row),
+          refundAuthorization: current ? toRefundAuthorization(current) : null,
+          payment: {
+            ...paymentProjection(
+              row.totalAmount,
+              eventsByEncargo.get(row.id) ?? [],
+              Boolean(row.cancelledAt),
+              current?.status === "pending" ? current.amount : 0
+            ),
+            events: [],
+          },
+        };
+      });
     },
     { isolationLevel: "repeatable read", accessMode: "read only" }
   );

@@ -195,9 +195,14 @@ test("mesera confirms any-product encargo without table or advance", async () =>
     status: "unpaid",
     totalAmount: 13_300,
     paidAmount: 0,
+    collectedAmount: 0,
+    refundedAmount: 0,
+    retainedAmount: 0,
     balance: 13_300,
     events: [],
   });
+  expect(confirmed.cancellation.status).toBe("active");
+  expect(confirmed.refundAuthorization).toBeNull();
   const flourNeed = confirmed.requirements.find(
     (row) => row.itemId === flour.id
   );

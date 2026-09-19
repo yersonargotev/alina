@@ -28,10 +28,14 @@ export type EncargoPreparationStatus =
   | "ready";
 export type EncargoHandoverStatus = "pending";
 export type EncargoPaymentStatus = "unpaid" | "partial" | "paid";
-export type EncargoPaymentKind = "payment";
+export type EncargoPaymentKind = "payment" | "refund";
 export type EncargoPaymentMethod = "efectivo" | "tarjeta" | "transferencia";
 export type EncargoPaymentSource = "caja" | "admin";
 export type EncargoCollectionChannel = "pickup" | "delivery";
+export type EncargoRefundAuthorizationStatus =
+  | "pending"
+  | "executed"
+  | "superseded";
 export type EncargoRequirementState =
   | "demand"
   | "needed"
@@ -92,6 +96,9 @@ export const encargo = pgTable(
     plannedPreparationDate: date("planned_preparation_date", {
       mode: "string",
     }),
+    cancelledAt: timestamp("cancelled_at", { withTimezone: true }),
+    cancelledBy: text("cancelled_by").references(() => user.id),
+    cancellationReason: text("cancellation_reason"),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .default(sql`clock_timestamp()`),
@@ -181,6 +188,41 @@ export const encargoRequirement = pgTable(
   ]
 ).enableRLS();
 
+export const encargoRefundAuthorization = pgTable(
+  "encargo_refund_authorization",
+  {
+    id: text("id").primaryKey(),
+    encargoId: text("encargo_id")
+      .notNull()
+      .references(() => encargo.id),
+    amount: integer("amount").notNull(),
+    retainedAmount: integer("retained_amount").notNull(),
+    reason: text("reason").notNull(),
+    status: text("status")
+      .$type<EncargoRefundAuthorizationStatus>()
+      .notNull()
+      .default("pending"),
+    authorizedBy: text("authorized_by")
+      .notNull()
+      .references(() => user.id),
+    authorizedAt: timestamp("authorized_at", { withTimezone: true })
+      .notNull()
+      .default(sql`clock_timestamp()`),
+    executedBy: text("executed_by").references(() => user.id),
+    executedAt: timestamp("executed_at", { withTimezone: true }),
+    executionOperationId: text("execution_operation_id"),
+  },
+  (table) => [
+    index("encargo_refund_authorization_encargo_idx").on(table.encargoId),
+    uniqueIndex("encargo_refund_authorization_pending_idx")
+      .on(table.encargoId)
+      .where(sql`${table.status} = 'pending'`),
+    uniqueIndex("encargo_refund_authorization_execution_idx")
+      .on(table.executionOperationId)
+      .where(sql`${table.executionOperationId} is not null`),
+  ]
+).enableRLS();
+
 export const encargoPayment = pgTable(
   "encargo_payment",
   {
@@ -210,11 +252,17 @@ export const encargoPayment = pgTable(
     collectorName: text("collector_name"),
     collectorUserId: text("collector_user_id").references(() => user.id),
     reference: text("reference"),
+    authorizationId: text("authorization_id").references(
+      () => encargoRefundAuthorization.id
+    ),
   },
   (table) => [
     index("encargo_payment_encargo_idx").on(table.encargoId),
     index("encargo_payment_shift_idx").on(table.cashShiftId),
     index("encargo_payment_occurred_idx").on(table.occurredAt),
+    uniqueIndex("encargo_payment_refund_authorization_idx")
+      .on(table.authorizationId)
+      .where(sql`${table.kind} = 'refund'`),
   ]
 ).enableRLS();
 
@@ -229,6 +277,7 @@ export const encargoRelations = relations(encargo, ({ one, many }) => ({
   }),
   revisions: many(encargoAgreementRevision),
   payments: many(encargoPayment),
+  refundAuthorizations: many(encargoRefundAuthorization),
 }));
 
 export const encargoAgreementRevisionRelations = relations(
@@ -275,6 +324,27 @@ export const encargoRequirementRelations = relations(
   })
 );
 
+export const encargoRefundAuthorizationRelations = relations(
+  encargoRefundAuthorization,
+  ({ one, many }) => ({
+    encargo: one(encargo, {
+      fields: [encargoRefundAuthorization.encargoId],
+      references: [encargo.id],
+    }),
+    authorizedByUser: one(user, {
+      fields: [encargoRefundAuthorization.authorizedBy],
+      references: [user.id],
+      relationName: "encargoRefundAuthorizedBy",
+    }),
+    executedByUser: one(user, {
+      fields: [encargoRefundAuthorization.executedBy],
+      references: [user.id],
+      relationName: "encargoRefundExecutedBy",
+    }),
+    refunds: many(encargoPayment),
+  })
+);
+
 export const encargoPaymentRelations = relations(encargoPayment, ({ one }) => ({
   encargo: one(encargo, {
     fields: [encargoPayment.encargoId],
@@ -293,5 +363,9 @@ export const encargoPaymentRelations = relations(encargoPayment, ({ one }) => ({
   cashShift: one(cashShift, {
     fields: [encargoPayment.cashShiftId],
     references: [cashShift.id],
+  }),
+  authorization: one(encargoRefundAuthorization, {
+    fields: [encargoPayment.authorizationId],
+    references: [encargoRefundAuthorization.id],
   }),
 }));

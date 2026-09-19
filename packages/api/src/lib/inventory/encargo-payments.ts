@@ -5,6 +5,7 @@ import { eq } from "drizzle-orm";
 import {
   encargoSnapshot,
   lockEncargo,
+  monetaryTotals,
   paymentStatus,
   projectEncargoTx,
 } from "./encargos";
@@ -16,11 +17,11 @@ import {
 } from "./order-operation";
 import { type EncargoPaymentInput, invalid } from "./validation";
 
-function paymentSource(role: string): "caja" | "admin" {
+export function paymentSource(role: string): "caja" | "admin" {
   return role === "admin" ? "admin" : "caja";
 }
 
-async function lockOpenCashShift(
+export async function lockOpenCashShift(
   tx: InventoryTransaction,
   cashShiftId?: string
 ) {
@@ -60,8 +61,16 @@ async function recordEncargoPaymentTx(
     return encargoSnapshot.parse(retry);
   }
   const row = await lockEncargo(tx, input.encargoId);
+  if (row.cancelledAt) {
+    invalid("El encargo está cancelado");
+  }
   const shift = await lockOpenCashShift(tx, input.cashShiftId);
-  const remaining = row.totalAmount - row.paidAmount;
+  const events = await tx
+    .select({ amount: encargoPayment.amount, kind: encargoPayment.kind })
+    .from(encargoPayment)
+    .where(eq(encargoPayment.encargoId, row.id));
+  const { netAmount } = monetaryTotals(events);
+  const remaining = row.totalAmount - netAmount;
   if (remaining <= 0) {
     invalid("El encargo ya está pagado");
   }
@@ -72,7 +81,7 @@ async function recordEncargoPaymentTx(
   if (Number.isNaN(occurredAt.getTime())) {
     invalid("La fecha del cobro no es válida");
   }
-  const paidAmount = row.paidAmount + input.amount;
+  const paidAmount = netAmount + input.amount;
   const [created] = await tx
     .insert(encargoPayment)
     .values({

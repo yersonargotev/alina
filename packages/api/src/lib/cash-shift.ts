@@ -20,6 +20,7 @@ export interface ShiftPaidOrder {
 
 export interface ShiftEncargoEvent {
   amount: number;
+  kind?: "payment" | "refund" | string;
   paymentMethod: string | null;
 }
 
@@ -93,7 +94,8 @@ export function summarizeShiftPayments(
     addMethodAmount(paidOrder.paymentMethod, orderTotal(paidOrder), buckets);
   }
   for (const event of encargoEvents) {
-    addMethodAmount(event.paymentMethod, event.amount, buckets);
+    const signed = event.kind === "refund" ? -event.amount : event.amount;
+    addMethodAmount(event.paymentMethod, signed, buckets);
   }
 
   return {

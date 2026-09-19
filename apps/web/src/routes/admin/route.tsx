@@ -15,6 +15,7 @@ import {
 import {
   BarChart3,
   Bell,
+  CalendarClock,
   ClipboardList,
   Grid3X3,
   LayoutDashboard,
@@ -52,6 +53,12 @@ const NAV_LINKS = [
     exact: false,
   },
   { to: "/admin/porciones", label: "Porciones", icon: Scissors, exact: false },
+  {
+    to: "/caja/encargos",
+    label: "Encargos",
+    icon: CalendarClock,
+    exact: false,
+  },
   { to: "/admin/productos", label: "Productos", icon: Package, exact: false },
   { to: "/admin/categorias", label: "Categorias", icon: Tags, exact: false },
   { to: "/admin/mesas", label: "Mesas", icon: Grid3X3, exact: false },

@@ -12,6 +12,7 @@ import { Plus } from "lucide-react";
 
 import { useTRPC } from "@/utils/trpc";
 import {
+  CANCELLED_LABEL,
   CONFIRMATION_LABEL,
   channelLabel,
   HANDOVER_LABEL,
@@ -20,8 +21,56 @@ import {
   paymentTone,
   preparationLabel,
   preparationTone,
+  REFUND_PENDING_LABEL,
+  RETAINED_LABEL,
   StateBadge,
 } from "./encargo-copy";
+
+function EncargoStateBadges({
+  cancellation,
+  payment,
+  preparation,
+  refundAuthorization,
+}: {
+  cancellation: { status: "active" | "cancelled" };
+  payment: {
+    retainedAmount: number;
+    status: "unpaid" | "partial" | "paid";
+  };
+  preparation: {
+    covered: boolean;
+    status: "pending" | "scheduled" | "in_progress" | "ready";
+  };
+  refundAuthorization: { status: "pending" | "executed" | "superseded" } | null;
+}) {
+  const cancelled = cancellation.status === "cancelled";
+  let moneyBadge = (
+    <StateBadge
+      label={paymentLabel(payment.status)}
+      tone={paymentTone(payment.status)}
+    />
+  );
+  if (refundAuthorization?.status === "pending") {
+    moneyBadge = <StateBadge label={REFUND_PENDING_LABEL} tone="pay" />;
+  } else if (cancelled && payment.retainedAmount > 0) {
+    moneyBadge = <StateBadge label={RETAINED_LABEL} tone="ok" />;
+  }
+  return (
+    <div className="flex flex-wrap justify-end gap-1">
+      <StateBadge label={CONFIRMATION_LABEL} tone="ok" />
+      {cancelled ? (
+        <StateBadge label={CANCELLED_LABEL} tone="stop" />
+      ) : (
+        <StateBadge
+          label={preparationLabel(preparation.status, preparation.covered)}
+          tone={preparationTone(preparation.status, preparation.covered)}
+        />
+      )}
+      {cancelled ? null : <StateBadge label={HANDOVER_LABEL} tone="wait" />}
+      {moneyBadge}
+    </div>
+  );
+}
 
 function detailPath(basePath: "/caja" | "/mesera" | "/cocina") {
   if (basePath === "/mesera") {
@@ -80,29 +129,20 @@ export function EncargoList({
                         {channelLabel(row.fulfillmentChannel)}
                       </p>
                     </div>
-                    <div className="flex flex-wrap justify-end gap-1">
-                      <StateBadge label={CONFIRMATION_LABEL} tone="ok" />
-                      <StateBadge
-                        label={preparationLabel(
-                          row.preparation.status,
-                          row.preparation.covered
-                        )}
-                        tone={preparationTone(
-                          row.preparation.status,
-                          row.preparation.covered
-                        )}
-                      />
-                      <StateBadge label={HANDOVER_LABEL} tone="wait" />
-                      <StateBadge
-                        label={paymentLabel(row.payment.status)}
-                        tone={paymentTone(row.payment.status)}
-                      />
-                    </div>
+                    <EncargoStateBadges
+                      cancellation={row.cancellation}
+                      payment={row.payment}
+                      preparation={row.preparation}
+                      refundAuthorization={row.refundAuthorization}
+                    />
                   </CardHeader>
                   <CardContent>
                     <PaymentSummary
                       balance={row.payment.balance}
+                      collectedAmount={row.payment.collectedAmount}
                       paidAmount={row.payment.paidAmount}
+                      refundedAmount={row.payment.refundedAmount}
+                      retainedAmount={row.payment.retainedAmount}
                       totalAmount={row.payment.totalAmount}
                     />
                   </CardContent>

@@ -15,6 +15,11 @@ import type { ReactNode } from "react";
 
 import { useTRPC } from "@/utils/trpc";
 import {
+  EncargoAuthorizeRefundForm,
+  EncargoCancelForm,
+} from "./encargo-cancel-form";
+import {
+  CANCELLED_LABEL,
   CONFIRMATION_LABEL,
   channelLabel,
   formatEventTime,
@@ -25,6 +30,8 @@ import {
   paymentTone,
   preparationLabel,
   preparationTone,
+  REFUND_PENDING_LABEL,
+  RETAINED_LABEL,
   StateBadge,
 } from "./encargo-copy";
 import { EncargoPaymentForm } from "./encargo-payment-form";
@@ -33,8 +40,11 @@ import {
   EncargoProductions,
   EncargoRequirements,
 } from "./encargo-progress";
+import { EncargoRefundExecuteForm } from "./encargo-refund-execute-form";
 
-function listPath(basePath: "/caja" | "/mesera" | "/cocina") {
+type EncargoBasePath = "/caja" | "/mesera" | "/cocina";
+
+function listPath(basePath: EncargoBasePath) {
   if (basePath === "/mesera") {
     return "/mesera/encargos" as const;
   }
@@ -44,13 +54,195 @@ function listPath(basePath: "/caja" | "/mesera" | "/cocina") {
   return "/cocina/encargos" as const;
 }
 
-export function EncargoDetail({
-  basePath,
+function agreementCaption(encargo: {
+  cancellation: { reason: string | null; status: "active" | "cancelled" };
+  fulfillmentDate: string;
+  preparation: {
+    covered: boolean;
+    plannedPreparationDate: string | null;
+    status: "pending" | "scheduled" | "in_progress" | "ready";
+  };
+}) {
+  if (encargo.cancellation.status === "cancelled") {
+    return encargo.cancellation.reason
+      ? `Cancelado: ${encargo.cancellation.reason}`
+      : "Cancelado.";
+  }
+  if (encargo.preparation.status === "pending") {
+    return "Confirmado. La programación en cocina reserva existencias.";
+  }
+  return `Preparación ${preparationLabel(encargo.preparation.status, encargo.preparation.covered).toLowerCase()}.`;
+}
+
+function EncargoMoneyBadge({
+  cancelled,
+  payment,
+  pendingRefund,
+}: {
+  cancelled: boolean;
+  payment: {
+    retainedAmount: number;
+    status: "unpaid" | "partial" | "paid";
+  };
+  pendingRefund: boolean;
+}) {
+  if (pendingRefund) {
+    return <StateBadge label={REFUND_PENDING_LABEL} tone="pay" />;
+  }
+  if (cancelled && payment.retainedAmount > 0) {
+    return <StateBadge label={RETAINED_LABEL} tone="ok" />;
+  }
+  return (
+    <StateBadge
+      label={paymentLabel(payment.status)}
+      tone={paymentTone(payment.status)}
+    />
+  );
+}
+
+function eventChannelLabel(event: {
+  collectionChannel: "pickup" | "delivery";
+  collectorName: string | null;
+  kind: "payment" | "refund";
+}) {
+  if (event.kind === "refund") {
+    return "Salida de caja";
+  }
+  if (event.collectionChannel === "delivery") {
+    return `Domicilio · ${event.collectorName ?? "Recaudador"}`;
+  }
+  return "Cobro en tienda";
+}
+
+function authorizationStatus(status: "pending" | "executed" | "superseded") {
+  if (status === "pending") {
+    return "Pendiente de caja";
+  }
+  if (status === "executed") {
+    return "Ejecutada";
+  }
+  return "Reemplazada";
+}
+
+function EncargoSettlementCard({
+  canAuthorizeRefund,
+  canExecuteRefund,
+  encargo,
+  pendingRefund,
+}: {
+  canAuthorizeRefund: boolean;
+  canExecuteRefund: boolean;
+  encargo: {
+    fulfillmentChannel: "pickup" | "delivery";
+    id: string;
+    payment: { collectedAmount: number; refundedAmount: number };
+    refundAuthorization: {
+      amount: number;
+      id: string;
+    } | null;
+    refundAuthorizations: Array<{
+      amount: number;
+      authorizedAt: Date | string;
+      executedAt: Date | string | null;
+      id: string;
+      reason: string;
+      retainedAmount: number;
+      status: "pending" | "executed" | "superseded";
+    }>;
+  };
+  pendingRefund: boolean;
+}) {
+  if (!encargo.refundAuthorizations.length) {
+    return null;
+  }
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Autorizaciones y liquidación</CardTitle>
+      </CardHeader>
+      <CardContent className="grid gap-3 text-sm">
+        {encargo.refundAuthorizations.map((row) => (
+          <div className="rounded-md border px-3 py-2" key={row.id}>
+            <div className="flex justify-between gap-3">
+              <p className="font-medium">
+                Devolver ${formatPrice(row.amount)} · Retener $
+                {formatPrice(row.retainedAmount)}
+              </p>
+              <p>{authorizationStatus(row.status)}</p>
+            </div>
+            <p className="text-muted-foreground text-xs">{row.reason}</p>
+            <p className="text-muted-foreground text-xs">
+              Autorizó {formatEventTime(row.authorizedAt)}
+              {row.executedAt
+                ? ` · Ejecutó ${formatEventTime(row.executedAt)}`
+                : ""}
+            </p>
+          </div>
+        ))}
+        {canExecuteRefund && pendingRefund && encargo.refundAuthorization ? (
+          <>
+            <Separator />
+            <EncargoRefundExecuteForm
+              amount={encargo.refundAuthorization.amount}
+              authorizationId={encargo.refundAuthorization.id}
+              collectionDefault={encargo.fulfillmentChannel}
+              encargoId={encargo.id}
+            />
+          </>
+        ) : null}
+        {canAuthorizeRefund && pendingRefund ? (
+          <>
+            <Separator />
+            <EncargoAuthorizeRefundForm
+              collectedAmount={encargo.payment.collectedAmount}
+              encargoId={encargo.id}
+              refundedAmount={encargo.payment.refundedAmount}
+            />
+          </>
+        ) : null}
+      </CardContent>
+    </Card>
+  );
+}
+
+function EncargoCancelCard({
+  collectedAmount,
   encargoId,
+  show,
+}: {
+  collectedAmount: number;
+  encargoId: string;
+  show: boolean;
+}) {
+  if (!show) {
+    return null;
+  }
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Cancelar encargo sin preparar</CardTitle>
+      </CardHeader>
+      <CardContent>
+        <EncargoCancelForm
+          collectedAmount={collectedAmount}
+          encargoId={encargoId}
+        />
+      </CardContent>
+    </Card>
+  );
+}
+
+export function EncargoDetail({
   actions,
+  basePath,
+  canAuthorizeRefund = false,
+  canExecuteRefund = false,
+  encargoId,
 }: {
   actions?: ReactNode;
-  basePath: "/caja" | "/mesera" | "/cocina";
+  basePath: EncargoBasePath;
+  canAuthorizeRefund?: boolean;
+  canExecuteRefund?: boolean;
   encargoId: string;
 }) {
   const trpc = useTRPC();
@@ -73,6 +265,14 @@ export function EncargoDetail({
     );
   }
 
+  const cancelled = encargo.cancellation.status === "cancelled";
+  const pendingRefund = encargo.refundAuthorization?.status === "pending";
+  const unprepared =
+    !encargo.reservations.some((row) => row.status === "consumed") &&
+    encargo.productions.every(
+      (row) => row.status !== "in_progress" && !row.outputQuantity
+    );
+
   return (
     <div className="mx-auto flex max-w-3xl flex-col gap-4 p-4">
       <div className="flex items-center gap-2">
@@ -84,20 +284,25 @@ export function EncargoDetail({
       </div>
       <div className="flex flex-wrap gap-1">
         <StateBadge label={CONFIRMATION_LABEL} tone="ok" />
-        <StateBadge
-          label={preparationLabel(
-            encargo.preparation.status,
-            encargo.preparation.covered
-          )}
-          tone={preparationTone(
-            encargo.preparation.status,
-            encargo.preparation.covered
-          )}
-        />
-        <StateBadge label={HANDOVER_LABEL} tone="wait" />
-        <StateBadge
-          label={paymentLabel(encargo.payment.status)}
-          tone={paymentTone(encargo.payment.status)}
+        {cancelled ? (
+          <StateBadge label={CANCELLED_LABEL} tone="stop" />
+        ) : (
+          <StateBadge
+            label={preparationLabel(
+              encargo.preparation.status,
+              encargo.preparation.covered
+            )}
+            tone={preparationTone(
+              encargo.preparation.status,
+              encargo.preparation.covered
+            )}
+          />
+        )}
+        {cancelled ? null : <StateBadge label={HANDOVER_LABEL} tone="wait" />}
+        <EncargoMoneyBadge
+          cancelled={cancelled}
+          payment={encargo.payment}
+          pendingRefund={pendingRefund}
         />
       </div>
       <Card>
@@ -137,33 +342,35 @@ export function EncargoDetail({
           <Separator />
           <PaymentSummary
             balance={encargo.payment.balance}
+            collectedAmount={encargo.payment.collectedAmount}
             paidAmount={encargo.payment.paidAmount}
+            refundedAmount={encargo.payment.refundedAmount}
+            retainedAmount={encargo.payment.retainedAmount}
             totalAmount={encargo.payment.totalAmount}
           />
           <p className="text-muted-foreground text-xs">
-            {encargo.preparation.status === "pending"
-              ? "Confirmado. La programación en cocina reserva existencias."
-              : `Preparación ${preparationLabel(encargo.preparation.status, encargo.preparation.covered).toLowerCase()}.`}
+            {agreementCaption(encargo)}
           </p>
         </CardContent>
       </Card>
       <Card>
         <CardHeader>
-          <CardTitle>Historial de cobros</CardTitle>
+          <CardTitle>Historial de cobros y devoluciones</CardTitle>
         </CardHeader>
         <CardContent className="grid gap-3 text-sm">
           {encargo.payment.events.length ? (
             encargo.payment.events.map((event) => (
               <div className="rounded-md border px-3 py-2" key={event.id}>
                 <div className="flex justify-between gap-3">
-                  <p className="font-medium">${formatPrice(event.amount)}</p>
+                  <p className="font-medium">
+                    {event.kind === "refund" ? "Devolución" : "Cobro"} $
+                    {formatPrice(event.amount)}
+                  </p>
                   <p>{methodLabel(event.paymentMethod)}</p>
                 </div>
                 <p className="text-muted-foreground text-xs">
-                  {event.collectionChannel === "delivery"
-                    ? `Domicilio · ${event.collectorName ?? "Recaudador"}`
-                    : "Cobro en tienda"}{" "}
-                  · {formatEventTime(event.occurredAt)}
+                  {eventChannelLabel(event)} ·{" "}
+                  {formatEventTime(event.occurredAt)}
                 </p>
                 <p className="text-muted-foreground text-xs">
                   Registrado {formatEventTime(event.recordedAt)} ·{" "}
@@ -177,7 +384,7 @@ export function EncargoDetail({
               Aún no hay adelantos ni cobros de saldo.
             </p>
           )}
-          {canRecordPayment && encargo.payment.balance > 0 ? (
+          {canRecordPayment && !cancelled && encargo.payment.balance > 0 ? (
             <>
               <Separator />
               <EncargoPaymentForm
@@ -187,13 +394,24 @@ export function EncargoDetail({
               />
             </>
           ) : null}
-          {canRecordPayment && encargo.payment.balance === 0 ? (
+          {canRecordPayment && !cancelled && encargo.payment.balance === 0 ? (
             <p className="text-muted-foreground text-xs">
               El encargo está pagado. Los adelantos no se vuelven a cobrar.
             </p>
           ) : null}
         </CardContent>
       </Card>
+      <EncargoSettlementCard
+        canAuthorizeRefund={canAuthorizeRefund}
+        canExecuteRefund={canExecuteRefund}
+        encargo={encargo}
+        pendingRefund={pendingRefund}
+      />
+      <EncargoCancelCard
+        collectedAmount={encargo.payment.collectedAmount}
+        encargoId={encargo.id}
+        show={canAuthorizeRefund && !cancelled && unprepared}
+      />
       {actions}
       <EncargoRequirements encargo={encargo} />
       <EncargoLots encargo={encargo} />

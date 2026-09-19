@@ -7,5 +7,13 @@ export const Route = createFileRoute("/caja/encargo/$encargoId")({
 
 function CajaEncargoDetail() {
   const { encargoId } = Route.useParams();
-  return <EncargoDetail basePath="/caja" encargoId={encargoId} />;
+  const { userRole } = Route.useRouteContext();
+  return (
+    <EncargoDetail
+      basePath="/caja"
+      canAuthorizeRefund={userRole === "admin"}
+      canExecuteRefund
+      encargoId={encargoId}
+    />
+  );
 }

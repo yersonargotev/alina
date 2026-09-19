@@ -2,6 +2,11 @@ import { z } from "zod";
 import { router } from "../index";
 import { recordEncargoPayment } from "../lib/inventory/encargo-payments";
 import {
+  authorizeEncargoRefund,
+  cancelUnpreparedEncargo,
+  executeEncargoRefund,
+} from "../lib/inventory/encargo-refunds";
+import {
   completeEncargoPreparation,
   recordEncargoProduction,
   revalidateEncargo,
@@ -15,8 +20,11 @@ import {
   projectEncargo,
 } from "../lib/inventory/encargos";
 import {
+  encargoAuthorizeRefundInput,
+  encargoCancelUnpreparedInput,
   encargoCompletePreparationInput,
   encargoConfirmInput,
+  encargoExecuteRefundInput,
   encargoPaymentInput,
   encargoRecordProductionInput,
   encargoRevalidateInput,
@@ -24,6 +32,7 @@ import {
   encargoStartPreparationInput,
 } from "../lib/inventory/validation";
 import {
+  adminProcedure,
   anyRoleProcedure,
   cajaProcedure,
   cocinaProcedure,
@@ -45,6 +54,25 @@ export const encargosRouter = router({
     .mutation(async ({ input, ctx }) =>
       encargoSnapshot.parse(
         await recordEncargoPayment(input, ctx.session.user.id, ctx.userRole)
+      )
+    ),
+  cancelUnprepared: adminProcedure
+    .input(encargoCancelUnpreparedInput)
+    .mutation(
+      async ({ input, ctx }) =>
+        await cancelUnpreparedEncargo(input, ctx.session.user.id)
+    ),
+  authorizeRefund: adminProcedure
+    .input(encargoAuthorizeRefundInput)
+    .mutation(
+      async ({ input, ctx }) =>
+        await authorizeEncargoRefund(input, ctx.session.user.id)
+    ),
+  executeRefund: cajaProcedure
+    .input(encargoExecuteRefundInput)
+    .mutation(async ({ input, ctx }) =>
+      encargoSnapshot.parse(
+        await executeEncargoRefund(input, ctx.session.user.id, ctx.userRole)
       )
     ),
   schedule: cocinaProcedure

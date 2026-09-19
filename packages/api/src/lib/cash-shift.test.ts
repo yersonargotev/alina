@@ -86,6 +86,22 @@ describe("summarizeShiftPayments", () => {
     expect(summary.expectedCash).toBe(18_000);
     expect(summary.totalSales).toBe(9500);
   });
+
+  it("resta devoluciones de encargo del efectivo del turno", () => {
+    const summary = summarizeShiftPayments(
+      [order({ paymentMethod: "efectivo", totalAmount: 5000 })],
+      10_000,
+      [
+        { paymentMethod: "efectivo", amount: 4000, kind: "payment" },
+        { paymentMethod: "efectivo", amount: 1500, kind: "refund" },
+      ]
+    );
+
+    expect(summary.orderCount).toBe(1);
+    expect(summary.cashSales).toBe(7500);
+    expect(summary.expectedCash).toBe(17_500);
+    expect(summary.totalSales).toBe(7500);
+  });
 });
 
 describe("describeDifference", () => {
