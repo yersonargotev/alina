@@ -116,16 +116,29 @@ export async function completeRecipePreparation(
 
 export async function ensureRecipeOutput(
   tx: InventoryTransaction,
-  item: typeof orderItem.$inferSelect
+  item: typeof orderItem.$inferSelect,
+  actorId: string,
+  operationId: string
 ) {
   const binding = await recipeBinding(tx, item.id);
   if (!binding) {
     return;
   }
   const assigned = await assignedProduction(tx, item.id);
-  if (!assigned || assigned.status !== "completed") {
+  if (assigned?.status === "completed") {
+    return;
+  }
+  if (item.fulfillmentMode === "kitchen_required") {
     conflict("Cocina no registró la cantidad obtenida");
   }
+  await completeRecipePreparation(
+    tx,
+    item,
+    actorId,
+    operationId,
+    String(item.quantity),
+    []
+  );
 }
 
 async function applyDisposition(

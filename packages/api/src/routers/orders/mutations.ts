@@ -814,7 +814,12 @@ export const ordersMutations = {
           deliverableIds.includes(item.id)
         );
         for (const line of deliverableItems) {
-          await ensureRecipeOutput(tx, line);
+          await ensureRecipeOutput(
+            tx,
+            line,
+            ctx.session.user.id,
+            crypto.randomUUID()
+          );
         }
         await consumeOrderItems(tx, deliverableIds, ctx.session.user.id);
         await tx
@@ -943,7 +948,12 @@ export const ordersMutations = {
           targetItems.map((item) => item.productId)
         );
         for (const line of targetItems) {
-          await ensureRecipeOutput(tx, line);
+          await ensureRecipeOutput(
+            tx,
+            line,
+            ctx.session.user.id,
+            crypto.randomUUID()
+          );
         }
         await consumeOrderItems(tx, input.itemIds, ctx.session.user.id);
         await tx
