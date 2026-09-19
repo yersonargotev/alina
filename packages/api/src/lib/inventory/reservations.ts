@@ -2,8 +2,10 @@ import { db } from "@alina/db";
 import {
   order,
   orderItem,
+  orderItemRecipe,
   product,
   productStockMapping,
+  recipe,
   stockItem,
   stockLot,
   stockMovement,
@@ -18,6 +20,11 @@ import {
   signedCostString,
   signedQuantityString,
 } from "./decimal";
+import {
+  aggregateDemand,
+  compatibilityIdentity,
+  type RecipeRevisionDemand,
+} from "./demand";
 import { lotEligibility } from "./eligibility";
 import {
   type InventoryTransaction,
@@ -25,6 +32,8 @@ import {
   priceRemoval,
 } from "./operations";
 import { beginOrderOperation, recordOrderOperation } from "./order-operation";
+import { loadRevisionDemand, offeringPolicy } from "./recipes";
+import { invalid } from "./validation";
 
 function conflict(message: string): never {
   throw new TRPCError({ code: "CONFLICT", message });
@@ -51,24 +60,102 @@ export async function lockProducts(tx: InventoryTransaction, ids: string[]) {
     .for("update");
 }
 
+export interface ReservableOrderLine {
+  id: string;
+  modifierIds?: string[];
+  productId: string;
+  quantity: number;
+}
+
+async function recipeDemandForLines(
+  tx: InventoryTransaction,
+  lines: ReservableOrderLine[]
+) {
+  const productIds = [...new Set(lines.map((line) => line.productId))];
+  const offerings =
+    productIds.length > 0
+      ? await tx.select().from(product).where(inArray(product.id, productIds))
+      : [];
+  const mappings =
+    productIds.length > 0
+      ? await tx
+          .select()
+          .from(productStockMapping)
+          .where(inArray(productStockMapping.productId, productIds))
+      : [];
+  const mapped = new Set(mappings.map((row) => row.productId));
+  const recipeLines: {
+    compatibilityIdentity: string;
+    demand: { itemId: string; quantity: string }[];
+    line: ReservableOrderLine;
+    revisionId: string;
+  }[] = [];
+  const revisions = new Map<string, RecipeRevisionDemand>();
+  for (const line of lines) {
+    const offering = offerings.find((row) => row.id === line.productId);
+    const policy = offeringPolicy(
+      offering?.inventoryPolicy,
+      mapped.has(line.productId)
+    );
+    if (policy !== "recipe") {
+      continue;
+    }
+    const [pointer] = await tx
+      .select()
+      .from(recipe)
+      .where(eq(recipe.productId, line.productId));
+    if (!pointer) {
+      invalid("Falta una receta publicada");
+    }
+    const loaded = await loadRevisionDemand(tx, pointer.currentRevisionId);
+    if (!loaded || loaded.demand.productId !== line.productId) {
+      invalid("Falta una receta publicada");
+    }
+    revisions.set(line.productId, loaded.demand);
+    const modifierIds = line.modifierIds ?? [];
+    recipeLines.push({
+      line,
+      revisionId: loaded.demand.revisionId,
+      compatibilityIdentity: compatibilityIdentity(line.productId, modifierIds),
+      demand: aggregateDemand(
+        [
+          {
+            productId: line.productId,
+            quantity: line.quantity,
+            modifierIds,
+          },
+        ],
+        revisions
+      ),
+    });
+  }
+  return { mappings, recipeLines };
+}
+
 export async function reserveOrderItems(
   tx: InventoryTransaction,
-  lines: { id: string; productId: string; quantity: number }[],
+  lines: ReservableOrderLine[],
   actorId: string
 ) {
-  const mappings = await tx
-    .select()
-    .from(productStockMapping)
-    .where(
-      inArray(
-        productStockMapping.productId,
-        lines.map((row) => row.productId)
-      )
-    );
-  for (const itemId of [...new Set(mappings.map((row) => row.itemId))].sort()) {
+  const { mappings, recipeLines } = await recipeDemandForLines(tx, lines);
+  const itemIds = [
+    ...new Set([
+      ...mappings.map((row) => row.itemId),
+      ...recipeLines.flatMap((row) => row.demand.map((entry) => entry.itemId)),
+    ]),
+  ].sort();
+  const items = new Map<string, typeof stockItem.$inferSelect>();
+  for (const itemId of itemIds) {
     const item = await lockStockItem(tx, itemId);
     if (item.archived) {
       conflict("Artículo archivado");
+    }
+    items.set(itemId, item);
+  }
+  for (const itemId of itemIds) {
+    const item = items.get(itemId);
+    if (!item) {
+      continue;
     }
     for (const line of lines) {
       const mapping = mappings.find(
@@ -87,6 +174,44 @@ export async function reserveOrderItems(
       );
     }
   }
+  for (const recipeLine of recipeLines) {
+    for (const row of recipeLine.demand) {
+      const item = items.get(row.itemId);
+      if (!item) {
+        invalid("La receta incluye un artículo inexistente");
+      }
+      await allocate(tx, item, recipeLine.line.id, row.quantity, actorId, true);
+    }
+    await tx.insert(orderItemRecipe).values({
+      orderItemId: recipeLine.line.id,
+      recipeRevisionId: recipeLine.revisionId,
+      compatibilityIdentity: recipeLine.compatibilityIdentity,
+    });
+  }
+}
+
+export async function allocateReservation(
+  tx: InventoryTransaction,
+  item: typeof stockItem.$inferSelect,
+  orderItemId: string,
+  quantity: string,
+  actorId: string,
+  strict: boolean,
+  preferredLotId?: string,
+  replacesReservationId?: string,
+  resolutionReason?: string
+) {
+  await allocate(
+    tx,
+    item,
+    orderItemId,
+    quantity,
+    actorId,
+    strict,
+    preferredLotId,
+    replacesReservationId,
+    resolutionReason
+  );
 }
 
 async function allocate(

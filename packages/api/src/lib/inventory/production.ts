@@ -35,7 +35,7 @@ import {
 } from "./operations";
 import { allocateProductionValue } from "./production-value";
 import { loadRevisionDemand, offeringPolicy } from "./recipes";
-import { repairCommitments } from "./reservations";
+import { allocateReservation, repairCommitments } from "./reservations";
 import {
   type CompletedProductionInput,
   invalid,
@@ -74,6 +74,7 @@ export interface ProductionOutputView {
 
 export interface ProductionProjection {
   actorId: string;
+  assignedOrderItemId: string | null;
   compatibilityIdentity: string;
   completedAt: Date | null;
   completeOperationId: string | null;
@@ -216,6 +217,7 @@ interface InputTake {
   itemId: string;
   lotId: string | null;
   quantity: string;
+  reservationId: string | null;
   role: RecipeRole;
 }
 
@@ -254,6 +256,7 @@ function untrackedTake(
     itemId: item.id,
     lotId: null,
     quantity: row.quantity,
+    reservationId: null,
     role: row.role,
   };
 }
@@ -301,6 +304,7 @@ function takesFromLots(
       itemId: item.id,
       lotId: lot.id,
       quantity: quantityString(taken),
+      reservationId: null,
       role: row.role,
     });
     remaining = remaining.sub(taken);
@@ -356,6 +360,67 @@ async function planInputTakes(
   return takes;
 }
 
+async function planReservedTakes(
+  tx: InventoryTransaction,
+  items: Map<string, typeof stockItem.$inferSelect>,
+  demand: { itemId: string; quantity: string; role: RecipeRole }[],
+  orderItemId: string,
+  actorId: string,
+  asOf: string
+) {
+  for (const itemId of [...new Set(demand.map((row) => row.itemId))].sort()) {
+    await repairCommitments(tx, itemId, actorId);
+  }
+  const reservations = await tx
+    .select()
+    .from(stockReservation)
+    .where(
+      and(
+        eq(stockReservation.orderItemId, orderItemId),
+        inArray(stockReservation.status, ["active", "shortage"])
+      )
+    )
+    .orderBy(asc(stockReservation.createdAt), asc(stockReservation.id));
+  if (reservations.some((row) => row.status === "shortage")) {
+    conflict("Stock elegible insuficiente para iniciar la preparación");
+  }
+  const remaining = new Map(
+    demand.map((row) => [row.itemId, new Exact(row.quantity)])
+  );
+  const roles = new Map(demand.map((row) => [row.itemId, row.role]));
+  const takes: InputTake[] = [];
+  for (const reservation of reservations) {
+    const needed = remaining.get(reservation.itemId);
+    if (!needed) {
+      continue;
+    }
+    const item = items.get(reservation.itemId);
+    if (!item) {
+      invalid("La receta incluye un artículo inexistente");
+    }
+    if (reservation.lotId) {
+      const lot = await lockLot(tx, reservation.lotId, item.id);
+      if (lotEligibility(item, lot, asOf) !== "eligible") {
+        conflict("La reserva de insumos no es elegible para la fecha de uso");
+      }
+    }
+    takes.push({
+      itemId: reservation.itemId,
+      lotId: reservation.lotId,
+      quantity: reservation.quantity,
+      reservationId: reservation.id,
+      role: roles.get(reservation.itemId) ?? "ingredient",
+    });
+    remaining.set(reservation.itemId, needed.sub(reservation.quantity));
+  }
+  for (const [, leftover] of remaining) {
+    if (leftover.gt(0)) {
+      conflict("La reserva de insumos no cubre la receta");
+    }
+  }
+  return takes;
+}
+
 async function consumeTakes(
   tx: InventoryTransaction,
   items: Map<string, typeof stockItem.$inferSelect>,
@@ -380,6 +445,7 @@ async function consumeTakes(
     await tx.insert(stockMovement).values({
       itemId: item.id,
       productionId,
+      reservationId: take.reservationId,
       lotId: take.lotId,
       quantity: signedQuantityString(new Exact(take.quantity).neg()),
       value:
@@ -425,7 +491,19 @@ async function consumeTakes(
       unitCost: priced.unitCost,
       value: priced.value,
       unitFactor: unitFactors[item.id] ?? null,
+      reservationId: take.reservationId,
     });
+    if (take.reservationId) {
+      await tx
+        .update(stockReservation)
+        .set({
+          status: "consumed",
+          resolvedAt: new Date(),
+          resolvedBy: actorId,
+          resolutionReason: "Inicio de preparación",
+        })
+        .where(eq(stockReservation.id, take.reservationId));
+    }
   }
   return {
     incomplete,
@@ -642,6 +720,7 @@ async function projectProduction(
   const lotById = new Map(lots.map((lot) => [lot.id, lot]));
   const projection: ProductionProjection = {
     actorId: row.actorId,
+    assignedOrderItemId: row.assignedOrderItemId,
     compatibilityIdentity: row.compatibilityIdentity,
     completeOperationId: row.completeOperationId,
     completedAt: row.completedAt,
@@ -703,13 +782,22 @@ async function startInside(
     resolved.demand.outputItemId,
   ];
   const items = await lockProductionItems(tx, itemIds);
-  const takes = await planInputTakes(
-    tx,
-    items,
-    demand,
-    input.inputLots ?? [],
-    businessDate()
-  );
+  const takes = input.assignedOrderItemId
+    ? await planReservedTakes(
+        tx,
+        items,
+        demand,
+        input.assignedOrderItemId,
+        actorId,
+        businessDate()
+      )
+    : await planInputTakes(
+        tx,
+        items,
+        demand,
+        input.inputLots ?? [],
+        businessDate()
+      );
   const identity = compatibilityIdentity(input.productId, input.modifierIds);
   const quantity = quantityString(new Exact(input.quantity));
   await tx.insert(production).values({
@@ -727,6 +815,7 @@ async function startInside(
     startPayload: JSON.stringify(input),
     valuationStatus: "incomplete",
     actorId,
+    assignedOrderItemId: input.assignedOrderItemId ?? null,
   });
   const consumed = await consumeTakes(
     tx,
@@ -788,6 +877,38 @@ async function completeInside(
     existing.consumedValue,
     actorId
   );
+  if (
+    existing.assignedOrderItemId &&
+    !new Exact(input.outputQuantity).isZero()
+  ) {
+    const currentOutput = await lockStockItem(tx, outputItem.id);
+    const outputRows = await tx
+      .select()
+      .from(productionOutput)
+      .where(eq(productionOutput.productionId, existing.id));
+    if (outputRows.length) {
+      for (const row of outputRows) {
+        await allocateReservation(
+          tx,
+          currentOutput,
+          existing.assignedOrderItemId,
+          row.quantity,
+          actorId,
+          true,
+          row.lotId ?? undefined
+        );
+      }
+    } else {
+      await allocateReservation(
+        tx,
+        currentOutput,
+        existing.assignedOrderItemId,
+        quantityString(new Exact(input.outputQuantity)),
+        actorId,
+        true
+      );
+    }
+  }
   await tx
     .update(production)
     .set({
@@ -807,6 +928,64 @@ async function completeInside(
   }
 }
 
+export async function startProductionOn(
+  tx: InventoryTransaction,
+  input: ProductionStartInput,
+  actorId: string
+) {
+  if (input.assignedOrderItemId) {
+    const [assigned] = await tx
+      .select()
+      .from(production)
+      .where(eq(production.assignedOrderItemId, input.assignedOrderItemId))
+      .for("update");
+    if (assigned) {
+      return assigned.id;
+    }
+  }
+  const [existing] = await tx
+    .select()
+    .from(production)
+    .where(eq(production.id, input.operationId));
+  if (existing) {
+    if (existing.startPayload !== JSON.stringify(input)) {
+      conflict("La operación ya existe con otros datos");
+    }
+    return existing.id;
+  }
+  await startInside(tx, input, actorId);
+  return input.operationId;
+}
+
+export async function completeProductionOn(
+  tx: InventoryTransaction,
+  input: ProductionCompleteInput,
+  actorId: string
+) {
+  const [existing] = await tx
+    .select()
+    .from(production)
+    .where(eq(production.id, input.productionId))
+    .for("update");
+  if (!existing) {
+    throw new TRPCError({
+      code: "NOT_FOUND",
+      message: "Producción no encontrada",
+    });
+  }
+  if (existing.completeOperationId === input.operationId) {
+    if (existing.completePayload !== JSON.stringify(input)) {
+      conflict("La operación ya existe con otros datos");
+    }
+    return existing.id;
+  }
+  if (existing.status === "completed") {
+    conflict("La producción ya está completada");
+  }
+  await completeInside(tx, existing, input, actorId);
+  return existing.id;
+}
+
 export async function startProduction(
   input: ProductionStartInput,
   actorId: string,
@@ -816,18 +995,8 @@ export async function startProduction(
     await tx.execute(
       sql`SELECT pg_advisory_xact_lock(hashtextextended(${input.operationId}, 0))`
     );
-    const [existing] = await tx
-      .select()
-      .from(production)
-      .where(eq(production.id, input.operationId));
-    if (existing) {
-      if (existing.startPayload !== JSON.stringify(input)) {
-        conflict("La operación ya existe con otros datos");
-      }
-      return await projectProduction(tx, existing.id, includeCosts);
-    }
-    await startInside(tx, input, actorId);
-    return await projectProduction(tx, input.operationId, includeCosts);
+    const id = await startProductionOn(tx, input, actorId);
+    return await projectProduction(tx, id, includeCosts);
   });
 }
 
@@ -840,28 +1009,8 @@ export async function completeProduction(
     await tx.execute(
       sql`SELECT pg_advisory_xact_lock(hashtextextended(${input.operationId}, 0))`
     );
-    const [existing] = await tx
-      .select()
-      .from(production)
-      .where(eq(production.id, input.productionId))
-      .for("update");
-    if (!existing) {
-      throw new TRPCError({
-        code: "NOT_FOUND",
-        message: "Producción no encontrada",
-      });
-    }
-    if (existing.completeOperationId === input.operationId) {
-      if (existing.completePayload !== JSON.stringify(input)) {
-        conflict("La operación ya existe con otros datos");
-      }
-      return await projectProduction(tx, existing.id, includeCosts);
-    }
-    if (existing.status === "completed") {
-      conflict("La producción ya está completada");
-    }
-    await completeInside(tx, existing, input, actorId);
-    return await projectProduction(tx, existing.id, includeCosts);
+    const id = await completeProductionOn(tx, input, actorId);
+    return await projectProduction(tx, id, includeCosts);
   });
 }
 

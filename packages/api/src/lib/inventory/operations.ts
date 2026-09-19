@@ -249,6 +249,98 @@ export async function receiveStock(input: ReceiptInput, actorId: string) {
   return { receiptId: input.operationId, itemId: input.itemId };
 }
 
+export async function recordRemovalOn(
+  tx: InventoryTransaction,
+  input: RemovalInput,
+  actorId: string
+) {
+  const [existing] = await tx
+    .select()
+    .from(stockRemoval)
+    .where(eq(stockRemoval.id, input.operationId));
+  if (existing) {
+    if (existing.payload !== JSON.stringify(input)) {
+      throw new TRPCError({
+        code: "CONFLICT",
+        message: "La operación ya existe con otros datos",
+      });
+    }
+    return;
+  }
+  const item = await lockStockItem(tx, input.itemId);
+  if (item.archived) {
+    throw new TRPCError({
+      code: "CONFLICT",
+      message: "El artículo está archivado",
+    });
+  }
+  const { lot, canonicalQuantity } = await resolveRemovalTarget(
+    tx,
+    item,
+    input
+  );
+  await protectRemoval(
+    tx,
+    item,
+    lot?.id ?? null,
+    canonicalQuantity,
+    input.reason
+  );
+  const priced = priceRemoval(item, canonicalQuantity);
+  const [removal] = await tx
+    .insert(stockRemoval)
+    .values({
+      id: input.operationId,
+      itemId: item.id,
+      lotId: lot?.id ?? null,
+      payload: JSON.stringify(input),
+      quantity: canonicalQuantity,
+      reason: input.reason,
+      unitCost: priced.unitCost,
+      value: priced.value,
+      effectiveAt: new Date(),
+      actorId,
+    })
+    .returning();
+  if (!removal) {
+    throw new Error("Removal insert returned no row");
+  }
+  await tx.insert(stockMovement).values({
+    itemId: item.id,
+    receiptId: null,
+    removalId: removal.id,
+    lotId: lot?.id ?? null,
+    quantity: signedQuantityString(new Exact(canonicalQuantity).neg()),
+    value:
+      priced.value === null
+        ? null
+        : signedCostString(new Exact(priced.value).neg()),
+    unitCost: priced.unitCost,
+    effectiveAt: removal.effectiveAt,
+    reason: input.reason,
+    actorId,
+  });
+  if (lot) {
+    await tx
+      .update(stockLot)
+      .set({
+        remainingQuantity: quantityString(
+          new Exact(lot.remainingQuantity).sub(canonicalQuantity)
+        ),
+      })
+      .where(eq(stockLot.id, lot.id));
+  }
+  await tx
+    .update(stockItem)
+    .set({
+      physicalQuantity: priced.physicalQuantity,
+      stockValue: priced.stockValue,
+      averageCost: priced.averageCost,
+    })
+    .where(eq(stockItem.id, item.id));
+  await repairCommitments(tx, item.id, actorId);
+}
+
 // One non-sale removal owns its identity, snapshots its current material value,
 // and posts a single signed movement. The flow is generic across ingredients,
 // packaging, resale goods, and prepared stock: it never reruns a recipe.
@@ -258,91 +350,7 @@ export async function recordRemoval(input: RemovalInput, actorId: string) {
     await tx.execute(
       sql`SELECT pg_advisory_xact_lock(hashtextextended(${input.operationId}, 0))`
     );
-    const [existing] = await tx
-      .select()
-      .from(stockRemoval)
-      .where(eq(stockRemoval.id, input.operationId));
-    if (existing) {
-      if (existing.payload !== JSON.stringify(input)) {
-        throw new TRPCError({
-          code: "CONFLICT",
-          message: "La operación ya existe con otros datos",
-        });
-      }
-      return;
-    }
-    const item = await lockStockItem(tx, input.itemId);
-    if (item.archived) {
-      throw new TRPCError({
-        code: "CONFLICT",
-        message: "El artículo está archivado",
-      });
-    }
-    const { lot, canonicalQuantity } = await resolveRemovalTarget(
-      tx,
-      item,
-      input
-    );
-    await protectRemoval(
-      tx,
-      item,
-      lot?.id ?? null,
-      canonicalQuantity,
-      input.reason
-    );
-    const priced = priceRemoval(item, canonicalQuantity);
-    const [removal] = await tx
-      .insert(stockRemoval)
-      .values({
-        id: input.operationId,
-        itemId: item.id,
-        lotId: lot?.id ?? null,
-        payload: JSON.stringify(input),
-        quantity: canonicalQuantity,
-        reason: input.reason,
-        unitCost: priced.unitCost,
-        value: priced.value,
-        effectiveAt: new Date(),
-        actorId,
-      })
-      .returning();
-    if (!removal) {
-      throw new Error("Removal insert returned no row");
-    }
-    await tx.insert(stockMovement).values({
-      itemId: item.id,
-      receiptId: null,
-      removalId: removal.id,
-      lotId: lot?.id ?? null,
-      quantity: signedQuantityString(new Exact(canonicalQuantity).neg()),
-      value:
-        priced.value === null
-          ? null
-          : signedCostString(new Exact(priced.value).neg()),
-      unitCost: priced.unitCost,
-      effectiveAt: removal.effectiveAt,
-      reason: input.reason,
-      actorId,
-    });
-    if (lot) {
-      await tx
-        .update(stockLot)
-        .set({
-          remainingQuantity: quantityString(
-            new Exact(lot.remainingQuantity).sub(canonicalQuantity)
-          ),
-        })
-        .where(eq(stockLot.id, lot.id));
-    }
-    await tx
-      .update(stockItem)
-      .set({
-        physicalQuantity: priced.physicalQuantity,
-        stockValue: priced.stockValue,
-        averageCost: priced.averageCost,
-      })
-      .where(eq(stockItem.id, item.id));
-    await repairCommitments(tx, item.id, actorId);
+    await recordRemovalOn(tx, input, actorId);
   });
   return { removalId: input.operationId, itemId: input.itemId };
 }

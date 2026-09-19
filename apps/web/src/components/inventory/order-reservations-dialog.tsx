@@ -22,6 +22,7 @@ const RESOLUTION_LABELS: Record<string, string> = {
     "Reasignación por cambio de elegibilidad o existencias",
   "Order line removed": "Línea retirada del pedido",
   "Order cancelled": "Pedido cancelado",
+  "Inicio de preparación": "Inicio de preparación",
 };
 const STATUS_LABELS = {
   active: "Reservado",

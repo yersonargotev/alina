@@ -11,6 +11,7 @@ import {
 
 import { stockReservation } from "./direct-stock";
 import { stockItem, stockLot } from "./inventory";
+import { orderItem } from "./orders";
 import { product } from "./pos";
 import { type RecipeUnitFactor, recipeRevision } from "./recipes";
 
@@ -54,15 +55,32 @@ export const production = pgTable(
       .default(sql`clock_timestamp()`),
     completedAt: timestamp("completed_at", { withTimezone: true }),
     completedBy: text("completed_by"),
+    assignedOrderItemId: text("assigned_order_item_id").references(
+      () => orderItem.id
+    ),
   },
   (table) => [
     index("production_product_idx").on(table.productId),
     index("production_status_idx").on(table.status),
+    index("production_assigned_order_item_idx").on(table.assignedOrderItemId),
     uniqueIndex("production_complete_operation_uidx").on(
       table.completeOperationId
     ),
+    uniqueIndex("production_assigned_order_item_uidx")
+      .on(table.assignedOrderItemId)
+      .where(sql`${table.assignedOrderItemId} is not null`),
   ]
 ).enableRLS();
+
+export const orderItemRecipe = pgTable("order_item_recipe", {
+  orderItemId: text("order_item_id")
+    .primaryKey()
+    .references(() => orderItem.id),
+  recipeRevisionId: text("recipe_revision_id")
+    .notNull()
+    .references(() => recipeRevision.id),
+  compatibilityIdentity: text("compatibility_identity").notNull(),
+}).enableRLS();
 
 export const productionInput = pgTable(
   "production_input",
