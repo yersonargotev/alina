@@ -252,6 +252,9 @@ function NuevoPedido() {
         queryClient.invalidateQueries({
           queryKey: trpc.tables.getWithActiveOrders.queryKey(),
         });
+        if (!data.tableId) {
+          return;
+        }
         navigate({
           to: "/mesera/mesa/$tableId",
           params: { tableId: data.tableId },

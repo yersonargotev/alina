@@ -172,3 +172,37 @@ export const recipeDemandInput = z.object({
     .max(200),
 });
 export type RecipeDemandInput = z.infer<typeof recipeDemandInput>;
+
+export const encargoLineInput = z.object({
+  productId: z.uuid(),
+  quantity: z.number().int().min(1),
+  notes: z.string().trim().max(500).optional(),
+  modifiers: z.array(z.object({ modifierId: z.uuid() })).optional(),
+  agreedUnitPrice: z.number().int().min(0).optional(),
+});
+
+export const encargoConfirmInput = z
+  .object({
+    operationId: z.uuid(),
+    customerName: z.string().trim().min(1).max(200),
+    customerPhone: z.string().trim().min(7).max(30),
+    fulfillmentDate: z.iso.date(),
+    fulfillmentChannel: z.enum(["pickup", "delivery"]),
+    deliveryAddress: z.string().trim().max(500).optional(),
+    deliveryDetails: z.string().trim().max(1000).optional(),
+    notes: z.string().trim().max(1000).optional(),
+    items: z.array(encargoLineInput).min(1).max(200),
+  })
+  .superRefine((input, context) => {
+    if (input.fulfillmentChannel !== "delivery") {
+      return;
+    }
+    if (!input.deliveryAddress) {
+      context.addIssue({
+        code: "custom",
+        message: "La dirección de entrega es obligatoria",
+        path: ["deliveryAddress"],
+      });
+    }
+  });
+export type EncargoConfirmInput = z.infer<typeof encargoConfirmInput>;

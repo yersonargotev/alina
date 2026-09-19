@@ -1,0 +1,62 @@
+import { Badge } from "@alina/ui/components/badge";
+import { formatPrice } from "@alina/ui/lib/utils";
+
+export const CONFIRMATION_LABEL = "Confirmado";
+export const PREPARATION_LABEL = "Preparación pendiente";
+export const HANDOVER_LABEL = "Entrega pendiente";
+export const PAYMENT_LABEL = "Pago pendiente";
+
+export function money(amount: number) {
+  return `$${formatPrice(amount)}`;
+}
+
+export function channelLabel(channel: "pickup" | "delivery") {
+  return channel === "delivery" ? "Domicilio" : "Recoger en tienda";
+}
+
+const STATE_TONE = {
+  ok: "border-emerald-500/30 bg-emerald-500/15 text-emerald-700 dark:text-emerald-400",
+  pay: "border-amber-500/30 bg-amber-500/15 text-amber-700 dark:text-amber-400",
+  wait: "border-blue-500/30 bg-blue-500/15 text-blue-700 dark:text-blue-400",
+} as const;
+
+export function StateBadge({
+  label,
+  tone,
+}: {
+  label: string;
+  tone: keyof typeof STATE_TONE;
+}) {
+  return (
+    <Badge className={STATE_TONE[tone]} variant="outline">
+      {label}
+    </Badge>
+  );
+}
+
+export function PaymentSummary({
+  balance,
+  paidAmount,
+  totalAmount,
+}: {
+  balance: number;
+  paidAmount: number;
+  totalAmount: number;
+}) {
+  return (
+    <dl className="grid gap-1 text-sm">
+      <div className="flex justify-between gap-4">
+        <dt className="text-muted-foreground">Total</dt>
+        <dd className="font-medium">{money(totalAmount)}</dd>
+      </div>
+      <div className="flex justify-between gap-4">
+        <dt className="text-muted-foreground">Abonado</dt>
+        <dd>{money(paidAmount)}</dd>
+      </div>
+      <div className="flex justify-between gap-4">
+        <dt className="text-muted-foreground">Saldo</dt>
+        <dd className="font-semibold">{money(balance)}</dd>
+      </div>
+    </dl>
+  );
+}

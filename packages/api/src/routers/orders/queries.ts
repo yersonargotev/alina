@@ -39,7 +39,10 @@ export const ordersQueries = {
   getActive: anyRoleProcedure.query(async () => {
     return (
       await db.query.order.findMany({
-        where: notInArray(order.status, ["paid", "cancelled"]),
+        where: and(
+          notInArray(order.status, ["paid", "cancelled"]),
+          eq(order.kind, "table")
+        ),
         with: {
           items: {
             where: isNull(orderItem.removedAt),

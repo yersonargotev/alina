@@ -40,6 +40,7 @@ interface SelectedItem {
 }
 
 interface ProductSelectorProps {
+  allowUncoveredDemand?: boolean;
   categories: CategoryData[];
   className?: string;
   onModifierProduct?: (product: ProductData) => void;
@@ -47,11 +48,14 @@ interface ProductSelectorProps {
   selectedItems: SelectedItem[];
 }
 
-function offeringOutOfStock(product: ProductData) {
+function offeringOutOfStock(
+  product: ProductData,
+  allowUncoveredDemand = false
+) {
   if (product.inventoryPolicy === "recipe") {
     return product.recipeStatus !== "valid";
   }
-  if (product.inventoryPolicy === "untracked") {
+  if (allowUncoveredDemand || product.inventoryPolicy === "untracked") {
     return false;
   }
   if (product.availableUnits == null) {
@@ -172,6 +176,7 @@ function StockBadge({ product }: { product: ProductData }) {
  * and quantity controls. Used by mesera to build orders.
  */
 export function ProductSelector({
+  allowUncoveredDemand = false,
   categories,
   onProductSelect,
   onModifierProduct,
@@ -251,7 +256,10 @@ export function ProductSelector({
               <div className="grid @lg:grid-cols-4 @md:grid-cols-3 @sm:grid-cols-2 grid-cols-2 gap-2">
                 {category.products.map((product) => {
                   const quantity = selectedMap.get(product.id) ?? 0;
-                  const isOutOfStock = offeringOutOfStock(product);
+                  const isOutOfStock = offeringOutOfStock(
+                    product,
+                    allowUncoveredDemand
+                  );
                   const isDisabled = !product.isAvailable || isOutOfStock;
                   const hasModifiers = product.modifierGroups.length > 0;
 

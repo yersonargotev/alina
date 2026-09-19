@@ -47,6 +47,13 @@ export const deliveryProcedure = createRoleProcedure([
   "caja",
 ]);
 
+/** Admin + mesera + caja: take and manage encargos */
+export const encargoProcedure = createRoleProcedure([
+  "admin",
+  "mesera",
+  "caja",
+]);
+
 /** Cualquier rol autenticado */
 export const anyRoleProcedure = createRoleProcedure([
   "admin",

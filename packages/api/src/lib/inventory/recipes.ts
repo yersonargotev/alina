@@ -521,7 +521,7 @@ export async function publishRecipe(
   });
 }
 
-async function revisionDemand(
+export async function currentRecipeDemand(
   tx: InventoryTransaction,
   productId: string
 ): Promise<RecipeRevisionDemand | null> {
@@ -642,7 +642,7 @@ export async function projectRecipe(
       yieldQuantity: null,
     };
   }
-  const demand = await revisionDemand(tx, productId);
+  const demand = await currentRecipeDemand(tx, productId);
   if (!demand) {
     return {
       inventoryPolicy: policy,
@@ -757,7 +757,7 @@ export async function previewRecipeDemand(input: RecipeDemandInput) {
         ) {
           invalid("El producto no usa una receta");
         }
-        const demand = await revisionDemand(tx, line.productId);
+        const demand = await currentRecipeDemand(tx, line.productId);
         if (!demand) {
           invalid("Falta una receta publicada");
         }
