@@ -1,5 +1,5 @@
-import { EncargoDetail } from "@/components/encargos/encargo-detail";
 import { createFileRoute } from "@tanstack/react-router";
+import { EncargoDetail } from "@/components/encargos/encargo-detail";
 
 export const Route = createFileRoute("/mesera/encargo/$encargoId")({
   component: MeseraEncargoDetail,

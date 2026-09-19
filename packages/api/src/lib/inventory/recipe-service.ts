@@ -4,18 +4,17 @@ import {
   orderItemRecipe,
   production,
   productionOutput,
-  stockItem,
 } from "@alina/db/schema";
 import { TRPCError } from "@trpc/server";
 import { eq } from "drizzle-orm";
-import { businessDate } from "./balance";
-import { Exact, quantityString } from "./decimal";
+import { Exact } from "./decimal";
 import { type InventoryTransaction, recordRemovalOn } from "./operations";
 import { completeProductionOn, startProductionOn } from "./production";
 import { releaseOrderItems } from "./reservations";
-import type {
-  PreparedDispositionInput,
-  ProductionCompleteInput,
+import {
+  invalid,
+  type PreparedDispositionInput,
+  type ProductionCompleteInput,
 } from "./validation";
 
 function conflict(message: string): never {
@@ -77,23 +76,6 @@ export async function startRecipePreparation(
   );
 }
 
-function defaultLots(
-  outputItem: typeof stockItem.$inferSelect,
-  outputQuantity: string
-): ProductionCompleteInput["lots"] {
-  if (new Exact(outputQuantity).isZero() || !outputItem.lotTracked) {
-    return [];
-  }
-  return [
-    {
-      label: "Pedido",
-      quantity: quantityString(new Exact(outputQuantity)),
-      receivedDate: businessDate(),
-      expiryDate: null,
-    },
-  ];
-}
-
 export async function completeRecipePreparation(
   tx: InventoryTransaction,
   item: typeof orderItem.$inferSelect,
@@ -106,6 +88,9 @@ export async function completeRecipePreparation(
   if (!binding) {
     return;
   }
+  if (outputQuantity === undefined) {
+    invalid("Indica la cantidad obtenida");
+  }
   let assigned = await assignedProduction(tx, item.id);
   if (!assigned) {
     await startRecipePreparation(tx, item, actorId, operationId);
@@ -117,24 +102,13 @@ export async function completeRecipePreparation(
   if (assigned.status === "completed") {
     return;
   }
-  const [outputItem] = await tx
-    .select()
-    .from(stockItem)
-    .where(eq(stockItem.id, assigned.outputItemId));
-  if (!outputItem) {
-    throw new TRPCError({
-      code: "NOT_FOUND",
-      message: "Artículo producido no encontrado",
-    });
-  }
-  const quantity = outputQuantity ?? assigned.quantity;
   await completeProductionOn(
     tx,
     {
       operationId,
       productionId: assigned.id,
-      outputQuantity: quantity,
-      lots: lots ?? defaultLots(outputItem, quantity),
+      outputQuantity,
+      lots: lots ?? [],
     },
     actorId
   );
@@ -142,15 +116,16 @@ export async function completeRecipePreparation(
 
 export async function ensureRecipeOutput(
   tx: InventoryTransaction,
-  item: typeof orderItem.$inferSelect,
-  actorId: string,
-  operationId: string
+  item: typeof orderItem.$inferSelect
 ) {
   const binding = await recipeBinding(tx, item.id);
   if (!binding) {
     return;
   }
-  await completeRecipePreparation(tx, item, actorId, operationId);
+  const assigned = await assignedProduction(tx, item.id);
+  if (!assigned || assigned.status !== "completed") {
+    conflict("Cocina no registró la cantidad obtenida");
+  }
 }
 
 async function applyDisposition(
@@ -225,15 +200,13 @@ export async function cancelRecipeOrderItems(
       );
       continue;
     }
+    const allocations = byItem.get(item.id);
+    if (!allocations) {
+      conflict("Indica el destino del producto preparado");
+    }
     completed.push({
       assigned,
-      allocations: byItem.get(item.id) ?? [
-        {
-          destination: "another_sale",
-          quantity: assigned.outputQuantity ?? "0",
-          lotId: null,
-        },
-      ],
+      allocations,
     });
   }
   await releaseOrderItems(

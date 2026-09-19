@@ -634,3 +634,70 @@ test("mixed option configurations keep separate identities and retries recover",
     })
   ).rejects.toMatchObject({ code: "FORBIDDEN" });
 });
+
+test("ready requires obtained quantity and kitchen board exposes recipe output", async () => {
+  const offering = await recipeProduct("Obtained tart");
+  const flour = await item("Obtained flour");
+  const output = await item("Obtained output");
+  await receive(flour.id, "4", "40");
+  await publish(offering.id, output.id, [{ itemId: flour.id, quantity: "2" }]);
+  const created = await mesera.orders.create({
+    operationId: crypto.randomUUID(),
+    tableId: (await table()).id,
+    items: [{ productId: offering.id, quantity: 1 }],
+  });
+  const line = required(created.items[0]);
+  await cocina.orders.updateItemStatus({
+    operationId: crypto.randomUUID(),
+    itemId: line.id,
+    status: "preparing",
+  });
+  await expect(
+    cocina.orders.updateItemStatus({
+      operationId: crypto.randomUUID(),
+      itemId: line.id,
+      status: "ready",
+    })
+  ).rejects.toMatchObject({
+    code: "BAD_REQUEST",
+    message: "Indica la cantidad obtenida",
+  });
+  const board = await cocina.orders.getActive();
+  const card = required(board.find((row) => row.id === created.id));
+  expect(card.items[0]).toMatchObject({
+    recipeOutput: { lotTracked: false, expiryTracked: false },
+    shortages: [],
+  });
+});
+
+test("cancelling prepared output without a destination is rejected", async () => {
+  const offering = await recipeProduct("Disposition tart");
+  const flour = await item("Disposition flour");
+  const output = await item("Disposition output");
+  await receive(flour.id, "4", "40");
+  await publish(offering.id, output.id, [{ itemId: flour.id, quantity: "2" }]);
+  const created = await mesera.orders.create({
+    operationId: crypto.randomUUID(),
+    tableId: (await table()).id,
+    items: [{ productId: offering.id, quantity: 1 }],
+  });
+  const line = required(created.items[0]);
+  await cocina.orders.updateItemStatus({
+    operationId: crypto.randomUUID(),
+    itemId: line.id,
+    status: "preparing",
+  });
+  await cocina.orders.updateItemStatus({
+    operationId: crypto.randomUUID(),
+    itemId: line.id,
+    status: "ready",
+    outputQuantity: "1",
+    lots: [],
+  });
+  await expect(
+    admin.orders.cancel({ orderId: created.id })
+  ).rejects.toMatchObject({
+    code: "CONFLICT",
+    message: "Indica el destino del producto preparado",
+  });
+});

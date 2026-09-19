@@ -8,8 +8,11 @@ import {
 } from "@alina/ui/components/card";
 import { Input } from "@alina/ui/components/input";
 import { Label } from "@alina/ui/components/label";
-import type { UserRole } from "@alina/ui/components/pos/order-card";
-import { OrderCard } from "@alina/ui/components/pos/order-card";
+import {
+  OrderCard,
+  type OrderData,
+  type UserRole,
+} from "@alina/ui/components/pos/order-card";
 import { CardGridSkeleton } from "@alina/ui/components/skeletons/card-grid-skeleton";
 import { Switch } from "@alina/ui/components/switch";
 import { cn } from "@alina/ui/lib/utils";
@@ -18,6 +21,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { ClipboardList, Search } from "lucide-react";
 import { useCallback, useMemo, useState } from "react";
 import { toast } from "sonner";
+import { OrderReservationsDialog } from "@/components/inventory/order-reservations-dialog";
 import { useTRPC } from "@/utils/trpc";
 import { useOperationId } from "@/utils/use-operation-id";
 import {
@@ -268,6 +272,9 @@ function AdminOrdersPage() {
   const queryClient = useQueryClient();
   const [tableFilter, setTableFilter] = useState("");
   const [waitressFilter, setWaitressFilter] = useState("");
+  const [reservationOrder, setReservationOrder] = useState<OrderData | null>(
+    null
+  );
 
   const ordersQuery = useQuery(trpc.orders.getActive.queryOptions());
 
@@ -363,14 +370,24 @@ function AdminOrdersPage() {
         case "markDelivered":
           markDelivered.mutate(delivery.withId({ orderId }));
           break;
-        case "cancel":
+        case "cancel": {
+          const target = ordersQuery.data?.find(
+            (order) => order.id === orderId
+          );
+          if (
+            target?.items.some((item) => item.preparationStatus === "ready")
+          ) {
+            setReservationOrder(target);
+            break;
+          }
           cancelOrder.mutate({ orderId });
           break;
+        }
         default:
           break;
       }
     },
-    [markDelivered, cancelOrder, delivery]
+    [markDelivered, cancelOrder, delivery, ordersQuery.data]
   );
 
   const handleItemAction = useCallback(
@@ -402,21 +419,29 @@ function AdminOrdersPage() {
   );
 
   return (
-    <AdminOrdersView
-      cajaCanManageOrders={cajaCanManageOrders}
-      errorMessage={
-        ordersQuery.error ? "Error al cargar las órdenes activas." : undefined
-      }
-      isLoading={ordersQuery.isLoading}
-      onAction={handleOrderAction}
-      onItemAction={handleItemAction}
-      onTableFilterChange={setTableFilter}
-      onToggleCajaManage={handleToggleCajaManage}
-      onWaitressFilterChange={setWaitressFilter}
-      orders={(ordersQuery.data ?? []) as AdminLiveOrder[]}
-      tableFilter={tableFilter}
-      togglePending={updateSetting.isPending}
-      waitressFilter={waitressFilter}
-    />
+    <>
+      <AdminOrdersView
+        cajaCanManageOrders={cajaCanManageOrders}
+        errorMessage={
+          ordersQuery.error ? "Error al cargar las órdenes activas." : undefined
+        }
+        isLoading={ordersQuery.isLoading}
+        onAction={handleOrderAction}
+        onItemAction={handleItemAction}
+        onTableFilterChange={setTableFilter}
+        onToggleCajaManage={handleToggleCajaManage}
+        onWaitressFilterChange={setWaitressFilter}
+        orders={(ordersQuery.data ?? []) as AdminLiveOrder[]}
+        tableFilter={tableFilter}
+        togglePending={updateSetting.isPending}
+        waitressFilter={waitressFilter}
+      />
+      {reservationOrder ? (
+        <OrderReservationsDialog
+          onClose={() => setReservationOrder(null)}
+          order={reservationOrder}
+        />
+      ) : null}
+    </>
   );
 }

@@ -5,6 +5,7 @@ import { and, eq, gte, isNull, lt, notInArray } from "drizzle-orm";
 import { z } from "zod";
 
 import { anyRoleProcedure, cajaProcedure } from "../../middleware/rbac";
+import { withKitchenFacts } from "./kitchen-board";
 
 // Preserve the existing nested product contract while exposing the recorded agreement.
 function withAgreement<
@@ -37,34 +38,12 @@ function withAgreement<
 export const ordersQueries = {
   /** Active orders (not paid or cancelled) */
   getActive: anyRoleProcedure.query(async () => {
-    return (
-      await db.query.order.findMany({
-        where: and(
-          notInArray(order.status, ["paid", "cancelled"]),
-          eq(order.kind, "table")
-        ),
-        with: {
-          items: {
-            where: isNull(orderItem.removedAt),
-            with: { product: true, modifiers: true },
-          },
-          table: true,
-          waitress: true,
-        },
-        orderBy: (o, { desc }) => [desc(o.createdAt)],
-      })
-    ).map(withAgreement);
-  }),
-
-  /** Orders by table */
-  getByTable: anyRoleProcedure
-    .input(z.object({ tableId: z.string().uuid() }))
-    .query(async ({ input }) => {
-      return (
+    return await withKitchenFacts(
+      (
         await db.query.order.findMany({
           where: and(
-            eq(order.tableId, input.tableId),
-            notInArray(order.status, ["paid", "cancelled"])
+            notInArray(order.status, ["paid", "cancelled"]),
+            eq(order.kind, "table")
           ),
           with: {
             items: {
@@ -76,7 +55,33 @@ export const ordersQueries = {
           },
           orderBy: (o, { desc }) => [desc(o.createdAt)],
         })
-      ).map(withAgreement);
+      ).map(withAgreement)
+    );
+  }),
+
+  /** Orders by table */
+  getByTable: anyRoleProcedure
+    .input(z.object({ tableId: z.string().uuid() }))
+    .query(async ({ input }) => {
+      return await withKitchenFacts(
+        (
+          await db.query.order.findMany({
+            where: and(
+              eq(order.tableId, input.tableId),
+              notInArray(order.status, ["paid", "cancelled"])
+            ),
+            with: {
+              items: {
+                where: isNull(orderItem.removedAt),
+                with: { product: true, modifiers: true },
+              },
+              table: true,
+              waitress: true,
+            },
+            orderBy: (o, { desc }) => [desc(o.createdAt)],
+          })
+        ).map(withAgreement)
+      );
     }),
 
   /** Get single order by id */

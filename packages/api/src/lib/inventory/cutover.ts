@@ -146,14 +146,18 @@ async function operationalWritesExist(
   if (reservation) {
     return true;
   }
+  const operational = or(
+    isNotNull(stockMovement.orderItemId),
+    isNotNull(stockMovement.productionId),
+    isNotNull(stockMovement.conversionId),
+    isNotNull(stockMovement.removalId)
+  );
+  if (!operational) {
+    return false;
+  }
   const movementFilter: SQL[] = [
     inArray(stockMovement.itemId, itemIds),
-    or(
-      isNotNull(stockMovement.orderItemId),
-      isNotNull(stockMovement.productionId),
-      isNotNull(stockMovement.conversionId),
-      isNotNull(stockMovement.removalId)
-    ),
+    operational,
   ];
   if (since) {
     movementFilter.push(gt(stockMovement.recordedAt, since));

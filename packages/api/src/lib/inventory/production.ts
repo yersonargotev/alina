@@ -567,6 +567,9 @@ function validateOutputLots(
     ) {
       invalid("Cantidad de lote incompatible con el incremento");
     }
+    if (item.expiryTracked && !lot.expiryDate) {
+      invalid("El lote producido requiere fecha de vencimiento");
+    }
     if (lot.expiryDate && lot.expiryDate < lot.receivedDate) {
       invalid("El vencimiento no puede preceder a la producción");
     }

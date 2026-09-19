@@ -30,7 +30,9 @@ import {
   filterKitchenOrders,
   type KitchenBoardItem,
   type KitchenBoardOrder,
+  withKitchenBoardDefaults,
 } from "./helpers";
+import { KitchenReadyDialog } from "./kitchen-ready-dialog";
 
 export const Route = createFileRoute("/cocina/")({
   component: CocinaIndex,
@@ -59,6 +61,7 @@ function CocinaIndex() {
   const pendingRef = useRef<HTMLDivElement>(null);
   const previousOrderIdsRef = useRef<Set<string>>(new Set());
   const [, setTick] = useState(0);
+  const [readyItem, setReadyItem] = useState<KitchenBoardItem | null>(null);
   const preparation = useOperationId();
 
   const ordersQuery = useQuery(trpc.orders.getActive.queryOptions());
@@ -90,9 +93,7 @@ function CocinaIndex() {
       return;
     }
 
-    const currentIds = new Set(
-      ordersQuery.data.map((order: KitchenBoardOrder) => order.id)
-    );
+    const currentIds = new Set(ordersQuery.data.map((order) => order.id));
     const previousIds = previousOrderIdsRef.current;
 
     let hasNewOrder = false;
@@ -151,8 +152,12 @@ function CocinaIndex() {
     });
   };
 
-  const handleReady = (itemId: string) => {
-    const payload = { itemId, status: "ready" as const };
+  const handleReady = (item: KitchenBoardItem) => {
+    if (item.recipeOutput) {
+      setReadyItem(item);
+      return;
+    }
+    const payload = { itemId: item.id, status: "ready" as const };
     updateItemStatus.mutate({
       ...payload,
       operationId: preparation.forPayload(payload),
@@ -173,7 +178,7 @@ function CocinaIndex() {
     );
   }
 
-  const orders = (ordersQuery.data ?? []) as KitchenBoardOrder[];
+  const orders = withKitchenBoardDefaults(ordersQuery.data ?? []);
 
   const ordersWithKitchenItems = filterKitchenOrders(orders);
 
@@ -282,6 +287,30 @@ function CocinaIndex() {
           </div>
         </div>
       </div>
+      {readyItem ? (
+        <KitchenReadyDialog
+          item={readyItem}
+          onClose={() => setReadyItem(null)}
+          onConfirm={(input) => {
+            const payload = {
+              itemId: readyItem.id,
+              status: "ready" as const,
+              outputQuantity: input.outputQuantity,
+              lots: input.lots,
+            };
+            updateItemStatus.mutate(
+              {
+                ...payload,
+                operationId: preparation.forPayload(payload),
+              },
+              {
+                onSuccess: () => setReadyItem(null),
+              }
+            );
+          }}
+          pending={updateItemStatus.isPending}
+        />
+      ) : null}
     </>
   );
 }
@@ -295,7 +324,7 @@ function KitchenOrderCard({
   onReady,
 }: {
   onPrepare: (itemId: string) => void;
-  onReady: (itemId: string) => void;
+  onReady: (item: KitchenBoardItem) => void;
   order: KitchenBoardOrder;
 }) {
   let tableLabel = "Mesa";
@@ -359,6 +388,17 @@ function KitchenOrderCard({
                       {item.notes}
                     </p>
                   ) : null}
+                  {item.shortages.length > 0 ? (
+                    <p className="text-destructive text-sm" role="status">
+                      Faltante:{" "}
+                      {item.shortages
+                        .map(
+                          (shortage) =>
+                            `${shortage.name} (${shortage.quantity})`
+                        )
+                        .join(", ")}
+                    </p>
+                  ) : null}
                 </div>
               </div>
 
@@ -382,7 +422,7 @@ function KitchenOrderCard({
                 {item.preparationStatus === "preparing" ? (
                   <Button
                     className="min-h-11 min-w-[100px] bg-green-600 font-semibold text-sm hover:bg-green-700"
-                    onClick={() => onReady(item.id)}
+                    onClick={() => onReady(item)}
                     size="sm"
                   >
                     Listo

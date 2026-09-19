@@ -244,3 +244,58 @@ test("home dispatch stays unpaid until caja records collection and a second sess
   await cashier.close();
   await observer.close();
 });
+
+test("caja revises a paid pickup and executes the resulting refund", async ({
+  page,
+  browser,
+}) => {
+  const name = `E2E Revisión ${Date.now()}`;
+  await page.goto("/admin");
+  await createMappedProduct(page, name);
+  await ensureOpenShift(page);
+
+  const waitress = await browser.newContext({
+    storageState: authStatePath("mesera"),
+  });
+  const waitressPage = await waitress.newPage();
+  await waitressPage.goto("/mesera/nuevo-encargo");
+  await waitressPage.getByLabel("Nombre del cliente").fill(name);
+  await waitressPage.getByLabel("Teléfono").fill("3101110021");
+  await waitressPage.getByLabel("Fecha de cumplimiento").fill(daysFromToday(9));
+  await waitressPage.getByRole("button", { name: "Recoger en tienda" }).click();
+  await waitressPage.getByLabel(`Agregar ${name}`, { exact: true }).click();
+  await waitressPage.getByLabel(`Agregar ${name}`, { exact: true }).click();
+  await waitressPage
+    .getByRole("button", { name: CONFIRM_WITHOUT_ADVANCE })
+    .click();
+  await expect(waitressPage).toHaveURL(MESERA_ENCARGO_URL);
+
+  await page.goto("/caja/encargos");
+  await page.getByRole("link", { name }).click();
+  await page.getByLabel("Monto a cobrar").fill("16");
+  await page.getByRole("button", { name: "Registrar cobro" }).click();
+  await expect(page.getByText("Saldo cobrado")).toBeVisible();
+
+  await page.getByLabel(new RegExp(`^2 × ${name}`)).fill("1");
+  await page.getByRole("button", { name: "Cotizar revisión" }).click();
+  await expect(page.getByText("Antes y después")).toBeVisible();
+  await page.getByRole("button", { name: "Aceptar revisión" }).click();
+  await expect(page.getByText("Revisión aceptada")).toBeVisible();
+
+  await page.getByLabel("Motivo").fill("Sobró una unidad después del cobro");
+  await page.getByRole("button", { name: "Actualizar autorización" }).click();
+  await expect(page.getByText("Pendiente de caja")).toBeVisible();
+  await page.getByRole("button", { name: "Ejecutar devolución" }).click();
+  await expect(page.getByText("Devolución ejecutada")).toBeVisible();
+
+  const observer = await browser.newContext({
+    storageState: authStatePath("caja"),
+  });
+  const observerPage = await observer.newPage();
+  await observerPage.goto("/caja/encargos");
+  await observerPage.locator("a").filter({ hasText: name }).click();
+  await expect(observerPage).toHaveURL(CAJA_ENCARGO_DETAIL_URL);
+  await expect(observerPage.getByText("Devolución $8.00")).toBeVisible();
+  await waitress.close();
+  await observer.close();
+});

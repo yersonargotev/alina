@@ -259,8 +259,8 @@ describe.serial("prepared revisions and mixed disposition", () => {
         {
           orderItemId: line.orderItemId,
           allocations: [
-            { destination: "another_sale", quantity: "1" },
-            { destination: "waste", quantity: "1" },
+            { destination: "another_sale" as const, quantity: "1" },
+            { destination: "waste" as const, quantity: "1" },
           ],
         },
       ],
@@ -358,7 +358,7 @@ describe.serial("prepared revisions and mixed disposition", () => {
         dispositions: [
           {
             orderItemId: line.orderItemId,
-            allocations: [{ destination: "waste", quantity: "3" }],
+            allocations: [{ destination: "waste" as const, quantity: "3" }],
           },
         ],
       })
@@ -380,7 +380,7 @@ describe.serial("prepared revisions and mixed disposition", () => {
       dispositions: [
         {
           orderItemId: line.orderItemId,
-          allocations: [{ destination: "waste", quantity: "1" }],
+          allocations: [{ destination: "waste" as const, quantity: "1" }],
         },
       ],
     });
@@ -413,7 +413,9 @@ describe.serial("prepared revisions and mixed disposition", () => {
       dispositions: [
         {
           orderItemId: line.orderItemId,
-          allocations: [{ destination: "own_consumption", quantity: "1" }],
+          allocations: [
+            { destination: "own_consumption" as const, quantity: "1" },
+          ],
         },
       ],
       retainedAmount: 3000,
@@ -498,7 +500,7 @@ describe.serial("prepared revisions and mixed disposition", () => {
             orderItemId: line.orderItemId,
             allocations: [
               {
-                destination: "another_sale",
+                destination: "another_sale" as const,
                 quantity: "1",
                 lotId: lot.lotId,
               },
@@ -520,7 +522,7 @@ describe.serial("prepared revisions and mixed disposition", () => {
           orderItemId: line.orderItemId,
           allocations: [
             {
-              destination: "waste",
+              destination: "waste" as const,
               quantity: "1",
               lotId: lot.lotId,
             },
@@ -556,7 +558,7 @@ describe.serial("prepared revisions and mixed disposition", () => {
       dispositions: [
         {
           orderItemId: line.orderItemId,
-          allocations: [{ destination: "waste", quantity: "1" }],
+          allocations: [{ destination: "waste" as const, quantity: "1" }],
         },
       ],
     };
@@ -568,7 +570,9 @@ describe.serial("prepared revisions and mixed disposition", () => {
         dispositions: [
           {
             orderItemId: line.orderItemId,
-            allocations: [{ destination: "another_sale", quantity: "1" }],
+            allocations: [
+              { destination: "another_sale" as const, quantity: "1" },
+            ],
           },
         ],
       })
@@ -603,7 +607,7 @@ describe.serial("prepared revisions and mixed disposition", () => {
         dispositions: [
           {
             orderItemId: required(first.agreement.lines[0]).orderItemId,
-            allocations: [{ destination: "waste", quantity: "2" }],
+            allocations: [{ destination: "waste" as const, quantity: "2" }],
           },
         ],
       })
@@ -687,7 +691,9 @@ describe.serial("prepared revisions and mixed disposition", () => {
       dispositions: [
         {
           orderItemId: line.orderItemId,
-          allocations: [{ destination: "another_sale", quantity: "1" }],
+          allocations: [
+            { destination: "another_sale" as const, quantity: "1" },
+          ],
         },
       ],
     });
