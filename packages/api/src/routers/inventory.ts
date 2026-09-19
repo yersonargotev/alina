@@ -28,6 +28,14 @@ import {
   recordRemoval,
 } from "../lib/inventory/operations";
 import {
+  conversionDetail,
+  convertToPortions,
+  itemUsedByPortionPolicy,
+  listConversions,
+  listPortionPolicies,
+  setPortionPolicy,
+} from "../lib/inventory/portions";
+import {
   completeProduction,
   listProductions,
   productionDetail,
@@ -49,6 +57,8 @@ import {
   completedProductionInput,
   configuration,
   inventoryPolicyInput,
+  portionConversionInput,
+  portionPolicyInput,
   prepareConfiguration,
   productionCompleteInput,
   productionStartInput,
@@ -155,6 +165,34 @@ export const inventoryRouter = router({
       async ({ input, ctx }) =>
         await productionDetail(input.id, ctx.userRole === "admin")
     ),
+  setPortionPolicy: adminProcedure
+    .input(portionPolicyInput)
+    .mutation(
+      async ({ input, ctx }) =>
+        await setPortionPolicy(input, ctx.session.user.id)
+    ),
+  portionPolicies: operationsProcedure.query(
+    async () => await listPortionPolicies()
+  ),
+  convertToPortions: cocinaProcedure
+    .input(portionConversionInput)
+    .mutation(
+      async ({ input, ctx }) =>
+        await convertToPortions(
+          input,
+          ctx.session.user.id,
+          ctx.userRole === "admin"
+        )
+    ),
+  conversions: operationsProcedure.query(
+    async ({ ctx }) => await listConversions(ctx.userRole === "admin")
+  ),
+  conversion: operationsProcedure
+    .input(z.object({ id: z.string().uuid() }))
+    .query(
+      async ({ input, ctx }) =>
+        await conversionDetail(input.id, ctx.userRole === "admin")
+    ),
   list: anyRoleProcedure
     .input(z.object({ includeArchived: z.boolean().optional() }))
     .query(
@@ -205,8 +243,9 @@ export const inventoryRouter = router({
           .where(eq(productStockMapping.itemId, item.id))
           .limit(1);
         const recipeUse = await itemUsedByCurrentRecipe(tx, item.id);
+        const portionUse = await itemUsedByPortionPolicy(tx, item.id);
         if (
-          (history || correction || mapping || recipeUse) &&
+          (history || correction || mapping || recipeUse || portionUse) &&
           (item.canonicalUnit !== input.canonicalUnit ||
             !new Exact(item.increment).eq(input.increment) ||
             item.lotTracked !== input.lotTracked ||
@@ -242,6 +281,13 @@ export const inventoryRouter = router({
             code: "CONFLICT",
             message:
               "El artículo está en una receta publicada; publica otra receta antes de archivarlo",
+          });
+        }
+        if (await itemUsedByPortionPolicy(tx, existing.id)) {
+          throw new TRPCError({
+            code: "CONFLICT",
+            message:
+              "El artículo tiene un rendimiento de porciones configurado",
           });
         }
         const [archived] = await tx

@@ -78,6 +78,7 @@ export const stockLot = pgTable(
       .references(() => stockItem.id),
     receiptId: text("receipt_id").references(() => stockReceipt.id),
     productionId: text("production_id"),
+    conversionId: text("conversion_id"),
     label: text("label").notNull(),
     quantity: quantity("quantity").notNull(),
     remainingQuantity: quantity("remaining_quantity").notNull(),
@@ -88,6 +89,7 @@ export const stockLot = pgTable(
     index("stock_lot_item_expiry_idx").on(table.itemId, table.expiryDate),
     index("stock_lot_receipt_idx").on(table.receiptId),
     index("stock_lot_production_idx").on(table.productionId),
+    index("stock_lot_conversion_idx").on(table.conversionId),
   ]
 ).enableRLS();
 export const stockRemoval = pgTable(
@@ -187,6 +189,7 @@ export const stockMovement = pgTable(
       (): AnyPgColumn => stockReservation.id
     ),
     productionId: text("production_id"),
+    conversionId: text("conversion_id"),
     quantity: quantity("quantity").notNull(),
     value: money("value"),
     unitCost: money("unit_cost"),
@@ -209,5 +212,6 @@ export const stockMovement = pgTable(
     index("stock_movement_removal_idx").on(table.removalId),
     index("stock_movement_lot_idx").on(table.lotId),
     index("stock_movement_production_idx").on(table.productionId),
+    index("stock_movement_conversion_idx").on(table.conversionId),
   ]
 ).enableRLS();

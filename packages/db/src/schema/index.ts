@@ -7,6 +7,7 @@ export * from "./inventory";
 export * from "./notification-config";
 export * from "./notifications";
 export * from "./orders";
+export * from "./portions";
 export * from "./pos";
 export * from "./price-history";
 export * from "./production";

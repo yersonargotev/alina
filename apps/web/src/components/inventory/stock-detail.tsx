@@ -40,6 +40,8 @@ const MOVEMENT_LABELS: Record<string, string> = {
   stock_valuation_correction: "Corrección de valoración",
   production_input: "Consumo de producción",
   production_output: "Producto obtenido",
+  portion_conversion_source: "Conversión a porciones",
+  portion_conversion_output: "Porciones obtenidas",
   ...REMOVAL_LABELS,
 };
 
@@ -50,6 +52,7 @@ function movementReference(movement: StockMovement): string {
     movement.orderItemId ??
     movement.correctionId ??
     movement.productionId ??
+    movement.conversionId ??
     ""
   );
 }

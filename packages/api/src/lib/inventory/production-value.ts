@@ -94,3 +94,53 @@ export function allocateProductionValue(input: {
     unitCost,
   };
 }
+
+export function allocateConversionValue(input: {
+  consumedValue: string | null;
+  lossQuantity: string;
+  lots: { quantity: string }[];
+  outputQuantity: string;
+}): ProductionValueAllocation {
+  const lossQuantity = new Exact(input.lossQuantity);
+  if (lossQuantity.isNegative()) {
+    invalid("La pérdida no puede ser negativa");
+  }
+  const outputQuantity = new Exact(input.outputQuantity);
+  if (outputQuantity.isZero()) {
+    return allocateProductionValue({
+      consumedValue: input.consumedValue,
+      lots: input.lots,
+      outputQuantity: input.outputQuantity,
+    });
+  }
+  if (lossQuantity.isZero()) {
+    return allocateProductionValue({
+      consumedValue: input.consumedValue,
+      lots: input.lots,
+      outputQuantity: input.outputQuantity,
+    });
+  }
+  if (input.consumedValue === null) {
+    const allocated = allocateProductionValue({
+      consumedValue: null,
+      lots: input.lots,
+      outputQuantity: input.outputQuantity,
+    });
+    return { ...allocated, lossValue: null };
+  }
+  const consumed = new Exact(input.consumedValue);
+  const accounted = outputQuantity.add(lossQuantity);
+  const outputValue = consumed
+    .mul(outputQuantity)
+    .div(accounted)
+    .toDecimalPlaces(10, Exact.ROUND_DOWN);
+  const allocated = allocateProductionValue({
+    consumedValue: costString(outputValue),
+    lots: input.lots,
+    outputQuantity: input.outputQuantity,
+  });
+  return {
+    ...allocated,
+    lossValue: costString(consumed.sub(outputValue)),
+  };
+}

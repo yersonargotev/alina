@@ -208,3 +208,27 @@ export const completedProductionInput = productionStartInput.extend({
   lots: z.array(productionLotInput).max(500),
 });
 export type CompletedProductionInput = z.infer<typeof completedProductionInput>;
+
+export const portionPolicyInput = z.object({
+  operationId: z.uuid(),
+  sourceItemId: z.string().min(1),
+  outputItemId: z.string().min(1),
+  configuredYield: quantityInput,
+  sourceProductId: z.string().uuid().nullable().optional(),
+  outputProductId: z.string().uuid().nullable().optional(),
+});
+export type PortionPolicyInput = z.infer<typeof portionPolicyInput>;
+
+export const portionConversionInput = z.object({
+  operationId: z.uuid(),
+  sourceItemId: z.string().min(1),
+  sourceLotId: z.string().min(1).nullable(),
+  outputItemId: z.string().min(1).optional(),
+  sourceQuantity: quantityInput,
+  actualYield: quantityInput,
+  lossQuantity: quantityInput.optional(),
+  modifierIds: z.array(z.string().uuid()).optional(),
+  sourceProductId: z.string().uuid().nullable().optional(),
+  outputProductId: z.string().uuid().nullable().optional(),
+});
+export type PortionConversionInput = z.infer<typeof portionConversionInput>;
