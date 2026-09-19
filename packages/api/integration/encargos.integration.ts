@@ -338,6 +338,8 @@ test("confirmation records future shortages without allocating stock", async () 
       availableQuantity: "30.000000",
       shortageQuantity: "50.000000",
       allocatedQuantity: "0.000000",
+      consumedQuantity: "0.000000",
+      state: "demand",
     },
   ]);
   expect(confirmed.agreement.lines[0]?.recipeRevisionId).toBe(

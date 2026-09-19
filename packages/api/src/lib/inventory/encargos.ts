@@ -9,8 +9,11 @@ import {
   orderItemModifier,
   priceHistory,
   product,
+  production,
   productStockMapping,
   stockItem,
+  stockLot,
+  stockReservation,
 } from "@alina/db/schema";
 import { TRPCError } from "@trpc/server";
 import { desc, eq, inArray } from "drizzle-orm";
@@ -58,6 +61,31 @@ const requirementSnapshot = z.object({
   availableQuantity: z.string(),
   shortageQuantity: z.string(),
   allocatedQuantity: z.string(),
+  consumedQuantity: z.string(),
+  state: z.enum(["demand", "needed", "consumed", "settled"]),
+});
+const reservationSnapshot = z.object({
+  id: z.string(),
+  orderItemId: z.string(),
+  itemId: z.string(),
+  itemName: z.string(),
+  lotId: z.string().nullable(),
+  lotLabel: z.string().nullable(),
+  expiryDate: z.string().nullable(),
+  quantity: z.string(),
+  status: z.enum(["active", "released", "consumed", "shortage"]),
+  plannedUseDate: z.string().nullable(),
+});
+const productionSnapshot = z.object({
+  id: z.string(),
+  orderItemId: z.string().nullable(),
+  productId: z.string(),
+  productName: z.string(),
+  status: z.enum(["in_progress", "completed"]),
+  outputItemId: z.string(),
+  outputItemName: z.string(),
+  quantity: z.string(),
+  outputQuantity: z.string().nullable(),
 });
 export const encargoSnapshot = z.object({
   id: z.string(),
@@ -75,7 +103,11 @@ export const encargoSnapshot = z.object({
     by: z.string(),
   }),
   preparation: z.object({
-    status: z.literal("pending"),
+    status: z.enum(["pending", "scheduled", "in_progress", "ready"]),
+    scheduledAt: z.coerce.date().nullable(),
+    scheduledBy: z.string().nullable(),
+    plannedPreparationDate: z.string().nullable(),
+    covered: z.boolean(),
   }),
   handover: z.object({
     status: z.literal("pending"),
@@ -92,6 +124,8 @@ export const encargoSnapshot = z.object({
     lines: z.array(agreementLineSnapshot),
   }),
   requirements: z.array(requirementSnapshot),
+  reservations: z.array(reservationSnapshot),
+  productions: z.array(productionSnapshot),
 });
 export type EncargoSnapshot = z.infer<typeof encargoSnapshot>;
 
@@ -275,6 +309,8 @@ async function recordRequirements(
     availableQuantity: row.availableQuantity,
     shortageQuantity: row.shortageQuantity,
     allocatedQuantity: row.allocatedQuantity,
+    consumedQuantity: quantityString(new Exact(0)),
+    state: "demand" as const,
   }));
 }
 
@@ -282,12 +318,33 @@ function agreementTotal(lines: Array<{ quantity: number; unitPrice: number }>) {
   return lines.reduce((sum, line) => sum + line.unitPrice * line.quantity, 0);
 }
 
+function requirementState(input: {
+  allocated: InstanceType<typeof Exact>;
+  consumed: InstanceType<typeof Exact>;
+  scheduled: boolean;
+  shortage: InstanceType<typeof Exact>;
+}): z.infer<typeof requirementSnapshot>["state"] {
+  if (input.allocated.gt(0) || input.shortage.gt(0)) {
+    return "needed";
+  }
+  if (input.consumed.gt(0)) {
+    return "consumed";
+  }
+  if (input.scheduled) {
+    return "settled";
+  }
+  return "demand";
+}
+
 function toSnapshot(input: {
   encargo: typeof encargo.$inferSelect;
   lines: z.infer<typeof agreementLineSnapshot>[];
+  productions: z.infer<typeof productionSnapshot>[];
   requirements: z.infer<typeof requirementSnapshot>[];
+  reservations: z.infer<typeof reservationSnapshot>[];
   revisionNumber: number;
 }): EncargoSnapshot {
+  const covered = !input.reservations.some((row) => row.status === "shortage");
   return encargoSnapshot.parse({
     id: input.encargo.id,
     orderId: input.encargo.orderId,
@@ -303,7 +360,13 @@ function toSnapshot(input: {
       at: input.encargo.confirmedAt,
       by: input.encargo.confirmedBy,
     },
-    preparation: { status: input.encargo.preparationStatus },
+    preparation: {
+      status: input.encargo.preparationStatus,
+      scheduledAt: input.encargo.scheduledAt,
+      scheduledBy: input.encargo.scheduledBy,
+      plannedPreparationDate: input.encargo.plannedPreparationDate,
+      covered,
+    },
     handover: { status: input.encargo.handoverStatus },
     payment: paymentProjection(
       agreementTotal(input.lines),
@@ -315,10 +378,102 @@ function toSnapshot(input: {
       lines: input.lines,
     },
     requirements: input.requirements,
+    reservations: input.reservations,
+    productions: input.productions,
   });
 }
 
-async function projectEncargoTx(
+function sumByItem(
+  rows: { itemId: string; quantity: string; status: string }[],
+  status: string
+) {
+  const totals = new Map<string, InstanceType<typeof Exact>>();
+  for (const row of rows) {
+    if (row.status !== status) {
+      continue;
+    }
+    totals.set(
+      row.itemId,
+      (totals.get(row.itemId) ?? new Exact(0)).add(row.quantity)
+    );
+  }
+  return totals;
+}
+
+async function loadEncargoReservations(
+  tx: InventoryTransaction,
+  orderId: string
+) {
+  const rows = await tx
+    .select({
+      id: stockReservation.id,
+      orderItemId: stockReservation.orderItemId,
+      itemId: stockReservation.itemId,
+      lotId: stockReservation.lotId,
+      quantity: stockReservation.quantity,
+      status: stockReservation.status,
+      plannedUseDate: stockReservation.plannedUseDate,
+      lotLabel: stockLot.label,
+      expiryDate: stockLot.expiryDate,
+    })
+    .from(stockReservation)
+    .innerJoin(orderItem, eq(orderItem.id, stockReservation.orderItemId))
+    .leftJoin(stockLot, eq(stockLot.id, stockReservation.lotId))
+    .where(eq(orderItem.orderId, orderId));
+  const itemIds = [...new Set(rows.map((row) => row.itemId))];
+  const items = itemIds.length
+    ? await tx.select().from(stockItem).where(inArray(stockItem.id, itemIds))
+    : [];
+  const names = new Map(items.map((item) => [item.id, item.name]));
+  return rows.map((row) => ({
+    id: row.id,
+    orderItemId: row.orderItemId,
+    itemId: row.itemId,
+    itemName: names.get(row.itemId) ?? row.itemId,
+    lotId: row.lotId,
+    lotLabel: row.lotLabel ?? null,
+    expiryDate: row.expiryDate ?? null,
+    quantity: row.quantity,
+    status: row.status,
+    plannedUseDate: row.plannedUseDate,
+  }));
+}
+
+async function loadEncargoProductions(
+  tx: InventoryTransaction,
+  orderItemIds: string[]
+) {
+  if (!orderItemIds.length) {
+    return [];
+  }
+  const rows = await tx
+    .select()
+    .from(production)
+    .where(inArray(production.assignedOrderItemId, orderItemIds));
+  const productIds = [...new Set(rows.map((row) => row.productId))];
+  const outputIds = [...new Set(rows.map((row) => row.outputItemId))];
+  const offerings = productIds.length
+    ? await tx.select().from(product).where(inArray(product.id, productIds))
+    : [];
+  const outputs = outputIds.length
+    ? await tx.select().from(stockItem).where(inArray(stockItem.id, outputIds))
+    : [];
+  const productNames = new Map(offerings.map((row) => [row.id, row.name]));
+  const outputNames = new Map(outputs.map((row) => [row.id, row.name]));
+  return rows.map((row) => ({
+    id: row.id,
+    orderItemId: row.assignedOrderItemId,
+    productId: row.productId,
+    productName: productNames.get(row.productId) ?? row.productId,
+    status: row.status,
+    outputItemId: row.outputItemId,
+    outputItemName: outputNames.get(row.outputItemId) ?? row.outputItemId,
+    quantity: row.quantity,
+    outputQuantity: row.outputQuantity,
+  }));
+}
+
+export async function projectEncargoTx(
   tx: InventoryTransaction,
   row: typeof encargo.$inferSelect
 ) {
@@ -334,11 +489,85 @@ async function projectEncargoTx(
     .select()
     .from(encargoRequirement)
     .where(eq(encargoRequirement.revisionId, row.currentRevisionId));
-  const itemIds = requirements.map((entry) => entry.itemId);
+  const reservations = await loadEncargoReservations(tx, row.orderId);
+  const productions = await loadEncargoProductions(
+    tx,
+    lines.map((line) => line.orderItemId)
+  );
+  const itemIds = [
+    ...new Set([
+      ...requirements.map((entry) => entry.itemId),
+      ...reservations.map((entry) => entry.itemId),
+    ]),
+  ];
   const items = itemIds.length
     ? await tx.select().from(stockItem).where(inArray(stockItem.id, itemIds))
     : [];
   const names = new Map(items.map((item) => [item.id, item.name]));
+  const allocated = sumByItem(reservations, "active");
+  const shortage = sumByItem(reservations, "shortage");
+  const consumed = sumByItem(reservations, "consumed");
+  const scheduled = row.preparationStatus !== "pending";
+  const requirementViews = requirements.map((entry) => {
+    const consumedQty = consumed.get(entry.itemId) ?? new Exact(0);
+    if (!scheduled) {
+      return {
+        itemId: entry.itemId,
+        itemName: names.get(entry.itemId) ?? entry.itemId,
+        requiredQuantity: entry.requiredQuantity,
+        availableQuantity: entry.availableQuantity,
+        shortageQuantity: entry.shortageQuantity,
+        allocatedQuantity: entry.allocatedQuantity,
+        consumedQuantity: quantityString(consumedQty),
+        state: "demand" as const,
+      };
+    }
+    const allocatedQty = allocated.get(entry.itemId) ?? new Exact(0);
+    const shortageQty = shortage.get(entry.itemId) ?? new Exact(0);
+    return {
+      itemId: entry.itemId,
+      itemName: names.get(entry.itemId) ?? entry.itemId,
+      requiredQuantity: entry.requiredQuantity,
+      availableQuantity: entry.availableQuantity,
+      shortageQuantity: quantityString(shortageQty),
+      allocatedQuantity: quantityString(allocatedQty),
+      consumedQuantity: quantityString(consumedQty),
+      state: requirementState({
+        allocated: allocatedQty,
+        consumed: consumedQty,
+        scheduled,
+        shortage: shortageQty,
+      }),
+    };
+  });
+  const known = new Set(requirementViews.map((entry) => entry.itemId));
+  for (const reservation of reservations) {
+    if (known.has(reservation.itemId) || reservation.status === "released") {
+      continue;
+    }
+    const allocatedQty = allocated.get(reservation.itemId) ?? new Exact(0);
+    const shortageQty = shortage.get(reservation.itemId) ?? new Exact(0);
+    const consumedQty = consumed.get(reservation.itemId) ?? new Exact(0);
+    if (allocatedQty.lte(0) && shortageQty.lte(0) && consumedQty.lte(0)) {
+      continue;
+    }
+    known.add(reservation.itemId);
+    requirementViews.push({
+      itemId: reservation.itemId,
+      itemName: reservation.itemName,
+      requiredQuantity: quantityString(allocatedQty.add(shortageQty)),
+      availableQuantity: quantityString(allocatedQty),
+      shortageQuantity: quantityString(shortageQty),
+      allocatedQuantity: quantityString(allocatedQty),
+      consumedQuantity: quantityString(consumedQty),
+      state: requirementState({
+        allocated: allocatedQty,
+        consumed: consumedQty,
+        scheduled,
+        shortage: shortageQty,
+      }),
+    });
+  }
   return toSnapshot({
     encargo: row,
     lines: lines.map((line) => ({
@@ -354,16 +583,26 @@ async function projectEncargoTx(
       compatibilityIdentity: line.compatibilityIdentity,
       options: line.options,
     })),
-    requirements: requirements.map((entry) => ({
-      itemId: entry.itemId,
-      itemName: names.get(entry.itemId) ?? entry.itemId,
-      requiredQuantity: entry.requiredQuantity,
-      availableQuantity: entry.availableQuantity,
-      shortageQuantity: entry.shortageQuantity,
-      allocatedQuantity: entry.allocatedQuantity,
-    })),
+    requirements: requirementViews,
+    reservations,
+    productions,
     revisionNumber: revision?.revisionNumber ?? 1,
   });
+}
+
+export async function lockEncargo(tx: InventoryTransaction, id: string) {
+  const [row] = await tx
+    .select()
+    .from(encargo)
+    .where(eq(encargo.id, id))
+    .for("update");
+  if (!row) {
+    throw new TRPCError({
+      code: "NOT_FOUND",
+      message: "Encargo no encontrado",
+    });
+  }
+  return row;
 }
 
 export async function projectEncargo(id: string) {
@@ -389,6 +628,23 @@ export async function listEncargos() {
         .select()
         .from(encargo)
         .orderBy(desc(encargo.fulfillmentDate), desc(encargo.createdAt));
+      const orderIds = rows.map((row) => row.orderId);
+      const shortageByOrder = new Set<string>();
+      if (orderIds.length) {
+        const open = await tx
+          .select({
+            orderId: orderItem.orderId,
+            status: stockReservation.status,
+          })
+          .from(stockReservation)
+          .innerJoin(orderItem, eq(orderItem.id, stockReservation.orderItemId))
+          .where(inArray(orderItem.orderId, orderIds));
+        for (const row of open) {
+          if (row.status === "shortage") {
+            shortageByOrder.add(row.orderId);
+          }
+        }
+      }
       return rows.map((row) => ({
         id: row.id,
         orderId: row.orderId,
@@ -400,7 +656,10 @@ export async function listEncargos() {
           status: "confirmed" as const,
           at: row.confirmedAt,
         },
-        preparation: { status: row.preparationStatus },
+        preparation: {
+          status: row.preparationStatus,
+          covered: !shortageByOrder.has(row.orderId),
+        },
         handover: { status: row.handoverStatus },
         payment: paymentProjection(row.totalAmount, row.paidAmount),
       }));
@@ -661,30 +920,13 @@ async function confirmEncargoTx(
     actorId,
   });
   await tx.insert(encargoAgreementLine).values(agreementLines);
-  const requirements = await recordRequirements(
+  await recordRequirements(
     tx,
     input.operationId,
     input.fulfillmentDate,
     demand
   );
-  const snapshot = toSnapshot({
-    encargo: { ...encargoRow, totalAmount },
-    lines: agreementLines.map((line) => ({
-      orderItemId: line.orderItemId,
-      productId: line.productId,
-      productName: line.productName,
-      productDescription: line.productDescription,
-      quantity: line.quantity,
-      unitPrice: line.unitPrice,
-      currency: line.currency,
-      catalogPriceHistoryId: line.catalogPriceHistoryId,
-      recipeRevisionId: line.recipeRevisionId,
-      compatibilityIdentity: line.compatibilityIdentity,
-      options: line.options,
-    })),
-    requirements,
-    revisionNumber: 1,
-  });
+  const snapshot = await projectEncargoTx(tx, { ...encargoRow, totalAmount });
   await recordOrderOperation(tx, input.operationId, input, snapshot);
   return snapshot;
 }

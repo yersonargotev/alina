@@ -281,3 +281,47 @@ export const encargoConfirmInput = z
     }
   });
 export type EncargoConfirmInput = z.infer<typeof encargoConfirmInput>;
+
+export const encargoScheduleInput = z.object({
+  operationId: z.uuid(),
+  encargoId: z.uuid(),
+  plannedPreparationDate: z.iso.date().optional(),
+});
+export type EncargoScheduleInput = z.infer<typeof encargoScheduleInput>;
+
+export const encargoRevalidateInput = z.object({
+  operationId: z.uuid(),
+  encargoId: z.uuid(),
+});
+export type EncargoRevalidateInput = z.infer<typeof encargoRevalidateInput>;
+
+export const encargoStartPreparationInput = z.object({
+  operationId: z.uuid(),
+  encargoId: z.uuid(),
+  orderItemId: z.uuid(),
+});
+export type EncargoStartPreparationInput = z.infer<
+  typeof encargoStartPreparationInput
+>;
+
+export const encargoCompletePreparationInput = z.object({
+  operationId: z.uuid(),
+  encargoId: z.uuid(),
+  orderItemId: z.uuid(),
+  outputQuantity: quantityInput.optional(),
+  lots: z.array(productionLotInput).max(500).optional(),
+});
+export type EncargoCompletePreparationInput = z.infer<
+  typeof encargoCompletePreparationInput
+>;
+
+export const encargoRecordProductionInput = z.object({
+  operationId: z.uuid(),
+  encargoId: z.uuid(),
+  orderItemId: z.uuid(),
+  outputQuantity: quantityInput,
+  lots: z.array(productionLotInput).max(500),
+});
+export type EncargoRecordProductionInput = z.infer<
+  typeof encargoRecordProductionInput
+>;

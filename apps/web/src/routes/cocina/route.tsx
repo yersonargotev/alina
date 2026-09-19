@@ -8,6 +8,7 @@ import {
 } from "@alina/ui/components/sheet";
 import { createFileRoute, Link, Outlet } from "@tanstack/react-router";
 import {
+  CalendarClock,
   ChefHat,
   LogOut,
   Menu,
@@ -32,6 +33,12 @@ export const Route = createFileRoute("/cocina")({
 
 const NAV_LINKS = [
   { to: "/cocina", label: "Pedidos", icon: ChefHat, exact: true },
+  {
+    to: "/cocina/encargos",
+    label: "Encargos",
+    icon: CalendarClock,
+    exact: false,
+  },
   {
     to: "/cocina/inventario",
     label: "Inventario",

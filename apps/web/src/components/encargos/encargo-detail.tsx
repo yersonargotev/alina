@@ -11,6 +11,7 @@ import { formatPrice } from "@alina/ui/lib/utils";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ArrowLeft } from "lucide-react";
+import type { ReactNode } from "react";
 
 import { useTRPC } from "@/utils/trpc";
 import {
@@ -19,22 +20,40 @@ import {
   HANDOVER_LABEL,
   PAYMENT_LABEL,
   PaymentSummary,
-  PREPARATION_LABEL,
+  preparationLabel,
+  preparationTone,
   StateBadge,
 } from "./encargo-copy";
+import {
+  EncargoLots,
+  EncargoProductions,
+  EncargoRequirements,
+} from "./encargo-progress";
+
+function listPath(basePath: "/caja" | "/mesera" | "/cocina") {
+  if (basePath === "/mesera") {
+    return "/mesera/encargos" as const;
+  }
+  if (basePath === "/caja") {
+    return "/caja/encargos" as const;
+  }
+  return "/cocina/encargos" as const;
+}
 
 export function EncargoDetail({
   basePath,
   encargoId,
+  actions,
 }: {
-  basePath: "/caja" | "/mesera";
+  actions?: ReactNode;
+  basePath: "/caja" | "/mesera" | "/cocina";
   encargoId: string;
 }) {
   const trpc = useTRPC();
   const detailQuery = useQuery(
     trpc.encargos.detail.queryOptions({ id: encargoId })
   );
-  const listTo = basePath === "/mesera" ? "/mesera/encargos" : "/caja/encargos";
+  const listTo = listPath(basePath);
 
   if (detailQuery.isLoading) {
     return <OrderFormSkeleton />;
@@ -60,7 +79,16 @@ export function EncargoDetail({
       </div>
       <div className="flex flex-wrap gap-1">
         <StateBadge label={CONFIRMATION_LABEL} tone="ok" />
-        <StateBadge label={PREPARATION_LABEL} tone="wait" />
+        <StateBadge
+          label={preparationLabel(
+            encargo.preparation.status,
+            encargo.preparation.covered
+          )}
+          tone={preparationTone(
+            encargo.preparation.status,
+            encargo.preparation.covered
+          )}
+        />
         <StateBadge label={HANDOVER_LABEL} tone="wait" />
         <StateBadge label={PAYMENT_LABEL} tone="pay" />
       </div>
@@ -105,41 +133,16 @@ export function EncargoDetail({
             totalAmount={encargo.payment.totalAmount}
           />
           <p className="text-muted-foreground text-xs">
-            Confirmado. Preparación, entrega y cobro se registran en pasos
-            posteriores. Este acuerdo no reserva existencias.
+            {encargo.preparation.status === "pending"
+              ? "Confirmado. La programación en cocina reserva existencias."
+              : `Preparación ${preparationLabel(encargo.preparation.status, encargo.preparation.covered).toLowerCase()}. Entrega y cobro se registran en pasos posteriores.`}
           </p>
         </CardContent>
       </Card>
-      <Card>
-        <CardHeader>
-          <CardTitle>Requerimientos futuros</CardTitle>
-        </CardHeader>
-        <CardContent className="grid gap-2 text-sm">
-          {encargo.requirements.length ? (
-            encargo.requirements.map((row) => (
-              <div className="flex justify-between gap-3" key={row.itemId}>
-                <div>
-                  <p className="font-medium">{row.itemName}</p>
-                  <p className="text-muted-foreground text-xs">
-                    Requerido {row.requiredQuantity} · Disponible{" "}
-                    {row.availableQuantity} · Sin asignar{" "}
-                    {row.allocatedQuantity}
-                  </p>
-                </div>
-                {row.shortageQuantity === "0.000000" ? (
-                  <p>Cubierto</p>
-                ) : (
-                  <p>Faltante {row.shortageQuantity}</p>
-                )}
-              </div>
-            ))
-          ) : (
-            <p className="text-muted-foreground">
-              Este encargo no genera insumos de inventario.
-            </p>
-          )}
-        </CardContent>
-      </Card>
+      {actions}
+      <EncargoRequirements encargo={encargo} />
+      <EncargoLots encargo={encargo} />
+      <EncargoProductions encargo={encargo} />
     </div>
   );
 }

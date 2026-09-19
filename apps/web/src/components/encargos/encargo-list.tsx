@@ -17,11 +17,26 @@ import {
   HANDOVER_LABEL,
   PAYMENT_LABEL,
   PaymentSummary,
-  PREPARATION_LABEL,
+  preparationLabel,
+  preparationTone,
   StateBadge,
 } from "./encargo-copy";
 
-export function EncargoList({ basePath }: { basePath: "/caja" | "/mesera" }) {
+function detailPath(basePath: "/caja" | "/mesera" | "/cocina") {
+  if (basePath === "/mesera") {
+    return "/mesera/encargo/$encargoId" as const;
+  }
+  if (basePath === "/caja") {
+    return "/caja/encargo/$encargoId" as const;
+  }
+  return "/cocina/encargo/$encargoId" as const;
+}
+
+export function EncargoList({
+  basePath,
+}: {
+  basePath: "/caja" | "/mesera" | "/cocina";
+}) {
   const trpc = useTRPC();
   const listQuery = useQuery(trpc.encargos.list.queryOptions());
   const newTo =
@@ -35,18 +50,17 @@ export function EncargoList({ basePath }: { basePath: "/caja" | "/mesera" }) {
     <div className="mx-auto flex max-w-5xl flex-col gap-4 p-4">
       <div className="flex items-center justify-between gap-3">
         <h1 className="font-semibold text-lg">Encargos</h1>
-        <Button render={<Link to={newTo} />}>
-          <Plus aria-hidden="true" className="size-4" />
-          Nuevo encargo
-        </Button>
+        {basePath === "/cocina" ? null : (
+          <Button render={<Link to={newTo} />}>
+            <Plus aria-hidden="true" className="size-4" />
+            Nuevo encargo
+          </Button>
+        )}
       </div>
       {listQuery.data?.length ? (
         <div className="grid gap-3">
           {listQuery.data.map((row) => {
-            const detailTo =
-              basePath === "/mesera"
-                ? "/mesera/encargo/$encargoId"
-                : "/caja/encargo/$encargoId";
+            const detailTo = detailPath(basePath);
             return (
               <Link
                 className="block rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
@@ -67,7 +81,16 @@ export function EncargoList({ basePath }: { basePath: "/caja" | "/mesera" }) {
                     </div>
                     <div className="flex flex-wrap justify-end gap-1">
                       <StateBadge label={CONFIRMATION_LABEL} tone="ok" />
-                      <StateBadge label={PREPARATION_LABEL} tone="wait" />
+                      <StateBadge
+                        label={preparationLabel(
+                          row.preparation.status,
+                          row.preparation.covered
+                        )}
+                        tone={preparationTone(
+                          row.preparation.status,
+                          row.preparation.covered
+                        )}
+                      />
                       <StateBadge label={HANDOVER_LABEL} tone="wait" />
                       <StateBadge label={PAYMENT_LABEL} tone="pay" />
                     </div>

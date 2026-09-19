@@ -199,7 +199,8 @@ export async function allocateReservation(
   strict: boolean,
   preferredLotId?: string,
   replacesReservationId?: string,
-  resolutionReason?: string
+  resolutionReason?: string,
+  plannedUseDate?: string | null
 ) {
   await allocate(
     tx,
@@ -210,8 +211,13 @@ export async function allocateReservation(
     strict,
     preferredLotId,
     replacesReservationId,
-    resolutionReason
+    resolutionReason,
+    plannedUseDate
   );
+}
+
+function reservationAsOf(plannedUseDate: string | null | undefined) {
+  return plannedUseDate ?? businessDate();
 }
 
 async function allocate(
@@ -223,8 +229,10 @@ async function allocate(
   strict: boolean,
   preferredLotId?: string,
   replacesReservationId?: string,
-  resolutionReason?: string
+  resolutionReason?: string,
+  plannedUseDate?: string | null
 ) {
+  const asOf = reservationAsOf(plannedUseDate);
   const reservations = await tx
     .select()
     .from(stockReservation)
@@ -245,7 +253,7 @@ async function allocate(
     ? lots
         .filter(
           (lot) =>
-            lotEligibility(item, lot, businessDate()) === "eligible" &&
+            lotEligibility(item, lot, asOf) === "eligible" &&
             (!preferredLotId || lot.id === preferredLotId)
         )
         .map((lot) => ({ id: lot.id, quantity: lot.remainingQuantity }))
@@ -268,6 +276,7 @@ async function allocate(
       lotId: candidate.id,
       quantity: quantityString(taken),
       status: "active",
+      plannedUseDate: plannedUseDate ?? null,
       replacesReservationId,
       resolutionReason,
       actorId,
@@ -289,6 +298,7 @@ async function allocate(
       lotId: null,
       quantity: quantityString(remaining),
       status: "shortage",
+      plannedUseDate: plannedUseDate ?? null,
       replacesReservationId,
       resolutionReason,
       actorId,
@@ -509,18 +519,25 @@ export async function repairCommitments(
     .select()
     .from(stockLot)
     .where(eq(stockLot.itemId, itemId));
+  const lotById = new Map(lots.map((lot) => [lot.id, lot]));
   const capacity = new Map<string | null, InstanceType<typeof Exact>>();
   if (!item.lotTracked) {
     capacity.set(null, new Exact(item.physicalQuantity));
   }
   for (const lot of lots) {
-    const eligible = lotEligibility(item, lot, businessDate()) === "eligible";
-    capacity.set(lot.id, new Exact(eligible ? lot.remainingQuantity : "0"));
+    capacity.set(lot.id, new Exact(lot.remainingQuantity));
   }
   const displaced: (typeof stockReservation.$inferSelect)[] = [];
   for (const row of active) {
+    const asOf = reservationAsOf(row.plannedUseDate);
+    const lot = row.lotId ? lotById.get(row.lotId) : null;
+    const eligible =
+      !item.lotTracked ||
+      (lot !== undefined &&
+        lot !== null &&
+        lotEligibility(item, lot, asOf) === "eligible");
     const available = capacity.get(row.lotId) ?? new Exact(0);
-    if (row.status === "active" && available.gte(row.quantity)) {
+    if (row.status === "active" && eligible && available.gte(row.quantity)) {
       capacity.set(row.lotId, available.sub(row.quantity));
     } else {
       displaced.push(row);
@@ -553,7 +570,8 @@ export async function repairCommitments(
       false,
       undefined,
       row.id,
-      "Reassignment after eligibility or physical balance changed"
+      "Reassignment after eligibility or physical balance changed",
+      row.plannedUseDate
     );
   }
 }
@@ -572,6 +590,7 @@ export async function orderCommitments(orderId: string) {
       resolvedBy: stockReservation.resolvedBy,
       resolutionReason: stockReservation.resolutionReason,
       replacesReservationId: stockReservation.replacesReservationId,
+      plannedUseDate: stockReservation.plannedUseDate,
       lotLabel: stockLot.label,
       expiryDate: stockLot.expiryDate,
     })
@@ -636,7 +655,8 @@ export async function substituteReservation(
       true,
       input.lotId,
       current.id,
-      input.reason
+      input.reason,
+      current.plannedUseDate
     );
     await recordOrderOperation(tx, input.operationId, input, {
       reservationId: current.id,
