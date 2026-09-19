@@ -22,6 +22,7 @@ import {
   CANCELLED_LABEL,
   CONFIRMATION_LABEL,
   channelLabel,
+  EXCESS_LABEL,
   formatEventTime,
   HANDOVER_LABEL,
   methodLabel,
@@ -41,6 +42,7 @@ import {
   EncargoRequirements,
 } from "./encargo-progress";
 import { EncargoRefundExecuteForm } from "./encargo-refund-execute-form";
+import { EncargoReviseForm } from "./encargo-revise-form";
 
 type EncargoBasePath = "/caja" | "/mesera" | "/cocina";
 
@@ -81,6 +83,7 @@ function EncargoMoneyBadge({
 }: {
   cancelled: boolean;
   payment: {
+    excessAmount: number;
     retainedAmount: number;
     status: "unpaid" | "partial" | "paid";
   };
@@ -89,7 +92,10 @@ function EncargoMoneyBadge({
   if (pendingRefund) {
     return <StateBadge label={REFUND_PENDING_LABEL} tone="pay" />;
   }
-  if (cancelled && payment.retainedAmount > 0) {
+  if (payment.excessAmount > 0) {
+    return <StateBadge label={EXCESS_LABEL} tone="pay" />;
+  }
+  if ((cancelled || payment.retainedAmount > 0) && payment.retainedAmount > 0) {
     return <StateBadge label={RETAINED_LABEL} tone="ok" />;
   }
   return (
@@ -133,9 +139,14 @@ function EncargoSettlementCard({
   canAuthorizeRefund: boolean;
   canExecuteRefund: boolean;
   encargo: {
+    cancellation: { status: "active" | "cancelled" };
     fulfillmentChannel: "pickup" | "delivery";
     id: string;
-    payment: { collectedAmount: number; refundedAmount: number };
+    payment: {
+      collectedAmount: number;
+      excessAmount: number;
+      refundedAmount: number;
+    };
     refundAuthorization: {
       amount: number;
       id: string;
@@ -152,7 +163,13 @@ function EncargoSettlementCard({
   };
   pendingRefund: boolean;
 }) {
-  if (!encargo.refundAuthorizations.length) {
+  const cancelled = encargo.cancellation.status === "cancelled";
+  const refundableAmount = cancelled
+    ? encargo.payment.collectedAmount - encargo.payment.refundedAmount
+    : encargo.payment.excessAmount;
+  const showAuthorize =
+    canAuthorizeRefund && (pendingRefund || refundableAmount > 0);
+  if (!(encargo.refundAuthorizations.length || showAuthorize)) {
     return null;
   }
   return (
@@ -190,12 +207,13 @@ function EncargoSettlementCard({
             />
           </>
         ) : null}
-        {canAuthorizeRefund && pendingRefund ? (
+        {showAuthorize ? (
           <>
             <Separator />
             <EncargoAuthorizeRefundForm
               collectedAmount={encargo.payment.collectedAmount}
               encargoId={encargo.id}
+              refundableAmount={refundableAmount}
               refundedAmount={encargo.payment.refundedAmount}
             />
           </>
@@ -251,6 +269,7 @@ export function EncargoDetail({
   );
   const listTo = listPath(basePath);
   const canRecordPayment = basePath === "/caja";
+  const canRevise = basePath === "/caja";
 
   if (detailQuery.isLoading) {
     return <OrderFormSkeleton />;
@@ -341,13 +360,22 @@ export function EncargoDetail({
           ))}
           <Separator />
           <PaymentSummary
+            allocatedAmount={encargo.payment.allocatedAmount}
             balance={encargo.payment.balance}
             collectedAmount={encargo.payment.collectedAmount}
+            excessAmount={encargo.payment.excessAmount}
             paidAmount={encargo.payment.paidAmount}
             refundedAmount={encargo.payment.refundedAmount}
             retainedAmount={encargo.payment.retainedAmount}
             totalAmount={encargo.payment.totalAmount}
           />
+          {encargo.agreement.summary ? (
+            <p className="text-muted-foreground text-xs">
+              Revisión {encargo.agreement.revisionNumber}: total $
+              {formatPrice(encargo.agreement.summary.payment.previousTotal)} → $
+              {formatPrice(encargo.agreement.summary.payment.nextTotal)}.
+            </p>
+          ) : null}
           <p className="text-muted-foreground text-xs">
             {agreementCaption(encargo)}
           </p>
@@ -412,6 +440,41 @@ export function EncargoDetail({
         encargoId={encargo.id}
         show={canAuthorizeRefund && !cancelled && unprepared}
       />
+      {canRevise && !cancelled ? (
+        <Card>
+          <CardHeader>
+            <CardTitle>Revisar cantidades</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <EncargoReviseForm
+              encargoId={encargo.id}
+              expectedRevisionId={encargo.agreement.revisionId}
+              key={encargo.agreement.revisionId}
+              lines={encargo.agreement.lines}
+              preparedOrderItemIds={
+                new Set([
+                  ...encargo.reservations
+                    .filter((row) => row.status === "consumed")
+                    .map((row) => row.orderItemId),
+                  ...encargo.productions
+                    .filter((row) => {
+                      if (row.status === "in_progress") {
+                        return true;
+                      }
+                      if (!row.outputQuantity) {
+                        return row.status === "completed";
+                      }
+                      return row.outputQuantity !== "0.000000";
+                    })
+                    .flatMap((row) =>
+                      row.orderItemId ? [row.orderItemId] : []
+                    ),
+                ])
+              }
+            />
+          </CardContent>
+        </Card>
+      ) : null}
       {actions}
       <EncargoRequirements encargo={encargo} />
       <EncargoLots encargo={encargo} />

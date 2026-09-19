@@ -256,6 +256,22 @@ export const encargoLineInput = z.object({
   agreedUnitPrice: z.number().int().min(0).optional(),
 });
 
+export const encargoRevisionLineInput = encargoLineInput.extend({
+  orderItemId: z.uuid().optional(),
+});
+
+export const encargoQuoteInput = z.object({
+  encargoId: z.uuid(),
+  expectedRevisionId: z.uuid(),
+  lines: z.array(encargoRevisionLineInput).min(1).max(200),
+});
+export type EncargoQuoteInput = z.infer<typeof encargoQuoteInput>;
+
+export const encargoReviseInput = encargoQuoteInput.extend({
+  operationId: z.uuid(),
+});
+export type EncargoReviseInput = z.infer<typeof encargoReviseInput>;
+
 export const encargoConfirmInput = z
   .object({
     operationId: z.uuid(),

@@ -48,6 +48,43 @@ export interface EncargoOptionSnapshot {
   priceDelta: number;
 }
 
+export interface EncargoRevisionChange {
+  kind:
+    | "unchanged"
+    | "added"
+    | "increased"
+    | "reduced"
+    | "cancelled"
+    | "replaced";
+  orderItemId: string | null;
+  productId: string;
+  productName: string;
+  quantityAfter: number | null;
+  quantityBefore: number | null;
+  unitPriceAfter: number | null;
+  unitPriceBefore: number | null;
+}
+
+export interface EncargoRevisionSummary {
+  baseRevisionId: string;
+  changes: EncargoRevisionChange[];
+  payment: {
+    allocatedAmount: number;
+    excessAmount: number;
+    paidAmount: number;
+    previousTotal: number;
+    remainingDue: number;
+    retainedAmount: number;
+    nextTotal: number;
+  };
+  shortages: Array<{
+    itemId: string;
+    itemName: string;
+    requiredQuantity: string;
+    shortageQuantity: string;
+  }>;
+}
+
 export const encargo = pgTable(
   "encargo",
   {
@@ -118,8 +155,10 @@ export const encargoAgreementRevision = pgTable(
       .notNull()
       .references(() => encargo.id),
     revisionNumber: integer("revision_number").notNull(),
+    baseRevisionId: text("base_revision_id"),
     payload: text("payload").notNull(),
     totalAmount: integer("total_amount").notNull(),
+    summary: jsonb("summary").$type<EncargoRevisionSummary | null>(),
     actorId: text("actor_id")
       .notNull()
       .references(() => user.id),

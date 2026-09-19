@@ -64,7 +64,10 @@ async function agreementLines(tx: InventoryTransaction, revisionId: string) {
     .where(eq(encargoAgreementLine.revisionId, revisionId));
 }
 
-async function lockMappedItems(tx: InventoryTransaction, itemIds: string[]) {
+export async function lockMappedItems(
+  tx: InventoryTransaction,
+  itemIds: string[]
+) {
   const items = new Map<string, typeof stockItem.$inferSelect>();
   for (const itemId of [...new Set(itemIds)].sort()) {
     const item = await lockStockItem(tx, itemId);
@@ -111,7 +114,7 @@ async function recipeDemandForLine(
   };
 }
 
-async function scheduleLine(
+export async function reserveAgreementLine(
   tx: InventoryTransaction,
   line: typeof encargoAgreementLine.$inferSelect,
   offering: typeof product.$inferSelect,
@@ -119,8 +122,11 @@ async function scheduleLine(
   items: Map<string, typeof stockItem.$inferSelect>,
   actorId: string,
   plannedPreparationDate: string,
-  fulfillmentDate: string
+  fulfillmentDate: string,
+  options: { bindRecipe?: boolean; strict?: boolean } = {}
 ) {
+  const bindRecipe = options.bindRecipe ?? true;
+  const strict = options.strict ?? false;
   const policy = offeringPolicy(offering.inventoryPolicy, Boolean(mapping));
   if (policy === "untracked" || policy === "legacy") {
     await tx
@@ -143,7 +149,7 @@ async function scheduleLine(
       line.orderItemId,
       quantityString(new Exact(mapping.quantityPerUnit).mul(line.quantity)),
       actorId,
-      false,
+      strict,
       undefined,
       undefined,
       undefined,
@@ -163,25 +169,55 @@ async function scheduleLine(
       line.orderItemId,
       row.quantity,
       actorId,
-      false,
+      strict,
       undefined,
       undefined,
       undefined,
       plannedPreparationDate
     );
   }
-  await tx.insert(orderItemRecipe).values({
-    orderItemId: line.orderItemId,
-    recipeRevisionId: recipe.revisionId,
-    compatibilityIdentity: recipe.identity,
-  });
+  if (bindRecipe) {
+    const [existing] = await tx
+      .select({ orderItemId: orderItemRecipe.orderItemId })
+      .from(orderItemRecipe)
+      .where(eq(orderItemRecipe.orderItemId, line.orderItemId));
+    if (!existing) {
+      await tx.insert(orderItemRecipe).values({
+        orderItemId: line.orderItemId,
+        recipeRevisionId: recipe.revisionId,
+        compatibilityIdentity: recipe.identity,
+      });
+    }
+  }
   return {
     itemIds: recipe.demand.map((row) => row.itemId),
     needsProduction: true,
   };
 }
 
-async function collectItemIds(
+async function scheduleLine(
+  tx: InventoryTransaction,
+  line: typeof encargoAgreementLine.$inferSelect,
+  offering: typeof product.$inferSelect,
+  mapping: typeof productStockMapping.$inferSelect | undefined,
+  items: Map<string, typeof stockItem.$inferSelect>,
+  actorId: string,
+  plannedPreparationDate: string,
+  fulfillmentDate: string
+) {
+  return await reserveAgreementLine(
+    tx,
+    line,
+    offering,
+    mapping,
+    items,
+    actorId,
+    plannedPreparationDate,
+    fulfillmentDate
+  );
+}
+
+export async function collectItemIds(
   tx: InventoryTransaction,
   lines: (typeof encargoAgreementLine.$inferSelect)[],
   offerings: Map<string, typeof product.$inferSelect>,
@@ -207,7 +243,10 @@ async function collectItemIds(
   return itemIds;
 }
 
-async function loadOfferings(tx: InventoryTransaction, productIds: string[]) {
+export async function loadOfferings(
+  tx: InventoryTransaction,
+  productIds: string[]
+) {
   if (!productIds.length) {
     return new Map<string, typeof product.$inferSelect>();
   }
@@ -220,7 +259,10 @@ async function loadOfferings(tx: InventoryTransaction, productIds: string[]) {
   return new Map(rows.map((row) => [row.id, row]));
 }
 
-async function loadMappings(tx: InventoryTransaction, productIds: string[]) {
+export async function loadMappings(
+  tx: InventoryTransaction,
+  productIds: string[]
+) {
   if (!productIds.length) {
     return new Map<string, typeof productStockMapping.$inferSelect>();
   }

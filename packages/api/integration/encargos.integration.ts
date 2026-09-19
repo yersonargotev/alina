@@ -198,6 +198,8 @@ test("mesera confirms any-product encargo without table or advance", async () =>
     collectedAmount: 0,
     refundedAmount: 0,
     retainedAmount: 0,
+    allocatedAmount: 0,
+    excessAmount: 0,
     balance: 13_300,
     events: [],
   });

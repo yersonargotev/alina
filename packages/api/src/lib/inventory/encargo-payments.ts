@@ -70,11 +70,11 @@ async function recordEncargoPaymentTx(
     .from(encargoPayment)
     .where(eq(encargoPayment.encargoId, row.id));
   const { netAmount } = monetaryTotals(events);
-  const remaining = row.totalAmount - netAmount;
-  if (remaining <= 0) {
+  const preview = await projectEncargoTx(tx, row);
+  if (preview.payment.balance <= 0) {
     invalid("El encargo ya está pagado");
   }
-  if (input.amount > remaining) {
+  if (input.amount > preview.payment.balance) {
     invalid("El monto supera el saldo pendiente");
   }
   const occurredAt = input.occurredAt ? new Date(input.occurredAt) : new Date();

@@ -7,7 +7,8 @@ export const HANDOVER_LABEL = "Entrega pendiente";
 export const PAYMENT_LABEL = "Pago pendiente";
 export const CANCELLED_LABEL = "Cancelado";
 export const REFUND_PENDING_LABEL = "Devolución pendiente";
-export const RETAINED_LABEL = "Dinero retenido";
+export const EXCESS_LABEL = "Excedente por devolver";
+export const RETAINED_LABEL = "Retenido por cancelación";
 
 export function paymentLabel(status: "unpaid" | "partial" | "paid") {
   if (status === "paid") {
@@ -103,15 +104,19 @@ export function StateBadge({
 }
 
 export function PaymentSummary({
+  allocatedAmount,
   balance,
   collectedAmount,
+  excessAmount,
   paidAmount,
   refundedAmount,
   retainedAmount,
   totalAmount,
 }: {
+  allocatedAmount?: number;
   balance: number;
   collectedAmount?: number;
+  excessAmount?: number;
   paidAmount: number;
   refundedAmount?: number;
   retainedAmount?: number;
@@ -133,10 +138,24 @@ export function PaymentSummary({
           <dd>{money(refundedAmount)}</dd>
         </div>
       ) : null}
+      {allocatedAmount ? (
+        <div className="flex justify-between gap-4">
+          <dt className="text-muted-foreground">
+            Asignado a cantidades activas
+          </dt>
+          <dd>{money(allocatedAmount)}</dd>
+        </div>
+      ) : null}
       {retainedAmount ? (
         <div className="flex justify-between gap-4">
-          <dt className="text-muted-foreground">Retenido</dt>
+          <dt className="text-muted-foreground">Retenido por cancelación</dt>
           <dd>{money(retainedAmount)}</dd>
+        </div>
+      ) : null}
+      {excessAmount ? (
+        <div className="flex justify-between gap-4">
+          <dt className="text-muted-foreground">Excedente</dt>
+          <dd>{money(excessAmount)}</dd>
         </div>
       ) : null}
       <div className="flex justify-between gap-4">

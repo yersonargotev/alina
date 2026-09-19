@@ -7,6 +7,10 @@ import {
   executeEncargoRefund,
 } from "../lib/inventory/encargo-refunds";
 import {
+  quoteEncargoRevision,
+  reviseEncargo,
+} from "../lib/inventory/encargo-revisions";
+import {
   completeEncargoPreparation,
   recordEncargoProduction,
   revalidateEncargo,
@@ -26,8 +30,10 @@ import {
   encargoConfirmInput,
   encargoExecuteRefundInput,
   encargoPaymentInput,
+  encargoQuoteInput,
   encargoRecordProductionInput,
   encargoRevalidateInput,
+  encargoReviseInput,
   encargoScheduleInput,
   encargoStartPreparationInput,
 } from "../lib/inventory/validation";
@@ -48,6 +54,14 @@ export const encargosRouter = router({
     .input(encargoConfirmInput)
     .mutation(
       async ({ input, ctx }) => await confirmEncargo(input, ctx.session.user.id)
+    ),
+  quoteRevision: cajaProcedure
+    .input(encargoQuoteInput)
+    .query(async ({ input }) => await quoteEncargoRevision(input)),
+  revise: cajaProcedure
+    .input(encargoReviseInput)
+    .mutation(
+      async ({ input, ctx }) => await reviseEncargo(input, ctx.session.user.id)
     ),
   recordPayment: cajaProcedure
     .input(encargoPaymentInput)

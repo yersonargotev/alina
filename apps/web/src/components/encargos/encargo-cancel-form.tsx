@@ -109,16 +109,19 @@ export function EncargoCancelForm({
 export function EncargoAuthorizeRefundForm({
   collectedAmount,
   encargoId,
+  refundableAmount,
   refundedAmount,
 }: {
   collectedAmount: number;
   encargoId: string;
+  refundableAmount?: number;
   refundedAmount: number;
 }) {
   const trpc = useTRPC();
   const queryClient = useQueryClient();
   const submission = useOperationId();
-  const refundable = collectedAmount - refundedAmount;
+  const refundable =
+    refundableAmount ?? Math.max(0, collectedAmount - refundedAmount);
   const [amount, setAmount] = useState(
     refundable > 0 ? String(refundable / 100) : "0"
   );

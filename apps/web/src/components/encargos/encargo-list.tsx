@@ -15,6 +15,7 @@ import {
   CANCELLED_LABEL,
   CONFIRMATION_LABEL,
   channelLabel,
+  EXCESS_LABEL,
   HANDOVER_LABEL,
   PaymentSummary,
   paymentLabel,
@@ -34,6 +35,7 @@ function EncargoStateBadges({
 }: {
   cancellation: { status: "active" | "cancelled" };
   payment: {
+    excessAmount: number;
     retainedAmount: number;
     status: "unpaid" | "partial" | "paid";
   };
@@ -52,7 +54,9 @@ function EncargoStateBadges({
   );
   if (refundAuthorization?.status === "pending") {
     moneyBadge = <StateBadge label={REFUND_PENDING_LABEL} tone="pay" />;
-  } else if (cancelled && payment.retainedAmount > 0) {
+  } else if (payment.excessAmount > 0) {
+    moneyBadge = <StateBadge label={EXCESS_LABEL} tone="pay" />;
+  } else if (payment.retainedAmount > 0) {
     moneyBadge = <StateBadge label={RETAINED_LABEL} tone="ok" />;
   }
   return (
@@ -138,8 +142,10 @@ export function EncargoList({
                   </CardHeader>
                   <CardContent>
                     <PaymentSummary
+                      allocatedAmount={row.payment.allocatedAmount}
                       balance={row.payment.balance}
                       collectedAmount={row.payment.collectedAmount}
+                      excessAmount={row.payment.excessAmount}
                       paidAmount={row.payment.paidAmount}
                       refundedAmount={row.payment.refundedAmount}
                       retainedAmount={row.payment.retainedAmount}

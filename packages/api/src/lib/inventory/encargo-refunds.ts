@@ -64,6 +64,22 @@ async function lockAuthorizations(tx: InventoryTransaction, encargoId: string) {
     .for("update");
 }
 
+export async function supersedePendingAuthorizations(
+  tx: InventoryTransaction,
+  encargoId: string
+) {
+  const existing = await lockAuthorizations(tx, encargoId);
+  for (const row of existing) {
+    if (row.status !== "pending") {
+      continue;
+    }
+    await tx
+      .update(encargoRefundAuthorization)
+      .set({ status: "superseded" })
+      .where(eq(encargoRefundAuthorization.id, row.id));
+  }
+}
+
 function assertUnprepared(
   snapshot: Awaited<ReturnType<typeof projectEncargoTx>>
 ) {
@@ -123,16 +139,7 @@ async function insertAuthorization(
   if (input.amount > collectedAmount) {
     invalid("El monto de devolución supera lo cobrado");
   }
-  const existing = await lockAuthorizations(tx, input.encargoId);
-  for (const row of existing) {
-    if (row.status !== "pending") {
-      continue;
-    }
-    await tx
-      .update(encargoRefundAuthorization)
-      .set({ status: "superseded" })
-      .where(eq(encargoRefundAuthorization.id, row.id));
-  }
+  await supersedePendingAuthorizations(tx, input.encargoId);
   const zeroRefund = input.amount === 0;
   const [created] = await tx
     .insert(encargoRefundAuthorization)
@@ -261,17 +268,21 @@ async function authorizeRefundTx(
   if (!row) {
     throw new Error("Encargo lock returned no row");
   }
-  if (!row.cancelledAt) {
-    invalid("Autorice la devolución sobre un encargo cancelado");
-  }
   const snapshot = await projectEncargoTx(tx, row);
-  assertUnprepared(snapshot);
-  if (snapshot.refundAuthorization?.status === "executed") {
-    conflict("La devolución ya fue ejecutada");
-  }
   const events = await loadEvents(tx, row.id);
   const { collectedAmount, refundedAmount } = monetaryTotals(events);
-  const refundable = collectedAmount - refundedAmount;
+  const refundable = row.cancelledAt
+    ? collectedAmount - refundedAmount
+    : snapshot.payment.excessAmount;
+  if (!row.cancelledAt && refundable <= 0) {
+    invalid("No hay excedente para devolver");
+  }
+  if (row.cancelledAt) {
+    assertUnprepared(snapshot);
+    if (snapshot.refundAuthorization?.status === "executed") {
+      conflict("La devolución ya fue ejecutada");
+    }
+  }
   if (input.amount > refundable) {
     invalid("El monto de devolución supera lo cobrado");
   }

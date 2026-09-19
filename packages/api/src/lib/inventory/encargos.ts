@@ -1,5 +1,6 @@
 import { db } from "@alina/db";
 import {
+  type EncargoRevisionSummary,
   encargo,
   encargoAgreementLine,
   encargoAgreementRevision,
@@ -123,6 +124,44 @@ const cancellationSnapshot = z.object({
   by: z.string().nullable(),
   reason: z.string().nullable(),
 });
+const revisionChangeSnapshot = z.object({
+  kind: z.enum([
+    "unchanged",
+    "added",
+    "increased",
+    "reduced",
+    "cancelled",
+    "replaced",
+  ]),
+  orderItemId: z.string().nullable(),
+  productId: z.string(),
+  productName: z.string(),
+  quantityBefore: z.number().nullable(),
+  quantityAfter: z.number().nullable(),
+  unitPriceBefore: z.number().nullable(),
+  unitPriceAfter: z.number().nullable(),
+});
+export const revisionSummarySnapshot = z.object({
+  baseRevisionId: z.string(),
+  changes: z.array(revisionChangeSnapshot),
+  payment: z.object({
+    allocatedAmount: z.number(),
+    excessAmount: z.number(),
+    nextTotal: z.number(),
+    paidAmount: z.number(),
+    previousTotal: z.number(),
+    remainingDue: z.number(),
+    retainedAmount: z.number(),
+  }),
+  shortages: z.array(
+    z.object({
+      itemId: z.string(),
+      itemName: z.string(),
+      requiredQuantity: z.string(),
+      shortageQuantity: z.string(),
+    })
+  ),
+});
 export const encargoSnapshot = z.object({
   id: z.string(),
   orderId: z.string(),
@@ -155,6 +194,8 @@ export const encargoSnapshot = z.object({
     collectedAmount: z.number().default(0),
     refundedAmount: z.number().default(0),
     retainedAmount: z.number().default(0),
+    allocatedAmount: z.number().default(0),
+    excessAmount: z.number().default(0),
     balance: z.number(),
     events: z.array(encargoPaymentEventSnapshot),
   }),
@@ -169,7 +210,9 @@ export const encargoSnapshot = z.object({
   agreement: z.object({
     revisionId: z.string(),
     revisionNumber: z.number(),
+    previousRevisionId: z.string().nullable().default(null),
     lines: z.array(agreementLineSnapshot),
+    summary: revisionSummarySnapshot.nullable().default(null),
   }),
   requirements: z.array(requirementSnapshot),
   reservations: z.array(reservationSnapshot),
@@ -206,25 +249,41 @@ export function monetaryTotals(
   };
 }
 
-function paymentProjection(
+export function paymentProjection(
   totalAmount: number,
   events: z.infer<typeof encargoPaymentEventSnapshot>[] = [],
   cancelled = false,
-  authorizedRefund = 0
+  authorizedRefund = 0,
+  retainedAuthorized = 0
 ) {
   const { collectedAmount, refundedAmount, netAmount } = monetaryTotals(events);
   const pendingRefund = Math.max(authorizedRefund - refundedAmount, 0);
-  const retainedAmount = cancelled
-    ? collectedAmount - refundedAmount - pendingRefund
-    : 0;
+  if (cancelled) {
+    return {
+      status: paymentStatus(totalAmount, netAmount),
+      totalAmount,
+      paidAmount: netAmount,
+      collectedAmount,
+      refundedAmount,
+      retainedAmount: collectedAmount - refundedAmount - pendingRefund,
+      allocatedAmount: 0,
+      excessAmount: 0,
+      balance: 0,
+      events,
+    };
+  }
+  const available = netAmount - pendingRefund - retainedAuthorized;
+  const allocatedAmount = Math.min(Math.max(available, 0), totalAmount);
   return {
-    status: paymentStatus(totalAmount, netAmount),
+    status: paymentStatus(totalAmount, allocatedAmount),
     totalAmount,
     paidAmount: netAmount,
     collectedAmount,
     refundedAmount,
-    retainedAmount,
-    balance: cancelled ? 0 : totalAmount - netAmount,
+    retainedAmount: retainedAuthorized,
+    allocatedAmount,
+    excessAmount: Math.max(0, available - totalAmount),
+    balance: totalAmount - allocatedAmount,
     events,
   };
 }
@@ -294,7 +353,10 @@ function cancellationOf(row: typeof encargo.$inferSelect) {
   };
 }
 
-async function loadProducts(tx: InventoryTransaction, productIds: string[]) {
+export async function loadProducts(
+  tx: InventoryTransaction,
+  productIds: string[]
+) {
   const rows = await tx
     .select()
     .from(product)
@@ -318,7 +380,7 @@ async function loadProducts(tx: InventoryTransaction, productIds: string[]) {
   return map;
 }
 
-async function latestPriceHistoryIds(
+export async function latestPriceHistoryIds(
   tx: InventoryTransaction,
   productIds: string[]
 ) {
@@ -342,7 +404,7 @@ async function latestPriceHistoryIds(
   return latest;
 }
 
-async function mappingsByProduct(
+export async function mappingsByProduct(
   tx: InventoryTransaction,
   productIds: string[]
 ) {
@@ -356,7 +418,7 @@ async function mappingsByProduct(
   return new Map(rows.map((row) => [row.productId, row]));
 }
 
-async function futureDemand(
+export async function futureDemand(
   tx: InventoryTransaction,
   lines: EncargoConfirmInput["items"],
   products: Map<string, typeof product.$inferSelect>,
@@ -416,11 +478,11 @@ async function futureDemand(
     }));
 }
 
-async function recordRequirements(
+export async function previewRequirements(
   tx: InventoryTransaction,
-  revisionId: string,
   fulfillmentDate: string,
-  demand: { itemId: string; quantity: string }[]
+  demand: { itemId: string; quantity: string }[],
+  extraAvailable: Map<string, string> = new Map()
 ) {
   if (!demand.length) {
     return [];
@@ -433,34 +495,52 @@ async function recordRequirements(
   const balances = await stockBalances(tx, items, fulfillmentDate, false);
   const byId = new Map(balances.map((row) => [row.id, row]));
   const names = new Map(items.map((row) => [row.id, row.name]));
-  const rows = demand.map((entry) => {
-    const available = new Exact(byId.get(entry.itemId)?.availableQuantity ?? 0);
+  return demand.map((entry) => {
+    const available = new Exact(
+      byId.get(entry.itemId)?.availableQuantity ?? 0
+    ).add(extraAvailable.get(entry.itemId) ?? 0);
     const required = new Exact(entry.quantity);
     const uncovered = required.sub(available);
     const shortage = uncovered.gt(0) ? uncovered : new Exact(0);
     return {
-      revisionId,
       itemId: entry.itemId,
+      itemName: names.get(entry.itemId) ?? entry.itemId,
       requiredQuantity: quantityString(required),
       availableQuantity: quantityString(available),
       shortageQuantity: quantityString(shortage),
       allocatedQuantity: quantityString(new Exact(0)),
+      consumedQuantity: quantityString(new Exact(0)),
+      state: "demand" as const,
     };
   });
-  await tx.insert(encargoRequirement).values(rows);
-  return rows.map((row) => ({
-    itemId: row.itemId,
-    itemName: names.get(row.itemId) ?? row.itemId,
-    requiredQuantity: row.requiredQuantity,
-    availableQuantity: row.availableQuantity,
-    shortageQuantity: row.shortageQuantity,
-    allocatedQuantity: row.allocatedQuantity,
-    consumedQuantity: quantityString(new Exact(0)),
-    state: "demand" as const,
-  }));
 }
 
-function agreementTotal(lines: Array<{ quantity: number; unitPrice: number }>) {
+export async function recordRequirements(
+  tx: InventoryTransaction,
+  revisionId: string,
+  fulfillmentDate: string,
+  demand: { itemId: string; quantity: string }[]
+) {
+  const views = await previewRequirements(tx, fulfillmentDate, demand);
+  if (!views.length) {
+    return [];
+  }
+  await tx.insert(encargoRequirement).values(
+    views.map((row) => ({
+      revisionId,
+      itemId: row.itemId,
+      requiredQuantity: row.requiredQuantity,
+      availableQuantity: row.availableQuantity,
+      shortageQuantity: row.shortageQuantity,
+      allocatedQuantity: row.allocatedQuantity,
+    }))
+  );
+  return views;
+}
+
+export function agreementTotal(
+  lines: Array<{ quantity: number; unitPrice: number }>
+) {
   return lines.reduce((sum, line) => sum + line.unitPrice * line.quantity, 0);
 }
 
@@ -487,10 +567,12 @@ function toSnapshot(input: {
   encargo: typeof encargo.$inferSelect;
   events?: z.infer<typeof encargoPaymentEventSnapshot>[];
   lines: z.infer<typeof agreementLineSnapshot>[];
+  previousRevisionId?: string | null;
   productions: z.infer<typeof productionSnapshot>[];
   requirements: z.infer<typeof requirementSnapshot>[];
   reservations: z.infer<typeof reservationSnapshot>[];
   revisionNumber: number;
+  summary?: EncargoRevisionSummary | null;
 }): EncargoSnapshot {
   const covered = !input.reservations.some((row) => row.status === "shortage");
   const authorizations = (input.authorizations ?? []).map(
@@ -525,7 +607,8 @@ function toSnapshot(input: {
       agreementTotal(input.lines),
       input.events ?? [],
       cancelled,
-      current?.status === "pending" ? current.amount : 0
+      current?.status === "pending" ? current.amount : 0,
+      cancelled ? 0 : (current?.retainedAmount ?? 0)
     ),
     cancellation: cancellationOf(input.encargo),
     refundAuthorization: current ? toRefundAuthorization(current) : null,
@@ -533,7 +616,9 @@ function toSnapshot(input: {
     agreement: {
       revisionId: input.encargo.currentRevisionId,
       revisionNumber: input.revisionNumber,
+      previousRevisionId: input.previousRevisionId ?? null,
       lines: input.lines,
+      summary: input.summary ?? null,
     },
     requirements: input.requirements,
     reservations: input.reservations,
@@ -760,6 +845,8 @@ export async function projectEncargoTx(
     reservations,
     productions,
     revisionNumber: revision?.revisionNumber ?? 1,
+    previousRevisionId: revision?.baseRevisionId ?? null,
+    summary: revision?.summary ?? null,
   });
 }
 
@@ -876,7 +963,8 @@ export async function listEncargos() {
               row.totalAmount,
               eventsByEncargo.get(row.id) ?? [],
               Boolean(row.cancelledAt),
-              current?.status === "pending" ? current.amount : 0
+              current?.status === "pending" ? current.amount : 0,
+              row.cancelledAt ? 0 : (current?.retainedAmount ?? 0)
             ),
             events: [],
           },
@@ -906,7 +994,7 @@ interface AgreementLineInsert {
   unitPrice: number;
 }
 
-function requireCreated<T>(value: T | undefined, message: string): T {
+export function requireCreated<T>(value: T | undefined, message: string): T {
   if (!value) {
     throw new TRPCError({
       code: "INTERNAL_SERVER_ERROR",
