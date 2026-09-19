@@ -1,5 +1,8 @@
 import { db } from "@alina/db";
 import {
+  encargo,
+  order,
+  orderItem,
   product,
   production,
   productionInput,
@@ -400,7 +403,9 @@ async function planReservedTakes(
     }
     if (reservation.lotId) {
       const lot = await lockLot(tx, reservation.lotId, item.id);
-      if (lotEligibility(item, lot, asOf) !== "eligible") {
+      const planned = reservation.plannedUseDate ?? asOf;
+      const useDate = planned > asOf ? planned : asOf;
+      if (lotEligibility(item, lot, useDate) !== "eligible") {
         conflict("La reserva de insumos no es elegible para la fecha de uso");
       }
     }
@@ -877,38 +882,13 @@ async function completeInside(
     existing.consumedValue,
     actorId
   );
-  if (
-    existing.assignedOrderItemId &&
-    !new Exact(input.outputQuantity).isZero()
-  ) {
-    const currentOutput = await lockStockItem(tx, outputItem.id);
-    const outputRows = await tx
-      .select()
-      .from(productionOutput)
-      .where(eq(productionOutput.productionId, existing.id));
-    if (outputRows.length) {
-      for (const row of outputRows) {
-        await allocateReservation(
-          tx,
-          currentOutput,
-          existing.assignedOrderItemId,
-          row.quantity,
-          actorId,
-          true,
-          row.lotId ?? undefined
-        );
-      }
-    } else {
-      await allocateReservation(
-        tx,
-        currentOutput,
-        existing.assignedOrderItemId,
-        quantityString(new Exact(input.outputQuantity)),
-        actorId,
-        true
-      );
-    }
-  }
+  await assignOutputReservations(
+    tx,
+    existing,
+    outputItem,
+    input.outputQuantity,
+    actorId
+  );
   await tx
     .update(production)
     .set({
@@ -925,6 +905,65 @@ async function completeInside(
     .where(eq(production.id, existing.id));
   for (const itemId of itemIds) {
     await repairCommitments(tx, itemId, actorId);
+  }
+}
+
+async function assignedHandoverDate(
+  tx: InventoryTransaction,
+  orderItemId: string
+) {
+  const [row] = await tx
+    .select({
+      kind: order.kind,
+      fulfillmentDate: encargo.fulfillmentDate,
+    })
+    .from(orderItem)
+    .innerJoin(order, eq(order.id, orderItem.orderId))
+    .leftJoin(encargo, eq(encargo.orderId, order.id))
+    .where(eq(orderItem.id, orderItemId));
+  if (row?.kind === "encargo" && row.fulfillmentDate) {
+    return { plannedUseDate: row.fulfillmentDate, strict: false as const };
+  }
+  return { plannedUseDate: null, strict: true as const };
+}
+
+async function assignOutputReservations(
+  tx: InventoryTransaction,
+  existing: typeof production.$inferSelect,
+  outputItem: typeof stockItem.$inferSelect,
+  outputQuantity: string,
+  actorId: string
+) {
+  if (!existing.assignedOrderItemId || new Exact(outputQuantity).isZero()) {
+    return;
+  }
+  const handover = await assignedHandoverDate(tx, existing.assignedOrderItemId);
+  const currentOutput = await lockStockItem(tx, outputItem.id);
+  const outputRows = await tx
+    .select()
+    .from(productionOutput)
+    .where(eq(productionOutput.productionId, existing.id));
+  const rows = outputRows.length
+    ? outputRows
+    : [
+        {
+          quantity: quantityString(new Exact(outputQuantity)),
+          lotId: null as string | null,
+        },
+      ];
+  for (const row of rows) {
+    await allocateReservation(
+      tx,
+      currentOutput,
+      existing.assignedOrderItemId,
+      row.quantity,
+      actorId,
+      handover.strict,
+      row.lotId ?? undefined,
+      undefined,
+      undefined,
+      handover.plannedUseDate
+    );
   }
 }
 
@@ -1044,6 +1083,7 @@ export async function recordCompletedProduction(
       quantity: input.quantity,
       modifierIds: input.modifierIds,
       inputLots: input.inputLots,
+      assignedOrderItemId: input.assignedOrderItemId,
     };
     await startInside(tx, startInput, actorId);
     await tx

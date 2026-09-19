@@ -1,5 +1,6 @@
 import {
   type AnyPgColumn,
+  date,
   index,
   jsonb,
   numeric,
@@ -51,6 +52,7 @@ export const stockReservation = pgTable(
     replacesReservationId: text("replaces_reservation_id").references(
       (): AnyPgColumn => stockReservation.id
     ),
+    plannedUseDate: date("planned_use_date", { mode: "string" }),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),

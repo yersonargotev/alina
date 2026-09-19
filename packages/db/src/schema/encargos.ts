@@ -21,13 +21,22 @@ const quantity = (name: string) => numeric(name, { precision: 20, scale: 6 });
 
 export type EncargoFulfillmentChannel = "pickup" | "delivery";
 export type EncargoConfirmationStatus = "confirmed";
-export type EncargoPreparationStatus = "pending";
+export type EncargoPreparationStatus =
+  | "pending"
+  | "scheduled"
+  | "in_progress"
+  | "ready";
 export type EncargoHandoverStatus = "pending";
 export type EncargoPaymentStatus = "unpaid" | "partial" | "paid";
 export type EncargoPaymentKind = "payment";
 export type EncargoPaymentMethod = "efectivo" | "tarjeta" | "transferencia";
 export type EncargoPaymentSource = "caja" | "admin";
 export type EncargoCollectionChannel = "pickup" | "delivery";
+export type EncargoRequirementState =
+  | "demand"
+  | "needed"
+  | "consumed"
+  | "settled";
 
 export interface EncargoOptionSnapshot {
   modifierId: string | null;
@@ -78,6 +87,11 @@ export const encargo = pgTable(
     confirmedAt: timestamp("confirmed_at", { withTimezone: true })
       .notNull()
       .default(sql`clock_timestamp()`),
+    scheduledBy: text("scheduled_by").references(() => user.id),
+    scheduledAt: timestamp("scheduled_at", { withTimezone: true }),
+    plannedPreparationDate: date("planned_preparation_date", {
+      mode: "string",
+    }),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .default(sql`clock_timestamp()`),

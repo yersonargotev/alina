@@ -176,6 +176,7 @@ try {
     "0014_recipe_service.sql",
     "0015_portions.sql",
     "0016_encargo_payments.sql",
+    "0017_encargo_schedule.sql",
   ].map(
     async (file) =>
       await readFile(resolve(root, "packages/db/src/migrations", file), "utf8")

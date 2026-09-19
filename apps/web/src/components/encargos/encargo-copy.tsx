@@ -41,6 +41,35 @@ export function formatEventTime(value: Date | string) {
   });
 }
 
+export function preparationLabel(
+  status: "pending" | "scheduled" | "in_progress" | "ready",
+  covered = true
+) {
+  if (status === "ready") {
+    return "Listo";
+  }
+  if (status === "in_progress") {
+    return "En preparación";
+  }
+  if (status === "scheduled") {
+    return covered ? "Programado" : "Programado con faltante";
+  }
+  return PREPARATION_LABEL;
+}
+
+export function preparationTone(
+  status: "pending" | "scheduled" | "in_progress" | "ready",
+  covered = true
+): keyof typeof STATE_TONE {
+  if (status === "ready") {
+    return "ok";
+  }
+  if (status === "scheduled" && !covered) {
+    return "pay";
+  }
+  return "wait";
+}
+
 export function money(amount: number) {
   return `$${formatPrice(amount)}`;
 }
