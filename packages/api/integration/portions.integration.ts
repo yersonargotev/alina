@@ -132,8 +132,8 @@ test("variable yields convert the selected source quantity without a universal p
     {
       label: "Cake A",
       quantity: "1",
-      receivedDate: "2026-09-01",
-      expiryDate: "2026-09-20",
+      receivedDate: daysFromToday(-14),
+      expiryDate: daysFromToday(30),
     },
     {
       label: "Cake B",
@@ -462,8 +462,8 @@ test("retry returns the original conversion and cancellation releases whole-prod
     {
       label: "Retry cake",
       quantity: "1",
-      receivedDate: "2026-09-01",
-      expiryDate: "2026-09-20",
+      receivedDate: daysFromToday(-14),
+      expiryDate: daysFromToday(30),
     },
   ]);
   await admin.inventory.setPortionPolicy({
@@ -521,8 +521,8 @@ test("conversion racing a reservation of the last whole leaves one physical outc
     {
       label: "Race cake",
       quantity: "1",
-      receivedDate: "2026-09-01",
-      expiryDate: "2026-09-20",
+      receivedDate: daysFromToday(-14),
+      expiryDate: daysFromToday(30),
     },
   ]);
   await admin.inventory.setPortionPolicy({
@@ -578,8 +578,8 @@ test("conversion racing handover of the reserved whole cannot take the committed
     {
       label: "Handover cake",
       quantity: "1",
-      receivedDate: "2026-09-01",
-      expiryDate: "2026-09-20",
+      receivedDate: daysFromToday(-14),
+      expiryDate: daysFromToday(30),
     },
   ]);
   await admin.inventory.setPortionPolicy({
@@ -634,8 +634,8 @@ test("operators see conversion quantities while costs stay admin-only", async ()
     {
       label: "Visible cake",
       quantity: "1",
-      receivedDate: "2026-09-01",
-      expiryDate: "2026-09-20",
+      receivedDate: daysFromToday(-14),
+      expiryDate: daysFromToday(30),
     },
   ]);
   await admin.inventory.setPortionPolicy({
@@ -686,8 +686,8 @@ test("incomplete source valuation propagates to portions", async () => {
     {
       label: "Unknown cake",
       quantity: "1",
-      receivedDate: "2026-09-01",
-      expiryDate: "2026-09-20",
+      receivedDate: daysFromToday(-14),
+      expiryDate: daysFromToday(30),
     },
   ]);
   await admin.inventory.setPortionPolicy({
