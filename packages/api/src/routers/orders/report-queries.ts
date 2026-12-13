@@ -158,7 +158,7 @@ const getPeriodSummary = async (
       o.items.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0);
     totalRevenue += orderTotal;
 
-    const paymentMethod = o.paymentMethod;
+    const { paymentMethod } = o;
     if (paymentMethod && paymentMethod in byPaymentMethod) {
       byPaymentMethod[paymentMethod] =
         (byPaymentMethod[paymentMethod] ?? 0) + 1;
@@ -273,48 +273,48 @@ export const reportQueries = {
       const dayStart = new Date(`${input.dateFrom}T00:00:00`);
       const dayEnd = new Date(`${input.dateTo}T23:59:59.999`);
 
-      let rows: { hour: number; orderCount: number; totalRevenue: number }[];
-
-      if (input.categoryId) {
-        // When filtering by category, join through orderItem + product
-        rows = await db
-          .select({
-            hour: sql<number>`cast(extract(hour from ${order.createdAt}) as int)`,
-            orderCount: sql<number>`cast(count(distinct ${order.id}) as int)`,
-            totalRevenue: sql<number>`cast(sum(${orderItem.quantity} * ${orderItem.unitPrice}) as int)`,
-          })
-          .from(order)
-          .innerJoin(orderItem, eq(orderItem.orderId, order.id))
-          .innerJoin(product, eq(orderItem.productId, product.id))
-          .where(
-            and(
-              eq(order.status, "paid"),
-              gte(order.createdAt, dayStart),
-              lt(order.createdAt, dayEnd),
-              isNull(orderItem.removedAt),
-              eq(product.categoryId, input.categoryId)
+      // When filtering by category, join through orderItem + product
+      const rows: {
+        hour: number;
+        orderCount: number;
+        totalRevenue: number;
+      }[] = input.categoryId
+        ? await db
+            .select({
+              hour: sql<number>`cast(extract(hour from ${order.createdAt}) as int)`,
+              orderCount: sql<number>`cast(count(distinct ${order.id}) as int)`,
+              totalRevenue: sql<number>`cast(sum(${orderItem.quantity} * ${orderItem.unitPrice}) as int)`,
+            })
+            .from(order)
+            .innerJoin(orderItem, eq(orderItem.orderId, order.id))
+            .innerJoin(product, eq(orderItem.productId, product.id))
+            .where(
+              and(
+                eq(order.status, "paid"),
+                gte(order.createdAt, dayStart),
+                lt(order.createdAt, dayEnd),
+                isNull(orderItem.removedAt),
+                eq(product.categoryId, input.categoryId)
+              )
             )
-          )
-          .groupBy(sql`extract(hour from ${order.createdAt})`)
-          .orderBy(sql`extract(hour from ${order.createdAt})`);
-      } else {
-        rows = await db
-          .select({
-            hour: sql<number>`cast(extract(hour from ${order.createdAt}) as int)`,
-            orderCount: sql<number>`cast(count(${order.id}) as int)`,
-            totalRevenue: sql<number>`cast(coalesce(sum(${order.totalAmount}), 0) as int)`,
-          })
-          .from(order)
-          .where(
-            and(
-              eq(order.status, "paid"),
-              gte(order.createdAt, dayStart),
-              lt(order.createdAt, dayEnd)
+            .groupBy(sql`extract(hour from ${order.createdAt})`)
+            .orderBy(sql`extract(hour from ${order.createdAt})`)
+        : await db
+            .select({
+              hour: sql<number>`cast(extract(hour from ${order.createdAt}) as int)`,
+              orderCount: sql<number>`cast(count(${order.id}) as int)`,
+              totalRevenue: sql<number>`cast(coalesce(sum(${order.totalAmount}), 0) as int)`,
+            })
+            .from(order)
+            .where(
+              and(
+                eq(order.status, "paid"),
+                gte(order.createdAt, dayStart),
+                lt(order.createdAt, dayEnd)
+              )
             )
-          )
-          .groupBy(sql`extract(hour from ${order.createdAt})`)
-          .orderBy(sql`extract(hour from ${order.createdAt})`);
-      }
+            .groupBy(sql`extract(hour from ${order.createdAt})`)
+            .orderBy(sql`extract(hour from ${order.createdAt})`);
 
       // Build complete 24-hour array, filling missing hours with 0
       const byHour = new Map<

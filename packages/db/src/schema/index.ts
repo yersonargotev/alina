@@ -1,4 +1,4 @@
-// biome-ignore lint/performance/noBarrelFile: package entry point
+// oxlint-disable-next-line oxc/no-barrel-file -- package entry point (`@alina/db/schema`)
 export * from "./auth";
 export * from "./cash-shift";
 export * from "./cutover";

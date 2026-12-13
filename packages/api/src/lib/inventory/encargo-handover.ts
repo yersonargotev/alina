@@ -7,6 +7,7 @@ import {
 } from "@alina/db/schema";
 import { TRPCError } from "@trpc/server";
 import { and, eq, inArray, isNull } from "drizzle-orm";
+
 import { deriveOrderStatus } from "../order-state-machine";
 import {
   assertRevisionCurrent,
@@ -15,7 +16,6 @@ import {
   lockEncargo,
   projectEncargoTx,
 } from "./encargos";
-import type { InventoryTransaction } from "./operations";
 import {
   beginOrderOperation,
   previousOrderOperation,
@@ -26,10 +26,11 @@ import {
   lockOrder,
   repairCommitments,
 } from "./reservations";
-import {
-  type EncargoCompleteHandoverInput,
-  type EncargoDispatchInput,
-  invalid,
+import type { InventoryTransaction } from "./stock-item";
+import { invalid } from "./validation";
+import type {
+  EncargoCompleteHandoverInput,
+  EncargoDispatchInput,
 } from "./validation";
 
 function conflict(message: string): never {
@@ -64,8 +65,8 @@ function outputItemIds(
 
 function eligibleTargets(
   snapshot: ReturnType<typeof encargoSnapshot.parse>
-): Array<{ itemId: string; orderItemId: string }> {
-  const targets: Array<{ itemId: string; orderItemId: string }> = [];
+): { itemId: string; orderItemId: string }[] {
+  const targets: { itemId: string; orderItemId: string }[] = [];
   const seen = new Set<string>();
   for (const line of snapshot.agreement.lines) {
     const outputs = outputItemIds(snapshot, line.orderItemId);
@@ -132,7 +133,7 @@ async function repairAssignedStock(
         )
         .map((row) => row.itemId)
     ),
-  ].sort();
+  ].toSorted();
   for (const itemId of itemIds) {
     await repairCommitments(tx, itemId, actorId);
   }
@@ -208,7 +209,7 @@ async function dispatchEncargoTx(
   if (replay.snapshot) {
     return replay.snapshot;
   }
-  const row = replay.row;
+  const { row } = replay;
   if (!row) {
     throw new Error("Encargo lock returned no row");
   }
@@ -278,7 +279,7 @@ async function completeEncargoHandoverTx(
   if (replay.snapshot) {
     return replay.snapshot;
   }
-  const row = replay.row;
+  const { row } = replay;
   if (!row) {
     throw new Error("Encargo lock returned no row");
   }

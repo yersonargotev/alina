@@ -9,8 +9,10 @@ import {
 } from "@alina/db/schema";
 import { priceHistory } from "@alina/db/schema/price-history";
 import { TRPCError } from "@trpc/server";
-import { and, desc, eq, type SQL } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
+import type { SQL } from "drizzle-orm";
 import { z } from "zod";
+
 import { router } from "../index";
 import { stockBalances } from "../lib/inventory/balance";
 import {
@@ -295,59 +297,64 @@ export const productsRouter = router({
         lowStockThreshold: z.number().int().min(0).optional(),
       })
     )
-    .mutation(async ({ input }) => {
-      return await db.transaction(async (tx) => {
-        const [existing] = await tx
-          .select()
-          .from(product)
-          .where(eq(product.id, input.id))
-          .for("update");
-        const [mapping] = await tx
-          .select()
-          .from(productStockMapping)
-          .where(eq(productStockMapping.productId, input.id));
-        await refuseLegacyStockWrite(tx, input.id);
-        if (
-          mapping ||
-          !usesLegacyProductCounter(existing?.inventoryPolicy, Boolean(mapping))
-        ) {
-          throw new TRPCError({
-            code: "CONFLICT",
-            message: "El stock de este producto se administra desde inventario",
-          });
-        }
+    .mutation(
+      async ({ input }) =>
+        await db.transaction(async (tx) => {
+          const [existing] = await tx
+            .select()
+            .from(product)
+            .where(eq(product.id, input.id))
+            .for("update");
+          const [mapping] = await tx
+            .select()
+            .from(productStockMapping)
+            .where(eq(productStockMapping.productId, input.id));
+          await refuseLegacyStockWrite(tx, input.id);
+          if (
+            mapping ||
+            !usesLegacyProductCounter(
+              existing?.inventoryPolicy,
+              Boolean(mapping)
+            )
+          ) {
+            throw new TRPCError({
+              code: "CONFLICT",
+              message:
+                "El stock de este producto se administra desde inventario",
+            });
+          }
 
-        if (!existing) {
-          throw new TRPCError({
-            code: "NOT_FOUND",
-            message: "Producto no encontrado",
-          });
-        }
+          if (!existing) {
+            throw new TRPCError({
+              code: "NOT_FOUND",
+              message: "Producto no encontrado",
+            });
+          }
 
-        const updates: Record<string, unknown> = {
-          stockCount: input.stockCount,
-        };
+          const updates: Record<string, unknown> = {
+            stockCount: input.stockCount,
+          };
 
-        if (input.lowStockThreshold !== undefined) {
-          updates.lowStockThreshold = input.lowStockThreshold;
-        }
+          if (input.lowStockThreshold !== undefined) {
+            updates.lowStockThreshold = input.lowStockThreshold;
+          }
 
-        // Auto-set isAvailable based on stock
-        if (input.stockCount === 0) {
-          updates.isAvailable = false;
-        } else if (existing.stockCount === 0 && !existing.isAvailable) {
-          updates.isAvailable = true;
-        }
+          // Auto-set isAvailable based on stock
+          if (input.stockCount === 0) {
+            updates.isAvailable = false;
+          } else if (existing.stockCount === 0 && !existing.isAvailable) {
+            updates.isAvailable = true;
+          }
 
-        const [updated] = await tx
-          .update(product)
-          .set(updates)
-          .where(eq(product.id, input.id))
-          .returning();
+          const [updated] = await tx
+            .update(product)
+            .set(updates)
+            .where(eq(product.id, input.id))
+            .returning();
 
-        return updated;
-      });
-    }),
+          return updated;
+        })
+    ),
 
   /** Create a modifier group (admin only) */
   createModifierGroup: adminProcedure

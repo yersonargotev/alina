@@ -1,18 +1,13 @@
 import { useRealtimeTable } from "@alina/realtime";
 import { Button } from "@alina/ui/components/button";
-import {
-  ModifierPickerSheet,
-  type ModifierSelection,
-} from "@alina/ui/components/pos/modifier-picker-sheet";
-import {
-  OrderCard,
-  type OrderData,
-  type UserRole,
-} from "@alina/ui/components/pos/order-card";
-import {
-  type ProductData,
-  ProductSelector,
-  type SelectedItem,
+import { ModifierPickerSheet } from "@alina/ui/components/pos/modifier-picker-sheet";
+import type { ModifierSelection } from "@alina/ui/components/pos/modifier-picker-sheet";
+import { OrderCard } from "@alina/ui/components/pos/order-card";
+import type { OrderData, UserRole } from "@alina/ui/components/pos/order-card";
+import { ProductSelector } from "@alina/ui/components/pos/product-selector";
+import type {
+  ProductData,
+  SelectedItem,
 } from "@alina/ui/components/pos/product-selector";
 import {
   Sheet,
@@ -376,7 +371,7 @@ function MesaView() {
           >
             <ArrowLeft aria-hidden="true" className="size-4" />
           </Button>
-          <h1 className="font-bold text-xl">{tableLabel}</h1>
+          <h1 className="text-xl font-bold">{tableLabel}</h1>
         </div>
 
         <Link search={{ tableId }} to="/mesera/nuevo-pedido">
@@ -388,7 +383,7 @@ function MesaView() {
       </div>
 
       {orders.length === 0 ? (
-        <p className="py-8 text-center text-muted-foreground text-sm">
+        <p className="text-muted-foreground py-8 text-center text-sm">
           No hay pedidos activos para esta mesa
         </p>
       ) : (

@@ -67,7 +67,7 @@ async function main() {
   process.exit(0);
 }
 
-main().catch((err) => {
-  console.error("✗ Failed to create admin user:", err);
+main().catch((error) => {
+  console.error("✗ Failed to create admin user:", error);
   process.exit(1);
 });

@@ -1,7 +1,10 @@
 import { beforeEach, describe, expect, it, mock } from "bun:test";
+
 import { TRPCError } from "@trpc/server";
-import { getTableName, type SQL } from "drizzle-orm";
-import { PgDialect, type PgTable } from "drizzle-orm/pg-core";
+import { getTableName } from "drizzle-orm";
+import type { SQL } from "drizzle-orm";
+import { PgDialect } from "drizzle-orm/pg-core";
+import type { PgTable } from "drizzle-orm/pg-core";
 
 /**
  * Legacy behavior unit tests for addItems and removeItem mutations.
@@ -51,7 +54,7 @@ const createMockTx = () => ({
         rows = (mockQueryResults.selectCount ?? [{ count: 2 }]) as unknown[];
       }
       const result = Object.assign(Promise.resolve(rows), {
-        for: async () => rows,
+        for: () => Promise.resolve(rows),
       });
       return Object.assign(result, {
         where: (condition: SQL) => {
@@ -63,11 +66,11 @@ const createMockTx = () => ({
                 )
               : rows;
           const filtered = Object.assign(Promise.resolve(selected), {
-            for: async () => selected,
+            for: () => Promise.resolve(selected),
           });
           return Object.assign(filtered, {
             orderBy: () => filtered,
-            limit: async (count: number) => selected.slice(0, count),
+            limit: (count: number) => Promise.resolve(selected.slice(0, count)),
           });
         },
         orderBy: () => result,
@@ -76,25 +79,37 @@ const createMockTx = () => ({
   }),
   query: {
     product: {
-      findMany: mock(async () => mockQueryResults.productMany ?? []),
+      findMany: mock(() => Promise.resolve(mockQueryResults.productMany ?? [])),
     },
     modifierGroup: {
-      findMany: mock(async () => mockQueryResults.modifierGroupMany ?? []),
+      findMany: mock(() =>
+        Promise.resolve(mockQueryResults.modifierGroupMany ?? [])
+      ),
     },
     storeTable: {
-      findFirst: mock(async () => mockQueryResults.tableFirst ?? null),
+      findFirst: mock(() =>
+        Promise.resolve(mockQueryResults.tableFirst ?? null)
+      ),
     },
     orderItem: {
-      findFirst: mock(async () => mockQueryResults.orderItemFirst ?? null),
-      findMany: mock(async () => mockQueryResults.orderItemMany ?? []),
+      findFirst: mock(() =>
+        Promise.resolve(mockQueryResults.orderItemFirst ?? null)
+      ),
+      findMany: mock(() =>
+        Promise.resolve(mockQueryResults.orderItemMany ?? [])
+      ),
     },
     order: {
-      findFirst: mock(async () => mockQueryResults.orderFirst ?? null),
+      findFirst: mock(() =>
+        Promise.resolve(mockQueryResults.orderFirst ?? null)
+      ),
     },
   },
   insert: mock(() => ({
     values: mock(() => ({
-      returning: mock(async () => mockQueryResults.insertReturning ?? []),
+      returning: mock(() =>
+        Promise.resolve(mockQueryResults.insertReturning ?? [])
+      ),
     })),
   })),
   update: mock(() => ({
@@ -102,7 +117,9 @@ const createMockTx = () => ({
       mockUpdateValues.push(vals);
       return {
         where: mock(() => ({
-          returning: mock(async () => mockQueryResults.updateReturning ?? []),
+          returning: mock(() =>
+            Promise.resolve(mockQueryResults.updateReturning ?? [])
+          ),
         })),
       };
     }),
@@ -117,26 +134,38 @@ const createMockTx = () => ({
 const mockDb = {
   query: {
     order: {
-      findMany: mock(async () => mockQueryResults.orderMany ?? []),
-      findFirst: mock(async () => mockQueryResults.orderFirst ?? null),
+      findMany: mock(() => Promise.resolve(mockQueryResults.orderMany ?? [])),
+      findFirst: mock(() =>
+        Promise.resolve(mockQueryResults.orderFirst ?? null)
+      ),
     },
     storeTable: {
-      findFirst: mock(async () => mockQueryResults.tableFirst ?? null),
+      findFirst: mock(() =>
+        Promise.resolve(mockQueryResults.tableFirst ?? null)
+      ),
     },
     product: {
-      findMany: mock(async () => mockQueryResults.productMany ?? []),
+      findMany: mock(() => Promise.resolve(mockQueryResults.productMany ?? [])),
     },
     modifierGroup: {
-      findMany: mock(async () => mockQueryResults.modifierGroupMany ?? []),
+      findMany: mock(() =>
+        Promise.resolve(mockQueryResults.modifierGroupMany ?? [])
+      ),
     },
     orderItem: {
-      findFirst: mock(async () => mockQueryResults.orderItemFirst ?? null),
-      findMany: mock(async () => mockQueryResults.orderItemMany ?? []),
+      findFirst: mock(() =>
+        Promise.resolve(mockQueryResults.orderItemFirst ?? null)
+      ),
+      findMany: mock(() =>
+        Promise.resolve(mockQueryResults.orderItemMany ?? [])
+      ),
     },
   },
   insert: mock(() => ({
     values: mock(() => ({
-      returning: mock(async () => mockQueryResults.insertReturning ?? []),
+      returning: mock(() =>
+        Promise.resolve(mockQueryResults.insertReturning ?? [])
+      ),
     })),
   })),
   update: mock(() => ({
@@ -144,7 +173,9 @@ const mockDb = {
       mockUpdateValues.push(vals);
       return {
         where: mock(() => ({
-          returning: mock(async () => mockQueryResults.updateReturning ?? []),
+          returning: mock(() =>
+            Promise.resolve(mockQueryResults.updateReturning ?? [])
+          ),
         })),
       };
     }),
@@ -156,7 +187,9 @@ const mockDb = {
   })),
   select: mock(() => ({
     from: mock(() => ({
-      where: mock(async () => mockQueryResults.selectCount ?? [{ count: 2 }]),
+      where: mock(() =>
+        Promise.resolve(mockQueryResults.selectCount ?? [{ count: 2 }])
+      ),
     })),
   })),
   transaction: mock(async (fn: (tx: unknown) => Promise<unknown>) => {

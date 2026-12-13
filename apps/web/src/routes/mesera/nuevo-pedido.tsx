@@ -6,14 +6,12 @@ import {
   CardHeader,
   CardTitle,
 } from "@alina/ui/components/card";
-import {
-  ModifierPickerSheet,
-  type ModifierSelection,
-} from "@alina/ui/components/pos/modifier-picker-sheet";
-import {
-  type ProductData,
-  ProductSelector,
-  type SelectedItem,
+import { ModifierPickerSheet } from "@alina/ui/components/pos/modifier-picker-sheet";
+import type { ModifierSelection } from "@alina/ui/components/pos/modifier-picker-sheet";
+import { ProductSelector } from "@alina/ui/components/pos/product-selector";
+import type {
+  ProductData,
+  SelectedItem,
 } from "@alina/ui/components/pos/product-selector";
 import { TableGrid } from "@alina/ui/components/pos/table-grid";
 import { Separator } from "@alina/ui/components/separator";
@@ -320,7 +318,7 @@ function NuevoPedido() {
   const orderSummaryContent = (
     <>
       {allItems.length === 0 ? (
-        <p className="py-4 text-center text-muted-foreground text-sm">
+        <p className="text-muted-foreground py-4 text-center text-sm">
           Agregue productos al pedido
         </p>
       ) : (
@@ -338,12 +336,12 @@ function NuevoPedido() {
                 key={item.productId}
               >
                 <div className="flex items-center gap-2">
-                  <span className="font-medium text-muted-foreground">
+                  <span className="text-muted-foreground font-medium">
                     {item.quantity}x
                   </span>
                   <span>{product.name}</span>
                   {product.fulfillmentMode === "ready_to_serve" && (
-                    <span className="rounded bg-green-500/15 px-1.5 py-0.5 font-medium text-green-700 text-xs dark:text-green-400">
+                    <span className="rounded bg-green-500/15 px-1.5 py-0.5 text-xs font-medium text-green-700 dark:text-green-400">
                       Listo
                     </span>
                   )}
@@ -361,7 +359,7 @@ function NuevoPedido() {
                   >
                     <Trash2
                       aria-hidden="true"
-                      className="size-3 text-destructive"
+                      className="text-destructive size-3"
                     />
                   </Button>
                 </div>
@@ -385,12 +383,12 @@ function NuevoPedido() {
               <li className="text-sm" key={item.key}>
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
-                    <span className="font-medium text-muted-foreground">
+                    <span className="text-muted-foreground font-medium">
                       {item.quantity}x
                     </span>
                     <span>{product.name}</span>
                     {product.fulfillmentMode === "ready_to_serve" && (
-                      <span className="rounded bg-green-500/15 px-1.5 py-0.5 font-medium text-green-700 text-xs dark:text-green-400">
+                      <span className="rounded bg-green-500/15 px-1.5 py-0.5 text-xs font-medium text-green-700 dark:text-green-400">
                         Listo
                       </span>
                     )}
@@ -408,7 +406,7 @@ function NuevoPedido() {
                     >
                       <Trash2
                         aria-hidden="true"
-                        className="size-3 text-destructive"
+                        className="text-destructive size-3"
                       />
                     </Button>
                   </div>
@@ -417,7 +415,7 @@ function NuevoPedido() {
                   <div className="mt-0.5 ml-7 flex flex-wrap gap-1">
                     {item.modifiers.map((mod) => (
                       <span
-                        className="rounded bg-muted px-1.5 py-0.5 text-muted-foreground text-xs"
+                        className="bg-muted text-muted-foreground rounded px-1.5 py-0.5 text-xs"
                         key={mod.modifierId}
                       >
                         {mod.name}
@@ -445,11 +443,11 @@ function NuevoPedido() {
 
       {/* Order notes */}
       <div className="mt-4">
-        <label className="mb-1 block font-medium text-sm" htmlFor="order-notes">
+        <label className="mb-1 block text-sm font-medium" htmlFor="order-notes">
           Notas (opcional)
         </label>
         <textarea
-          className="h-20 w-full resize-none rounded-md border border-input bg-background px-3 py-2 text-sm shadow-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+          className="border-input bg-background placeholder:text-muted-foreground focus-visible:ring-ring h-20 w-full resize-none rounded-md border px-3 py-2 text-sm shadow-sm focus-visible:ring-1 focus-visible:outline-none"
           id="order-notes"
           onChange={(e) => setOrderNotes(e.target.value)}
           placeholder="Instrucciones especiales..."
@@ -480,7 +478,7 @@ function NuevoPedido() {
         >
           <ArrowLeft aria-hidden="true" className="size-4" />
         </Button>
-        <h1 className="font-bold text-xl">Nuevo Pedido</h1>
+        <h1 className="text-xl font-bold">Nuevo Pedido</h1>
       </div>
 
       <div className="grid gap-6 lg:grid-cols-[1fr_380px]">
@@ -489,7 +487,7 @@ function NuevoPedido() {
           {/* Table selection */}
           {selectedTableId ? (
             <div className="flex items-center gap-2">
-              <span className="font-medium text-sm">
+              <span className="text-sm font-medium">
                 Mesa:{" "}
                 {tables.find((t) => t.id === selectedTableId)?.label ??
                   `Mesa ${tables.find((t) => t.id === selectedTableId)?.number}`}
@@ -505,7 +503,7 @@ function NuevoPedido() {
             </div>
           ) : (
             <div>
-              <h2 className="mb-3 font-semibold text-lg">Seleccionar Mesa</h2>
+              <h2 className="mb-3 text-lg font-semibold">Seleccionar Mesa</h2>
               <TableGrid
                 onTableSelect={setSelectedTableId}
                 selectedTableId={selectedTableId}
@@ -517,7 +515,7 @@ function NuevoPedido() {
           {/* Product selection */}
           {selectedTableId && (
             <div>
-              <h2 className="mb-3 font-semibold text-lg">
+              <h2 className="mb-3 text-lg font-semibold">
                 Seleccionar Productos
               </h2>
               <ProductSelector
@@ -549,7 +547,7 @@ function NuevoPedido() {
 
       {/* Mobile: sticky bottom summary bar */}
       {selectedTableId && allItems.length > 0 && (
-        <div className="fixed inset-x-0 bottom-0 z-20 border-t bg-card p-3 md:hidden">
+        <div className="bg-card fixed inset-x-0 bottom-0 z-20 border-t p-3 md:hidden">
           <Button
             className="min-h-11 w-full"
             onClick={() => setShowSummary(true)}

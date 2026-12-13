@@ -9,10 +9,8 @@ import {
 import { formatPrice } from "@alina/ui/lib/utils";
 import { Package, Pencil, ToggleLeft, ToggleRight } from "lucide-react";
 
-import {
-  FULFILLMENT_MODE_LABELS,
-  type FulfillmentMode,
-} from "../productos.helpers";
+import { FULFILLMENT_MODE_LABELS } from "../productos.helpers";
+import type { FulfillmentMode } from "../productos.helpers";
 
 function ProductPolicyBadges({
   product,
@@ -121,7 +119,7 @@ export function ProductCard({
         </div>
 
         {modGroupCount > 0 ? (
-          <p className="mb-2 text-muted-foreground text-xs">
+          <p className="text-muted-foreground mb-2 text-xs">
             {modGroupCount} grupo(s) de modificadores
           </p>
         ) : null}

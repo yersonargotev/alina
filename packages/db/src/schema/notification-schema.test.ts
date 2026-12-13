@@ -29,8 +29,8 @@ describe("S1: notification event enum values match business events", () => {
   });
 
   it("contains no extra or unexpected values", () => {
-    const actualValues = [...notificationEventEnum.enumValues].sort();
-    const expectedValues = [...EXPECTED_EVENTS].sort();
+    const actualValues = [...notificationEventEnum.enumValues].toSorted();
+    const expectedValues = [...EXPECTED_EVENTS].toSorted();
     expect(actualValues).toEqual(expectedValues);
   });
 });
@@ -72,16 +72,16 @@ describe("S3: seed defaults cover exactly 4 roles × 8 events = 32 rows", () => 
   it("only contains the 4 expected roles", () => {
     const uniqueRoles = [
       ...new Set(NOTIFICATION_CONFIG_DEFAULTS.map((e) => e.role)),
-    ].sort();
-    const expectedRoles = [...EXPECTED_ROLES].sort();
+    ].toSorted();
+    const expectedRoles = [...EXPECTED_ROLES].toSorted();
     expect(uniqueRoles).toEqual(expectedRoles);
   });
 
   it("only contains the 8 expected events", () => {
     const uniqueEvents = [
       ...new Set(NOTIFICATION_CONFIG_DEFAULTS.map((e) => e.event)),
-    ].sort();
-    const expectedEvents = [...EXPECTED_EVENTS].sort();
+    ].toSorted();
+    const expectedEvents = [...EXPECTED_EVENTS].toSorted();
     expect(uniqueEvents).toEqual(expectedEvents);
   });
 });

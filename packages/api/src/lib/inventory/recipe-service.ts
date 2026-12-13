@@ -1,20 +1,22 @@
 import {
-  type orderItem,
   orderItemModifier,
   orderItemRecipe,
   production,
   productionOutput,
 } from "@alina/db/schema";
+import type { orderItem } from "@alina/db/schema";
 import { TRPCError } from "@trpc/server";
 import { eq } from "drizzle-orm";
+
 import { Exact } from "./decimal";
-import { type InventoryTransaction, recordRemovalOn } from "./operations";
+import { recordRemovalOn } from "./operations";
 import { completeProductionOn, startProductionOn } from "./production";
 import { releaseOrderItems } from "./reservations";
-import {
-  invalid,
-  type PreparedDispositionInput,
-  type ProductionCompleteInput,
+import type { InventoryTransaction } from "./stock-item";
+import { invalid } from "./validation";
+import type {
+  PreparedDispositionInput,
+  ProductionCompleteInput,
 } from "./validation";
 
 function conflict(message: string): never {
@@ -49,7 +51,7 @@ async function modifierIdsFor(tx: InventoryTransaction, orderItemId: string) {
   return rows
     .map((row) => row.modifierId)
     .filter((id): id is string => Boolean(id))
-    .sort((left, right) => left.localeCompare(right));
+    .toSorted((left, right) => left.localeCompare(right));
 }
 
 export async function startRecipePreparation(

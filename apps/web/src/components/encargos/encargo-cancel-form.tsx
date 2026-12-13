@@ -115,12 +115,12 @@ export function EncargoCancelPreparedForm({
 }: {
   collectedAmount: number;
   encargoId: string;
-  outputs: Array<{
+  outputs: {
     actualOutput: string;
     lotId: string | null;
     orderItemId: string;
     productName: string;
-  }>;
+  }[];
 }) {
   const trpc = useTRPC();
   const queryClient = useQueryClient();
@@ -215,7 +215,7 @@ export function EncargoCancelPreparedForm({
             </p>
           ) : (
             <select
-              className="h-9 rounded-md border bg-background px-3 text-sm"
+              className="bg-background h-9 rounded-md border px-3 text-sm"
               id={`prep-dest-${row.orderItemId}`}
               onChange={(event) => {
                 const destination = event.target.value as PreparedDestination;

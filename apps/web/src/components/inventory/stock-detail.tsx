@@ -153,7 +153,7 @@ export function StockDetailView({
       ) : null}
       <section aria-label="Lotes">
         <h3 className="mb-2 font-semibold">Lotes y vencimientos</h3>
-        <p className="mb-2 text-muted-foreground text-sm">
+        <p className="text-muted-foreground mb-2 text-sm">
           La fecha de vencimiento es el último día disponible en Bogotá
           (America/Bogota); el lote vence al comenzar el día siguiente.
         </p>

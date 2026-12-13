@@ -459,7 +459,7 @@ test("rollout records only known legacy prices and is safe to apply twice", asyn
       "../../db/src/migrations/0006_catalog_price_history.sql",
       import.meta.url
     ),
-    "utf8"
+    "utf-8"
   );
   await db.execute(sql.raw(migration));
   await db.execute(sql.raw(migration));
@@ -467,9 +467,9 @@ test("rollout records only known legacy prices and is safe to apply twice", asyn
     productId: legacyProduct.id,
   });
   expect(history).toHaveLength(2);
-  expect(history.map((entry) => entry.newAmount).sort((a, b) => a - b)).toEqual(
-    [75, 425]
-  );
+  expect(
+    history.map((entry) => entry.newAmount).toSorted((a, b) => a - b)
+  ).toEqual([75, 425]);
   expect(
     history.every(
       (entry) => entry.previousAmount === null && entry.actorId === null

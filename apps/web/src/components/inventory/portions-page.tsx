@@ -25,8 +25,10 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { inferRouterOutputs } from "@trpc/server";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
+
 import { useTRPC } from "@/utils/trpc";
 import { useOperationId } from "@/utils/use-operation-id";
+
 import { ChoiceField, TextField } from "./fields";
 import { displayQuantity, formatRecordedAt } from "./stock-detail";
 
@@ -409,7 +411,7 @@ export function PortionsPage({
     <div className="flex flex-col gap-4 p-3 md:p-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="font-bold text-xl">Porciones</h1>
+          <h1 className="text-xl font-bold">Porciones</h1>
           <p className="text-muted-foreground text-sm">
             Convierte productos enteros en las porciones realmente obtenidas,
             conservando origen, fechas y valor.
@@ -478,7 +480,7 @@ export function PortionsPage({
       >
         <div className="max-h-[70dvh] overflow-y-auto p-1">
           {error ? (
-            <p className="mb-4 text-destructive text-sm" role="alert">
+            <p className="text-destructive mb-4 text-sm" role="alert">
               {error}
             </p>
           ) : null}
@@ -533,7 +535,7 @@ export function PortionsPage({
       >
         <div className="max-h-[70dvh] overflow-y-auto p-1">
           {error ? (
-            <p className="mb-4 text-destructive text-sm" role="alert">
+            <p className="text-destructive mb-4 text-sm" role="alert">
               {error}
             </p>
           ) : null}

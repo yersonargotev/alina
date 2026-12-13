@@ -4,6 +4,7 @@ import { ResponsiveDialog } from "@alina/ui/components/responsive-dialog";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
+
 import { ChoiceField, TextField } from "@/components/inventory/fields";
 import { displayQuantity } from "@/components/inventory/stock-detail";
 import { useTRPC } from "@/utils/trpc";
@@ -83,6 +84,7 @@ export function RecipeDialog({
     if (!current?.revisionId) {
       return;
     }
+    // oxlint-disable-next-line react/set-state-in-effect -- loads the published revision into the editable draft when it arrives
     setYieldQuantity(displayQuantity(current.yieldQuantity ?? "1"));
     setOutputItemId(current.outputItemId ?? "");
     setComponents(
@@ -179,7 +181,7 @@ export function RecipeDialog({
           />
         </FieldGroup>
         <section className="flex flex-col gap-3">
-          <h3 className="font-medium text-sm">Insumos y componentes</h3>
+          <h3 className="text-sm font-medium">Insumos y componentes</h3>
           {components.map((component, index) => (
             <FieldGroup key={`component-${component.itemId || index}`}>
               <ChoiceField
@@ -233,7 +235,7 @@ export function RecipeDialog({
           </Button>
         </section>
         <section className="flex flex-col gap-3">
-          <h3 className="font-medium text-sm">Efectos de opciones</h3>
+          <h3 className="text-sm font-medium">Efectos de opciones</h3>
           {effects.map((effect, index) => (
             <FieldGroup key={`effect-${effect.modifierId || index}`}>
               <ChoiceField
@@ -327,7 +329,7 @@ export function RecipeDialog({
         {recipe.data?.issues.length ? (
           <ul
             aria-label="Problemas de la receta"
-            className="flex list-disc flex-col gap-1 pl-5 text-destructive text-sm"
+            className="text-destructive flex list-disc flex-col gap-1 pl-5 text-sm"
           >
             {recipe.data.issues.map((issue) => (
               <li key={issue}>{issue}</li>

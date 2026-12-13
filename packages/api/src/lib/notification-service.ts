@@ -32,7 +32,7 @@ interface EmitNotificationParams {
  */
 const RECIPIENT_MATRIX: Record<
   NotificationEvent,
-  Array<{ role: Role; meseraTargeted?: boolean }>
+  { role: Role; meseraTargeted?: boolean }[]
 > = {
   order_created: [{ role: "cocina" }, { role: "admin" }],
   items_added: [{ role: "cocina" }, { role: "admin" }],
@@ -121,7 +121,7 @@ export async function emitNotification(
   }
 
   // Resolve target users per role
-  const notificationRows: Array<{
+  const notificationRows: {
     userId: string;
     role: Role;
     event: NotificationEvent;
@@ -130,7 +130,7 @@ export async function emitNotification(
     message: string;
     isRead: boolean;
     expiresAt: Date;
-  }> = [];
+  }[] = [];
 
   const expiresAt = new Date(Date.now() + 72 * 60 * 60 * 1000);
   const title = EVENT_TITLES[event];
@@ -142,18 +142,14 @@ export async function emitNotification(
       continue;
     }
 
-    let targetUsers: Array<{ id: string }>;
-
-    if (targetConfig.meseraTargeted && role === "mesera") {
-      // Only the specific waitress for this order
-      targetUsers = [{ id: orderContext.waitressId }];
-    } else {
-      // All users with this role
-      targetUsers = await db
-        .select({ id: user.id })
-        .from(user)
-        .where(eq(user.role, role));
-    }
+    // Only the specific waitress for this order, otherwise all users with this role
+    const targetUsers: { id: string }[] =
+      targetConfig.meseraTargeted && role === "mesera"
+        ? [{ id: orderContext.waitressId }]
+        : await db
+            .select({ id: user.id })
+            .from(user)
+            .where(eq(user.role, role));
 
     for (const targetUser of targetUsers) {
       // Exclude the actor who triggered the event

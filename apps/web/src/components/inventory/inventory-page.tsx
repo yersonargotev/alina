@@ -21,7 +21,9 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { inferRouterOutputs } from "@trpc/server";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
+
 import { useTRPC } from "@/utils/trpc";
+
 import { CorrectionForm } from "./correction-form";
 import { CutoverPanel } from "./cutover-panel";
 import { CheckField } from "./fields";
@@ -250,6 +252,135 @@ function useInventoryMutations(
   };
 }
 
+type InventoryMutations = ReturnType<typeof useInventoryMutations>;
+interface InventoryDetailQuery {
+  data?: inferRouterOutputs<AppRouter>["inventory"]["detail"];
+  error: { message: string } | null;
+  isPending: boolean;
+}
+
+function InventoryDetailPanel({
+  detail,
+  isAdmin,
+  mutations,
+}: {
+  detail: InventoryDetailQuery;
+  isAdmin: boolean;
+  mutations: InventoryMutations;
+}) {
+  return (
+    <>
+      {detail.isPending ? <p>Cargando detalle…</p> : null}
+      {detail.error ? <p role="alert">{detail.error.message}</p> : null}
+      {detail.data ? (
+        <StockDetailView
+          correctionPending={mutations.correctRemoval.isPending}
+          isAdmin={isAdmin}
+          item={detail.data}
+          onCorrectRemoval={
+            isAdmin
+              ? (removalId) =>
+                  mutations.correctRemoval.mutate({
+                    operationId: crypto.randomUUID(),
+                    removalId,
+                  })
+              : undefined
+          }
+        />
+      ) : null}
+    </>
+  );
+}
+
+function InventoryEditorBody({
+  detail,
+  editor,
+  isAdmin,
+  mutations,
+  onClose,
+}: {
+  detail: InventoryDetailQuery;
+  editor: Editor;
+  isAdmin: boolean;
+  mutations: InventoryMutations;
+  onClose: () => void;
+}) {
+  const { pending } = mutations;
+  return (
+    <>
+      {editor?.kind === "create" ? (
+        <ItemForm
+          onCancel={() => onClose()}
+          onSubmit={(input) => mutations.create.mutate(input)}
+          pending={pending}
+        />
+      ) : null}
+      {editor?.kind === "edit" ? (
+        <ItemForm
+          initial={editor.item}
+          onCancel={() => onClose()}
+          onSubmit={(input) =>
+            mutations.update.mutate({ ...input, id: editor.item.id })
+          }
+          pending={pending}
+        />
+      ) : null}
+      {editor?.kind === "receive" ? (
+        <ReceiptForm
+          item={editor.item}
+          onCancel={() => onClose()}
+          onSubmit={(input) => mutations.receive.mutate(input)}
+          pending={pending}
+        />
+      ) : null}
+      {editor?.kind === "remove" ? (
+        <RemovalForm
+          item={editor.item}
+          onCancel={() => onClose()}
+          onSubmit={(input) => mutations.remove.mutate(input)}
+          pending={pending}
+        />
+      ) : null}
+      {editor?.kind === "correct" ? (
+        <CorrectionForm
+          itemId={editor.item.id}
+          onCancel={() => onClose()}
+          onSubmit={(input) => mutations.correctStock.mutate(input)}
+          pending={pending}
+        />
+      ) : null}
+      {editor?.kind === "detail" ? (
+        <InventoryDetailPanel
+          detail={detail}
+          isAdmin={isAdmin}
+          mutations={mutations}
+        />
+      ) : null}
+      {editor?.kind === "archive" ? (
+        <div className="flex flex-col gap-4">
+          <p>
+            Se conservarán las cantidades, los lotes y el historial. El artículo
+            dejará de aceptar recepciones.
+          </p>
+          <Button
+            disabled={pending}
+            onClick={() => mutations.archive.mutate({ id: editor.item.id })}
+          >
+            Confirmar archivo
+          </Button>
+          <Button
+            disabled={pending}
+            onClick={() => onClose()}
+            variant="outline"
+          >
+            Cancelar
+          </Button>
+        </div>
+      ) : null}
+    </>
+  );
+}
+
 export function InventoryPage({
   focusedItemId,
   userRole,
@@ -279,6 +410,7 @@ export function InventoryPage({
     }
     const item = items.data.find((row) => row.id === focusedItemId);
     if (item) {
+      // oxlint-disable-next-line react/set-state-in-effect -- opens the deep-linked item once its list data arrives
       setEditor({ kind: "detail", item });
       setOpenedFocus(focusedItemId);
     }
@@ -308,7 +440,7 @@ export function InventoryPage({
     <div className="flex flex-col gap-4 p-3 md:p-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="font-bold text-xl">Inventario</h1>
+          <h1 className="text-xl font-bold">Inventario</h1>
           <p className="text-muted-foreground text-sm">
             Artículos físicos compartidos por todas las líneas de negocio.
           </p>
@@ -367,94 +499,17 @@ export function InventoryPage({
       >
         <div className="max-h-[70dvh] overflow-y-auto p-1">
           {error ? (
-            <p className="mb-4 text-destructive text-sm" role="alert">
+            <p className="text-destructive mb-4 text-sm" role="alert">
               {error}
             </p>
           ) : null}
-          {editor?.kind === "create" ? (
-            <ItemForm
-              onCancel={() => open(null)}
-              onSubmit={(input) => mutations.create.mutate(input)}
-              pending={pending}
-            />
-          ) : null}
-          {editor?.kind === "edit" ? (
-            <ItemForm
-              initial={editor.item}
-              onCancel={() => open(null)}
-              onSubmit={(input) =>
-                mutations.update.mutate({ ...input, id: editor.item.id })
-              }
-              pending={pending}
-            />
-          ) : null}
-          {editor?.kind === "receive" ? (
-            <ReceiptForm
-              item={editor.item}
-              onCancel={() => open(null)}
-              onSubmit={(input) => mutations.receive.mutate(input)}
-              pending={pending}
-            />
-          ) : null}
-          {editor?.kind === "remove" ? (
-            <RemovalForm
-              item={editor.item}
-              onCancel={() => open(null)}
-              onSubmit={(input) => mutations.remove.mutate(input)}
-              pending={pending}
-            />
-          ) : null}
-          {editor?.kind === "correct" ? (
-            <CorrectionForm
-              itemId={editor.item.id}
-              onCancel={() => open(null)}
-              onSubmit={(input) => mutations.correctStock.mutate(input)}
-              pending={pending}
-            />
-          ) : null}
-          {editor?.kind === "detail" && detail.isPending ? (
-            <p>Cargando detalle…</p>
-          ) : null}
-          {editor?.kind === "detail" && detail.error ? (
-            <p role="alert">{detail.error.message}</p>
-          ) : null}
-          {editor?.kind === "detail" && detail.data ? (
-            <StockDetailView
-              correctionPending={mutations.correctRemoval.isPending}
-              isAdmin={isAdmin}
-              item={detail.data}
-              onCorrectRemoval={
-                isAdmin
-                  ? (removalId) =>
-                      mutations.correctRemoval.mutate({
-                        operationId: crypto.randomUUID(),
-                        removalId,
-                      })
-                  : undefined
-              }
-            />
-          ) : null}
-          {editor?.kind === "archive" ? (
-            <div className="flex flex-col gap-4">
-              <p>
-                Se conservarán las cantidades, los lotes y el historial. El
-                artículo dejará de aceptar recepciones.
-              </p>
-              <Button
-                disabled={pending}
-                onClick={() => mutations.archive.mutate({ id: editor.item.id })}
-              >
-                Confirmar archivo
-              </Button>
-              <Button
-                disabled={pending}
-                onClick={() => open(null)}
-                variant="outline"
-              >
-                Cancelar
-              </Button>
-            </div>
-          ) : null}
+          <InventoryEditorBody
+            detail={detail}
+            editor={editor}
+            isAdmin={isAdmin}
+            mutations={mutations}
+            onClose={() => open(null)}
+          />
         </div>
       </ResponsiveDialog>
     </div>

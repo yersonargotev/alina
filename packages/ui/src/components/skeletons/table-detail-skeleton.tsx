@@ -30,7 +30,7 @@ function TableDetailSkeleton({
         {Array.from({ length: orders }, (_, i) => (
           <div
             aria-hidden="true"
-            className="flex flex-col gap-3 p-4 ring-1 ring-foreground/10"
+            className="ring-foreground/10 flex flex-col gap-3 p-4 ring-1"
             key={`skeleton-order-${String(i)}`}
           >
             {/* Order header */}

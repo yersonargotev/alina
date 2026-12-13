@@ -540,10 +540,10 @@ test("revalidation reassigns lots that become ineligible before handover", async
     operationId: crypto.randomUUID(),
     encargoId: confirmed.id,
   });
-  const active = revalidated.reservations.filter(
+  const active = revalidated.reservations.find(
     (row) => row.status === "active"
   );
-  expect(active[0]?.lotLabel).toBe("Largo");
+  expect(active?.lotLabel).toBe("Largo");
   expect(
     revalidated.reservations.some(
       (row) => row.lotLabel === "Corto" && row.status === "released"

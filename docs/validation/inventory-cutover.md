@@ -1,8 +1,6 @@
 # Inventory cutover acceptance
 
-Scope: [issue #21](https://github.com/yersonargotev/alina/issues/21), governed
-by the [unified inventory specification](../specs/unified-inventory.md).
-Operator procedure: [corte de inventario](../cutover/inventario-corte.md).
+Scope: [issue #21](https://github.com/yersonargotev/alina/issues/21), governed by the [unified inventory specification](../specs/unified-inventory.md). Operator procedure: [corte de inventario](../cutover/inventario-corte.md).
 
 | Acceptance | Implementation and observable proof |
 | --- | --- |
@@ -18,10 +16,6 @@ Operator procedure: [corte de inventario](../cutover/inventario-corte.md).
 
 ## Repeatable validation
 
-`bun -F @alina/api test:integration` creates and verifies a dedicated disposable
-PostgreSQL container, applies `0022_inventory_cutover.sql` twice from empty
-inventory tables, then removes the container.
+`bun -F @alina/api test:integration` creates and verifies a dedicated disposable PostgreSQL container, applies `0022_inventory_cutover.sql` twice from empty inventory tables, then removes the container.
 
-`bun packages/api/integration/run.ts --e2e` runs the browser suite against its
-own disposable database. Apply production cutover only under separate
-operational authorization.
+`bun packages/api/integration/run.ts --e2e` runs the browser suite against its own disposable database. Apply production cutover only under separate operational authorization.

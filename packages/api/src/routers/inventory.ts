@@ -8,6 +8,7 @@ import {
 import { TRPCError } from "@trpc/server";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
+
 import { router } from "../index";
 import { stockDetail, stockList } from "../lib/inventory/balance";
 import {
@@ -85,6 +86,7 @@ import {
   meseraProcedure,
   operationsProcedure,
 } from "../middleware/rbac";
+
 export const inventoryRouter = router({
   previewCorrection: adminProcedure
     .input(correctionPreviewInput)

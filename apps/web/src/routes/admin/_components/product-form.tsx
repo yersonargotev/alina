@@ -20,9 +20,8 @@ import { Separator } from "@alina/ui/components/separator";
 import {
   FULFILLMENT_MODE_LABELS,
   INVENTORY_POLICY_LABELS,
-  type InventoryPolicy,
-  type ProductFormData,
 } from "../productos.helpers";
+import type { InventoryPolicy, ProductFormData } from "../productos.helpers";
 
 interface Category {
   id: string;
@@ -305,7 +304,7 @@ export function ProductFormDialog({
         ) : (
           <>
             <Separator className="my-1" />
-            <p className="font-medium text-muted-foreground text-xs">
+            <p className="text-muted-foreground text-xs font-medium">
               {stockHelpText(sharedStock, form.inventoryPolicy)}
             </p>
 

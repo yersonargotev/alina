@@ -2,6 +2,7 @@ import { db } from "@alina/db";
 import { cashShift, encargo, encargoPayment } from "@alina/db/schema";
 import { TRPCError } from "@trpc/server";
 import { eq } from "drizzle-orm";
+
 import {
   encargoSnapshot,
   lockEncargo,
@@ -9,13 +10,14 @@ import {
   paymentStatus,
   projectEncargoTx,
 } from "./encargos";
-import type { InventoryTransaction } from "./operations";
 import {
   beginOrderOperation,
   previousOrderOperation,
   recordOrderOperation,
 } from "./order-operation";
-import { type EncargoPaymentInput, invalid } from "./validation";
+import type { InventoryTransaction } from "./stock-item";
+import { invalid } from "./validation";
+import type { EncargoPaymentInput } from "./validation";
 
 export function paymentSource(role: string): "caja" | "admin" {
   return role === "admin" ? "admin" : "caja";

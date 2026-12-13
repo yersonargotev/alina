@@ -110,9 +110,8 @@ export function useOrderNotifications({
   );
 
   const getConfig = useCallback(
-    (event: NotificationEvent): NotificationConfigRow | undefined => {
-      return config?.find((c) => c.event === event);
-    },
+    (event: NotificationEvent): NotificationConfigRow | undefined =>
+      config?.find((c) => c.event === event),
     [config]
   );
 
@@ -249,8 +248,8 @@ export function useOrderNotifications({
     [fireNotification]
   );
 
-  useEffect(() => {
-    return () => {
+  useEffect(
+    () => () => {
       for (const timeoutId of promotionTimeouts.current.values()) {
         clearTimeout(timeoutId);
       }
@@ -258,8 +257,9 @@ export function useOrderNotifications({
       promotionTimeouts.current.clear();
       recentlyCreatedOrderIds.current.clear();
       knownOrderIds.current.clear();
-    };
-  }, []);
+    },
+    []
+  );
 
   // Subscribe to order table changes
   useRealtimeTable<OrderPayload>({ table: "order" }, (payload) => {

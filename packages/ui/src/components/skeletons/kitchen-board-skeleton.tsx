@@ -10,7 +10,7 @@ function KitchenOrderCardSkeleton() {
   return (
     <div
       aria-hidden="true"
-      className="flex flex-col gap-3 p-4 ring-1 ring-foreground/10"
+      className="ring-foreground/10 flex flex-col gap-3 p-4 ring-1"
     >
       <div className="flex items-center justify-between">
         <Skeleton className="h-5 w-24" />

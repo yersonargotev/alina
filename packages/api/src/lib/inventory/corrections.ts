@@ -1,15 +1,16 @@
 import { db } from "@alina/db";
 import {
-  type StockCorrectionSnapshot,
   stockCorrection,
   stockItem,
   stockLot,
   stockMovement,
   stockReservation,
 } from "@alina/db/schema";
+import type { StockCorrectionSnapshot } from "@alina/db/schema";
 import { TRPCError } from "@trpc/server";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
+
 import { businessDate, stockBalance } from "./balance";
 import {
   costInput,
@@ -20,12 +21,9 @@ import {
   signedCostString,
   signedQuantityString,
 } from "./decimal";
-import {
-  type InventoryTransaction,
-  lockStockItem,
-  priceRemoval,
-} from "./operations";
 import { repairCommitments } from "./reservations";
+import { lockStockItem, priceRemoval } from "./stock-item";
+import type { InventoryTransaction } from "./stock-item";
 import { invalid } from "./validation";
 
 const common = z.object({

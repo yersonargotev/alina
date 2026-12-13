@@ -3,6 +3,7 @@
  */
 
 import { expect, test } from "@playwright/test";
+
 import {
   countItemsWithStatus,
   loadCatalog,
@@ -30,9 +31,7 @@ test("cocina marks a pending item as ready", async ({ page }) => {
   await expect(orderCard.getByText(catalog.tableLabel)).toBeVisible();
 
   await orderCard.getByRole("button", { name: "Preparar" }).click();
-  await expect
-    .poll(async () => countItemsWithStatus(orderId, "preparing"))
-    .toBe(1);
+  await expect.poll(() => countItemsWithStatus(orderId, "preparing")).toBe(1);
   await expect(orderCard.getByRole("button", { name: "Listo" })).toBeVisible();
 
   await orderCard.getByRole("button", { name: "Listo" }).click();
@@ -42,5 +41,5 @@ test("cocina marks a pending item as ready", async ({ page }) => {
     await page.getByRole("button", { name: "Registrar obtenido" }).click();
   }
 
-  await expect.poll(async () => countItemsWithStatus(orderId, "ready")).toBe(1);
+  await expect.poll(() => countItemsWithStatus(orderId, "ready")).toBe(1);
 });

@@ -88,7 +88,7 @@ export function ModifierPickerSheet({
     (groupId: string, modifierId: string, maxSelect: number) => {
       setSelections((prev) => {
         const next = new Map(prev);
-        const groupSet = new Set(next.get(groupId) ?? []);
+        const groupSet = new Set(next.get(groupId));
 
         if (groupSet.has(modifierId)) {
           groupSet.delete(modifierId);
@@ -169,7 +169,7 @@ export function ModifierPickerSheet({
       >
         <SheetHeader>
           <SheetTitle>{product.name}</SheetTitle>
-          <p className="font-semibold text-muted-foreground text-xs">
+          <p className="text-muted-foreground text-xs font-semibold">
             ${formatPrice(product.price)}
             {totalDelta !== 0 && (
               <span className="text-foreground">
@@ -189,7 +189,7 @@ export function ModifierPickerSheet({
             return (
               <div key={group.id}>
                 <div className="mb-2 flex items-center gap-2">
-                  <span className="font-medium text-sm">{group.name}</span>
+                  <span className="text-sm font-medium">{group.name}</span>
                   {isRequired && !isSatisfied ? (
                     <Badge className="text-[10px]" variant="destructive">
                       Requerido

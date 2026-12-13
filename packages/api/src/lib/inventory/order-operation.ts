@@ -3,7 +3,8 @@ import { orderOperation, product, productStockMapping } from "@alina/db/schema";
 import { TRPCError } from "@trpc/server";
 import { eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
-import type { InventoryTransaction } from "./operations";
+
+import type { InventoryTransaction } from "./stock-item";
 
 const line = z.object({
   id: z.string(),

@@ -27,7 +27,7 @@ function CardGridSkeleton({
         {Array.from({ length: cards }, (_, i) => (
           <div
             aria-hidden="true"
-            className="flex flex-col gap-3 p-4 ring-1 ring-foreground/10"
+            className="ring-foreground/10 flex flex-col gap-3 p-4 ring-1"
             key={`skeleton-card-${String(i)}`}
           >
             <Skeleton className="h-5 w-3/4" />

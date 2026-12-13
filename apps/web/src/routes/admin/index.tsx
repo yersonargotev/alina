@@ -42,29 +42,29 @@ function AdminDashboard() {
 
   return (
     <div className="p-3 md:p-4">
-      <h1 className="mb-3 font-bold text-xl md:mb-6">Dashboard</h1>
+      <h1 className="mb-3 text-xl font-bold md:mb-6">Dashboard</h1>
 
       {/* Summary cards */}
       <div className="mb-6 grid grid-cols-2 gap-3 md:mb-8 md:gap-4 lg:grid-cols-4">
         <Card>
           <CardHeader className="pb-2">
-            <CardTitle className="font-medium text-muted-foreground text-sm">
+            <CardTitle className="text-muted-foreground text-sm font-medium">
               Pedidos hoy
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <p className="font-bold text-3xl">{summary?.orderCount ?? 0}</p>
+            <p className="text-3xl font-bold">{summary?.orderCount ?? 0}</p>
           </CardContent>
         </Card>
 
         <Card>
           <CardHeader className="pb-2">
-            <CardTitle className="font-medium text-muted-foreground text-sm">
+            <CardTitle className="text-muted-foreground text-sm font-medium">
               Ingresos hoy
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <p className="font-bold text-3xl text-emerald-700 dark:text-emerald-400">
+            <p className="text-3xl font-bold text-emerald-700 dark:text-emerald-400">
               ${formatPrice(summary?.totalSales ?? 0)}
             </p>
           </CardContent>
@@ -72,41 +72,41 @@ function AdminDashboard() {
 
         <Card>
           <CardHeader className="pb-2">
-            <CardTitle className="font-medium text-muted-foreground text-sm">
+            <CardTitle className="text-muted-foreground text-sm font-medium">
               Pedidos activos
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <p className="font-bold text-3xl">{activeOrders.length}</p>
+            <p className="text-3xl font-bold">{activeOrders.length}</p>
           </CardContent>
         </Card>
 
         <Card>
           <CardHeader className="pb-2">
-            <CardTitle className="font-medium text-muted-foreground text-sm">
+            <CardTitle className="text-muted-foreground text-sm font-medium">
               Mesas ocupadas
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <p className="font-bold text-3xl">{activeTables.length}</p>
+            <p className="text-3xl font-bold">{activeTables.length}</p>
           </CardContent>
         </Card>
       </div>
 
       {/* Quick links */}
-      <h2 className="mb-3 font-semibold text-lg">Accesos rapidos</h2>
+      <h2 className="mb-3 text-lg font-semibold">Accesos rapidos</h2>
       <div className="grid gap-3 sm:grid-cols-3">
         {QUICK_LINKS.map((link) => {
           const Icon = link.icon;
           return (
             <Link key={link.to} to={link.to}>
-              <Card className="group transition-colors hover:bg-accent hover:text-accent-foreground">
+              <Card className="group hover:bg-accent hover:text-accent-foreground transition-colors">
                 <CardContent className="flex items-center gap-3 py-4">
                   <Icon
                     aria-hidden="true"
-                    className="size-5 text-muted-foreground group-hover:text-accent-foreground"
+                    className="text-muted-foreground group-hover:text-accent-foreground size-5"
                   />
-                  <span className="font-medium text-sm">{link.label}</span>
+                  <span className="text-sm font-medium">{link.label}</span>
                 </CardContent>
               </Card>
             </Link>

@@ -137,7 +137,7 @@ export const validateItemDeliveryTransition = (
   });
 };
 
-const EDITABLE_STATUSES: Set<OrderStatus> = new Set([
+const EDITABLE_STATUSES = new Set<OrderStatus>([
   "pending",
   "in_progress",
   "ready",

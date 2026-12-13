@@ -1,7 +1,10 @@
 import { describe, expect, it, mock } from "bun:test";
+
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { OrderCard, type OrderData, type UserRole } from "./order-card";
+
+import { OrderCard } from "./order-card";
+import type { OrderData, UserRole } from "./order-card";
 
 const baseOrder: OrderData = {
   id: "order-1",
@@ -34,7 +37,7 @@ const baseOrder: OrderData = {
   ],
 };
 
-const noop = mock(() => undefined);
+const noop = mock(() => {});
 
 const renderOrderCard = (props: {
   onAction?: (action: string, orderId: string) => void;

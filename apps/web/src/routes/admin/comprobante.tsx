@@ -9,7 +9,8 @@ import { Input } from "@alina/ui/components/input";
 import { Label } from "@alina/ui/components/label";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { type FormEvent, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
+import type { FormEvent } from "react";
 import { toast } from "sonner";
 
 import type { ReceiptSettings } from "@/components/receipt/receipt-ticket";
@@ -44,6 +45,7 @@ function AdminComprobante() {
     if (!hydrated && settingQuery.data !== undefined) {
       const current =
         (settingQuery.data?.value as ReceiptSettings | null) ?? null;
+      // oxlint-disable-next-line react/set-state-in-effect -- one-time hydration of the editable form from the loaded settings
       setForm(current ?? EMPTY_SETTINGS);
       setHydrated(true);
     }
@@ -80,8 +82,8 @@ function AdminComprobante() {
 
   return (
     <div className="p-3 md:p-4">
-      <h1 className="mb-3 font-bold text-xl md:mb-4">Comprobante</h1>
-      <p className="mb-4 text-muted-foreground text-sm">
+      <h1 className="mb-3 text-xl font-bold md:mb-4">Comprobante</h1>
+      <p className="text-muted-foreground mb-4 text-sm">
         Estos datos aparecerán impresos en el ticket de cada venta. El ticket
         está diseñado para impresoras térmicas de 80mm.
       </p>
@@ -132,7 +134,7 @@ function AdminComprobante() {
             <div className="grid gap-1.5">
               <Label htmlFor="receipt-footer">Mensaje de pie</Label>
               <textarea
-                className="min-h-20 rounded-md border bg-background px-3 py-2 text-sm"
+                className="bg-background min-h-20 rounded-md border px-3 py-2 text-sm"
                 id="receipt-footer"
                 onChange={(e) =>
                   setForm((prev) => ({ ...prev, footer: e.target.value }))

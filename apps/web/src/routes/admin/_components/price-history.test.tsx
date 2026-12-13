@@ -1,5 +1,7 @@
 import { describe, expect, it } from "bun:test";
+
 import { renderToStaticMarkup } from "react-dom/server";
+
 import { PriceHistoryEntries } from "./price-history";
 
 describe("catalog price history", () => {
@@ -61,33 +63,33 @@ describe("catalog price history", () => {
     expect(html).toContain("No hay precios registrados");
     expect(html).not.toContain("USD");
   });
-  it.each([
-    null,
-    "admin-1",
-  ])("shows a known baseline without inventing an old price (actor %s)", (actorId) => {
-    const html = renderToStaticMarkup(
-      <PriceHistoryEntries
-        entries={[
-          {
-            id: "baseline",
-            modifierId: null,
-            subjectName: "Café",
-            previousAmount: null,
-            newAmount: 150,
-            currency: "USD",
-            actorId,
-            reason: null,
-            effectiveAt: "2026-09-10T12:00:00Z",
-            recordedAt: "2026-09-10T12:00:00Z",
-          },
-        ]}
-      />
-    );
-    expect(html).toContain("Precio inicial registrado");
-    expect(html).toContain("1.50");
-    expect(html).toContain(actorId ?? "Migración");
-    expect(html).toContain("Sin motivo registrado");
-    expect(html).not.toContain("Precio anterior");
-    expect(html).not.toContain("0.00 USD");
-  });
+  it.each([null, "admin-1"])(
+    "shows a known baseline without inventing an old price (actor %s)",
+    (actorId) => {
+      const html = renderToStaticMarkup(
+        <PriceHistoryEntries
+          entries={[
+            {
+              id: "baseline",
+              modifierId: null,
+              subjectName: "Café",
+              previousAmount: null,
+              newAmount: 150,
+              currency: "USD",
+              actorId,
+              reason: null,
+              effectiveAt: "2026-09-10T12:00:00Z",
+              recordedAt: "2026-09-10T12:00:00Z",
+            },
+          ]}
+        />
+      );
+      expect(html).toContain("Precio inicial registrado");
+      expect(html).toContain("1.50");
+      expect(html).toContain(actorId ?? "Migración");
+      expect(html).toContain("Sin motivo registrado");
+      expect(html).not.toContain("Precio anterior");
+      expect(html).not.toContain("0.00 USD");
+    }
+  );
 });

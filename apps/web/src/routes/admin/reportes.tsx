@@ -8,32 +8,36 @@ import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { BarChart3, Clock, Package, TrendingUp, Wallet } from "lucide-react";
 import { lazy, Suspense } from "react";
+import type { BarProps } from "recharts";
 import { z } from "zod";
 
 import { useTRPC } from "@/utils/trpc";
-import {
-  CHART_COLORS,
-  type ComparativeResponse,
-  formatCurrency,
-  formatDateLabel,
-  formatNumber,
-  getDefaultDateRange,
-  getDefaultPeriodB,
-  type HourlyRevenue,
-  isInventoryReportTab,
-  PAYMENT_METHOD_OPTIONS,
-  REPORT_TABS,
-  type ReportSearch,
-  type ReportTab,
-  type TopProduct,
-  transformHourlyData,
-  transformTopProductsData,
-} from "./reportes.helpers";
+
 import {
   InventoryReportFilters,
   MargenesTab,
   UsoTab,
 } from "./reportes-inventario";
+import {
+  CHART_COLORS,
+  formatCurrency,
+  formatDateLabel,
+  formatNumber,
+  getDefaultDateRange,
+  getDefaultPeriodB,
+  isInventoryReportTab,
+  PAYMENT_METHOD_OPTIONS,
+  REPORT_TABS,
+  transformHourlyData,
+  transformTopProductsData,
+} from "./reportes.helpers";
+import type {
+  ComparativeResponse,
+  HourlyRevenue,
+  ReportSearch,
+  ReportTab,
+  TopProduct,
+} from "./reportes.helpers";
 
 // ── Recharts lazy imports ─────────────────────────────────────────────────
 
@@ -42,8 +46,8 @@ const BarChart = lazy(() =>
 );
 const Bar = lazy(() =>
   import("recharts").then((m) => ({
-    // biome-ignore lint/suspicious/noExplicitAny: recharts Bar export is not a standard ComponentType
-    default: m.Bar as unknown as React.ComponentType<any>,
+    // recharts Bar export is not a standard ComponentType
+    default: m.Bar as unknown as React.ComponentType<BarProps>,
   }))
 );
 const LineChart = lazy(() =>
@@ -116,11 +120,11 @@ function ReportFilters({
       </CardHeader>
       <CardContent className="grid gap-3 sm:grid-cols-3">
         <div className="grid gap-1.5">
-          <label className="font-medium text-sm" htmlFor="report-date-from">
+          <label className="text-sm font-medium" htmlFor="report-date-from">
             Desde
           </label>
           <input
-            className="h-9 rounded-md border bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="bg-background focus-visible:ring-ring h-9 rounded-md border px-3 text-sm focus-visible:ring-2 focus-visible:outline-none"
             id="report-date-from"
             max={dateTo}
             onChange={(e) => onDateFromChange(e.target.value)}
@@ -130,11 +134,11 @@ function ReportFilters({
         </div>
 
         <div className="grid gap-1.5">
-          <label className="font-medium text-sm" htmlFor="report-date-to">
+          <label className="text-sm font-medium" htmlFor="report-date-to">
             Hasta
           </label>
           <input
-            className="h-9 rounded-md border bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="bg-background focus-visible:ring-ring h-9 rounded-md border px-3 text-sm focus-visible:ring-2 focus-visible:outline-none"
             id="report-date-to"
             min={dateFrom}
             onChange={(e) => onDateToChange(e.target.value)}
@@ -145,13 +149,13 @@ function ReportFilters({
 
         <div className="grid gap-1.5">
           <label
-            className="font-medium text-sm"
+            className="text-sm font-medium"
             htmlFor="report-payment-method"
           >
             Método de pago
           </label>
           <select
-            className="h-9 rounded-md border bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="bg-background focus-visible:ring-ring h-9 rounded-md border px-3 text-sm focus-visible:ring-2 focus-visible:outline-none"
             id="report-payment-method"
             onChange={(e) => onPaymentMethodChange(e.target.value || undefined)}
             value={paymentMethod ?? ""}
@@ -177,10 +181,10 @@ function EmptyState({ message }: { message: string }) {
       <CardContent className="py-16 text-center">
         <BarChart3
           aria-hidden="true"
-          className="mx-auto mb-3 size-10 text-muted-foreground"
+          className="text-muted-foreground mx-auto mb-3 size-10"
         />
-        <p className="font-medium text-sm">{message}</p>
-        <p className="mt-1 text-muted-foreground text-sm">
+        <p className="text-sm font-medium">{message}</p>
+        <p className="text-muted-foreground mt-1 text-sm">
           Prueba con otro rango de fechas o filtros.
         </p>
       </CardContent>
@@ -200,7 +204,7 @@ function TopProductosTab({
   if (isLoading) {
     return (
       <Card>
-        <CardContent className="py-16 text-center text-muted-foreground text-sm">
+        <CardContent className="text-muted-foreground py-16 text-center text-sm">
           Cargando datos...
         </CardContent>
       </Card>
@@ -222,7 +226,7 @@ function TopProductosTab({
         <CardContent>
           <Suspense
             fallback={
-              <div className="h-64 animate-pulse rounded-md bg-muted" />
+              <div className="bg-muted h-64 animate-pulse rounded-md" />
             }
           >
             <ResponsiveContainer height={300} width="100%">
@@ -271,7 +275,7 @@ function TopProductosTab({
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
-                <tr className="border-b bg-muted/50">
+                <tr className="bg-muted/50 border-b">
                   <th className="px-4 py-3 text-left font-medium">#</th>
                   <th className="px-4 py-3 text-left font-medium">Producto</th>
                   <th className="px-4 py-3 text-left font-medium">Categoría</th>
@@ -282,16 +286,16 @@ function TopProductosTab({
               <tbody>
                 {[...data].map((item, idx) => (
                   <tr
-                    className="border-b transition-colors hover:bg-muted/30"
+                    className="hover:bg-muted/30 border-b transition-colors"
                     key={item.productId}
                   >
-                    <td className="px-4 py-3 text-muted-foreground">
+                    <td className="text-muted-foreground px-4 py-3">
                       {idx + 1}
                     </td>
                     <td className="px-4 py-3 font-medium">
                       {item.productName}
                     </td>
-                    <td className="px-4 py-3 text-muted-foreground">
+                    <td className="text-muted-foreground px-4 py-3">
                       {item.categoryName}
                     </td>
                     <td className="px-4 py-3 text-right">
@@ -323,7 +327,7 @@ function IngresosHoraTab({
   if (isLoading) {
     return (
       <Card>
-        <CardContent className="py-16 text-center text-muted-foreground text-sm">
+        <CardContent className="text-muted-foreground py-16 text-center text-sm">
           Cargando datos...
         </CardContent>
       </Card>
@@ -348,7 +352,7 @@ function IngresosHoraTab({
       </CardHeader>
       <CardContent>
         <Suspense
-          fallback={<div className="h-64 animate-pulse rounded-md bg-muted" />}
+          fallback={<div className="bg-muted h-64 animate-pulse rounded-md" />}
         >
           <ResponsiveContainer height={320} width="100%">
             <BarChart
@@ -478,11 +482,11 @@ function ComparativasTab({
         </CardHeader>
         <CardContent className="grid gap-3 sm:grid-cols-2">
           <div className="grid gap-1.5">
-            <label className="font-medium text-sm" htmlFor="period-b-from">
+            <label className="text-sm font-medium" htmlFor="period-b-from">
               Período B — Desde
             </label>
             <input
-              className="h-9 rounded-md border bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="bg-background focus-visible:ring-ring h-9 rounded-md border px-3 text-sm focus-visible:ring-2 focus-visible:outline-none"
               id="period-b-from"
               onChange={(e) => onPeriodBFromChange(e.target.value)}
               type="date"
@@ -490,11 +494,11 @@ function ComparativasTab({
             />
           </div>
           <div className="grid gap-1.5">
-            <label className="font-medium text-sm" htmlFor="period-b-to">
+            <label className="text-sm font-medium" htmlFor="period-b-to">
               Período B — Hasta
             </label>
             <input
-              className="h-9 rounded-md border bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="bg-background focus-visible:ring-ring h-9 rounded-md border px-3 text-sm focus-visible:ring-2 focus-visible:outline-none"
               id="period-b-to"
               onChange={(e) => onPeriodBToChange(e.target.value)}
               type="date"
@@ -513,7 +517,7 @@ function ComparativasTab({
 
       {compareQuery.isLoading && isValid ? (
         <Card>
-          <CardContent className="py-16 text-center text-muted-foreground text-sm">
+          <CardContent className="text-muted-foreground py-16 text-center text-sm">
             Cargando comparativa...
           </CardContent>
         </Card>
@@ -525,12 +529,12 @@ function ComparativasTab({
             {summaryCards.map((card) => (
               <Card key={card.label}>
                 <CardHeader className="pb-2">
-                  <CardTitle className="font-medium text-muted-foreground text-xs">
+                  <CardTitle className="text-muted-foreground text-xs font-medium">
                     {card.label}
                   </CardTitle>
                 </CardHeader>
                 <CardContent>
-                  <p className={`font-bold text-xl ${card.color}`}>
+                  <p className={`text-xl font-bold ${card.color}`}>
                     {card.value}
                   </p>
                   <p className="text-muted-foreground text-xs">{card.sub}</p>
@@ -559,7 +563,7 @@ function ComparativasTab({
             <CardContent>
               <Suspense
                 fallback={
-                  <div className="h-64 animate-pulse rounded-md bg-muted" />
+                  <div className="bg-muted h-64 animate-pulse rounded-md" />
                 }
               >
                 <ResponsiveContainer height={280} width="100%">
@@ -606,13 +610,13 @@ function ComparativasTab({
 
               <div className="mt-4 grid grid-cols-2 gap-4 border-t pt-4 text-sm">
                 <div>
-                  <p className="mb-1 font-medium text-muted-foreground text-xs">
+                  <p className="text-muted-foreground mb-1 text-xs font-medium">
                     Top producto A
                   </p>
                   <p className="font-medium">{data.periodA.topProduct}</p>
                 </div>
                 <div>
-                  <p className="mb-1 font-medium text-muted-foreground text-xs">
+                  <p className="text-muted-foreground mb-1 text-xs font-medium">
                     Top producto B
                   </p>
                   <p className="font-medium">{data.periodB.topProduct}</p>
@@ -641,9 +645,9 @@ function ReportesPage() {
   const activeTab: ReportTab = search.tab ?? "productos";
   const dateFrom = search.dateFrom ?? defaults.dateFrom;
   const dateTo = search.dateTo ?? defaults.dateTo;
-  const paymentMethod = search.paymentMethod;
-  const itemId = search.itemId;
-  const productId = search.productId;
+  const { paymentMethod } = search;
+  const { itemId } = search;
+  const { productId } = search;
 
   const defaultPeriodB = getDefaultPeriodB(dateFrom, dateTo);
   const periodBFrom = search.periodBFrom ?? defaultPeriodB.dateFrom;
@@ -696,7 +700,7 @@ function ReportesPage() {
     <div className="space-y-4 p-3 md:p-4">
       {/* Header */}
       <div className="flex flex-col gap-1">
-        <h1 className="font-bold text-xl md:text-2xl">Reportes</h1>
+        <h1 className="text-xl font-bold md:text-2xl">Reportes</h1>
         <p className="text-muted-foreground text-sm">
           {inventoryTab
             ? "Uso, merma y margen de materiales"
@@ -736,7 +740,7 @@ function ReportesPage() {
       {/* Tabs */}
       <div
         aria-label="Secciones de reporte"
-        className="flex gap-1 rounded-lg border bg-muted p-1"
+        className="bg-muted flex gap-1 rounded-lg border p-1"
         role="tablist"
       >
         {REPORT_TABS.map((tab) => {
@@ -754,7 +758,7 @@ function ReportesPage() {
           return (
             <button
               aria-selected={isActive}
-              className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-md px-3 py-1.5 font-medium text-sm transition-colors ${
+              className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${
                 isActive
                   ? "bg-background text-foreground shadow-sm"
                   : "text-muted-foreground hover:text-foreground"

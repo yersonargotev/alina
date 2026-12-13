@@ -1,20 +1,23 @@
 import { db } from "@alina/db";
 import {
-  type EncargoOptionSnapshot,
-  type EncargoRevisionChange,
-  type EncargoRevisionSummary,
   encargo,
   encargoAgreementLine,
   encargoAgreementRevision,
   order,
   orderItem,
   orderItemModifier,
-  type product,
-  type productStockMapping,
+} from "@alina/db/schema";
+import type {
+  EncargoOptionSnapshot,
+  EncargoRevisionChange,
+  EncargoRevisionSummary,
+  product,
+  productStockMapping,
 } from "@alina/db/schema";
 import { TRPCError } from "@trpc/server";
 import { eq, inArray } from "drizzle-orm";
 import type { z } from "zod";
+
 import { validateModifiersAndComputePrices } from "../../routers/orders/helpers";
 import { Exact } from "./decimal";
 import { compatibilityIdentity } from "./demand";
@@ -37,7 +40,6 @@ import {
 import {
   agreementTotal,
   assertNotInTransit,
-  type EncargoSnapshot,
   encargoSnapshot,
   futureDemand,
   latestPriceHistoryIds,
@@ -51,7 +53,7 @@ import {
   requireCreated,
   revisionSummarySnapshot,
 } from "./encargos";
-import type { InventoryTransaction } from "./operations";
+import type { EncargoSnapshot } from "./encargos";
 import {
   beginOrderOperation,
   previousOrderOperation,
@@ -64,11 +66,9 @@ import {
   releaseOrderItems,
   repairCommitments,
 } from "./reservations";
-import {
-  type EncargoQuoteInput,
-  type EncargoReviseInput,
-  invalid,
-} from "./validation";
+import type { InventoryTransaction } from "./stock-item";
+import { invalid } from "./validation";
+import type { EncargoQuoteInput, EncargoReviseInput } from "./validation";
 
 function conflict(message: string): never {
   throw new TRPCError({ code: "CONFLICT", message });
@@ -106,7 +106,7 @@ function modifierKey(
   return (modifiers ?? [])
     .map((row) => ("modifierId" in row ? row.modifierId : null))
     .filter((id): id is string => Boolean(id))
-    .sort()
+    .toSorted()
     .join(",");
 }
 
@@ -205,7 +205,7 @@ interface AgreementLine {
 
 interface RevisionLineInput {
   agreedUnitPrice?: number;
-  modifiers?: Array<{ modifierId: string }>;
+  modifiers?: { modifierId: string }[];
   notes?: string;
   orderItemId?: string;
   productId: string;
@@ -509,7 +509,7 @@ async function quotePlan(tx: InventoryTransaction, input: EncargoQuoteInput) {
     demand,
     extraAvailable
   );
-  const payment = snapshot.payment;
+  const { payment } = snapshot;
   let executedRetention: (typeof snapshot.refundAuthorizations)[number] | null =
     null;
   for (const auth of snapshot.refundAuthorizations) {
@@ -668,9 +668,9 @@ async function applyScheduledReservations(
       }
     );
     reservedItemIds.push(...result.itemIds);
-    needsProduction = needsProduction || result.needsProduction;
+    needsProduction ||= result.needsProduction;
   }
-  for (const itemId of [...new Set(reservedItemIds)].sort()) {
+  for (const itemId of [...new Set(reservedItemIds)].toSorted()) {
     await repairCommitments(tx, itemId, actorId);
   }
   return { needsProduction };

@@ -57,6 +57,16 @@ const NAV_LINKS = [
   },
 ] as const;
 
+function handleLogout() {
+  authClient.signOut({
+    fetchOptions: {
+      onSuccess: () => {
+        window.location.href = "/login";
+      },
+    },
+  });
+}
+
 function MeseraLayout() {
   const { session } = Route.useRouteContext();
   const [sheetOpen, setSheetOpen] = useState(false);
@@ -67,16 +77,6 @@ function MeseraLayout() {
       ? (NAV_LINKS.find((link) => matches.some((m) => m.fullPath === link.to))
           ?.label ?? "Mesera")
       : "Mesera";
-
-  const handleLogout = () => {
-    authClient.signOut({
-      fetchOptions: {
-        onSuccess: () => {
-          window.location.href = "/login";
-        },
-      },
-    });
-  };
 
   const navLinkClass =
     "inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 font-medium text-sm transition-colors hover:bg-accent";
@@ -104,7 +104,7 @@ function MeseraLayout() {
                     <Link
                       activeOptions={link.exact ? { exact: true } : undefined}
                       activeProps={{ className: "bg-accent" }}
-                      className="inline-flex items-center gap-2 rounded-md px-3 py-2 font-medium text-sm transition-colors hover:bg-accent"
+                      className="hover:bg-accent inline-flex items-center gap-2 rounded-md px-3 py-2 text-sm font-medium transition-colors"
                       key={link.to}
                       onClick={() => setSheetOpen(false)}
                       to={link.to}
@@ -117,7 +117,7 @@ function MeseraLayout() {
               </nav>
             </SheetContent>
           </Sheet>
-          <span className="font-semibold text-sm">{currentPageTitle}</span>
+          <span className="text-sm font-semibold">{currentPageTitle}</span>
         </div>
 
         {/* Desktop nav */}
@@ -142,7 +142,7 @@ function MeseraLayout() {
         {/* Right side — always visible */}
         <div className="flex items-center gap-2 md:gap-3">
           <NotificationBell />
-          <span className="hidden text-muted-foreground text-sm sm:inline">
+          <span className="text-muted-foreground hidden text-sm sm:inline">
             {session?.user.name}
           </span>
           <ThemeToggle />

@@ -49,7 +49,7 @@ export function compatibilityIdentity(
   productId: string,
   modifierIds: string[]
 ): string {
-  const unique = [...new Set(modifierIds)].sort((left, right) =>
+  const unique = [...new Set(modifierIds)].toSorted((left, right) =>
     left.localeCompare(right)
   );
   return `${productId}:${unique.join(",")}`;
@@ -181,7 +181,7 @@ export function aggregateDemand(
     }
   }
   return [...totals]
-    .sort(([left], [right]) => left.localeCompare(right))
+    .toSorted(([left], [right]) => left.localeCompare(right))
     .map(([itemId, quantity]) => ({
       itemId,
       quantity: quantityString(quantity.toDecimalPlaces(6)),

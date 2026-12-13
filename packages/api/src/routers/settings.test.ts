@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, mock } from "bun:test";
+
 import { TRPCError } from "@trpc/server";
 
 let mockQueryResults: Record<string, unknown> = {};
@@ -7,7 +8,9 @@ let mockInsertValues: unknown[] = [];
 const mockDb = {
   query: {
     storeSettings: {
-      findFirst: mock(async () => mockQueryResults.storeSettingsFirst ?? null),
+      findFirst: mock(() =>
+        Promise.resolve(mockQueryResults.storeSettingsFirst ?? null)
+      ),
     },
   },
   insert: mock(() => ({
@@ -15,7 +18,9 @@ const mockDb = {
       mockInsertValues.push(vals);
       return {
         onConflictDoUpdate: mock(() => ({
-          returning: mock(async () => mockQueryResults.insertReturning ?? []),
+          returning: mock(() =>
+            Promise.resolve(mockQueryResults.insertReturning ?? [])
+          ),
         })),
       };
     }),

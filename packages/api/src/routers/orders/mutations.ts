@@ -12,6 +12,7 @@ import {
 import { TRPCError } from "@trpc/server";
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
+
 import { protectedProcedure } from "../../index";
 import {
   addedSnapshot,
@@ -82,7 +83,7 @@ function rejectEncargoTableHandover(kind: string) {
 
 /** Fetch and validate products from a list of item inputs. */
 async function fetchAndValidateProducts(
-  items: Array<{ productId: string }>,
+  items: { productId: string }[],
   reader: Pick<typeof db, "query"> = db
 ) {
   const productIds = items.map((i) => i.productId);
@@ -184,7 +185,7 @@ export const ordersMutations = {
             notes: input.notes,
           })
           .returning();
-        const newOrder = rows[0];
+        const [newOrder] = rows;
         if (!newOrder) {
           throw new TRPCError({
             code: "INTERNAL_SERVER_ERROR",
@@ -650,8 +651,8 @@ export const ordersMutations = {
           });
         }
 
-        orderId = item.orderId;
-        waitressId = item.order.waitressId;
+        ({ orderId } = item);
+        ({ waitressId } = item.order);
         previousOrderStatus = item.order.status;
 
         if (item.preparationStatus === input.status) {
@@ -761,13 +762,9 @@ export const ordersMutations = {
         | { tableLabel: string; waitressId: string }
         | undefined;
       const updated = await db.transaction(async (tx) => {
-        const previous = await beginOrderOperation(
-          tx,
-          input.operationId,
-          input
-        );
-        if (previous) {
-          return deliveredOrderSnapshot.parse(previous);
+        const retry = await beginOrderOperation(tx, input.operationId, input);
+        if (retry) {
+          return deliveredOrderSnapshot.parse(retry);
         }
         const locked = await lockOrder(tx, input.orderId);
         rejectEncargoTableHandover(locked.kind);
@@ -879,7 +876,7 @@ export const ordersMutations = {
       if (previous) {
         return deliveredItemsSnapshot.parse(previous).items;
       }
-      const userRole = ctx.userRole;
+      const { userRole } = ctx;
 
       const settingRow = await db.query.storeSettings.findFirst({
         where: eq(storeSettings.key, "caja_can_manage_orders"),
@@ -890,13 +887,9 @@ export const ordersMutations = {
         | { tableLabel: string; waitressId: string }
         | undefined;
       const result = await db.transaction(async (tx) => {
-        const previous = await beginOrderOperation(
-          tx,
-          input.operationId,
-          input
-        );
-        if (previous) {
-          return deliveredItemsSnapshot.parse(previous);
+        const retry = await beginOrderOperation(tx, input.operationId, input);
+        if (retry) {
+          return deliveredItemsSnapshot.parse(retry);
         }
         const locked = await lockOrder(tx, input.orderId);
         rejectEncargoTableHandover(locked.kind);
@@ -1016,7 +1009,7 @@ export const ordersMutations = {
       })
     )
     .mutation(async ({ ctx, input }) => {
-      const userRole = ctx.userRole;
+      const { userRole } = ctx;
 
       const settingRow = await db.query.storeSettings.findFirst({
         where: eq(storeSettings.key, "caja_can_manage_orders"),

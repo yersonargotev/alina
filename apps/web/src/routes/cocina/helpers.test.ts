@@ -1,10 +1,7 @@
 import { describe, expect, it } from "bun:test";
 
-import {
-  filterKitchenOrders,
-  type KitchenBoardOrder,
-  withKitchenBoardDefaults,
-} from "./helpers";
+import { filterKitchenOrders, withKitchenBoardDefaults } from "./helpers";
+import type { KitchenBoardOrder } from "./helpers";
 
 const ORDERS: KitchenBoardOrder[] = [
   {

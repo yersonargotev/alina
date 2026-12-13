@@ -23,8 +23,7 @@ Verificado en el código actual:
 
 ### Conclusión técnica
 
-El sistema actual está modelado como si todos los ítems compartieran el mismo ciclo operativo.
-Este requerimiento obliga a migrar hacia un modelo donde:
+El sistema actual está modelado como si todos los ítems compartieran el mismo ciclo operativo. Este requerimiento obliga a migrar hacia un modelo donde:
 
 - el producto define su modo de fulfillment,
 - el ítem tiene estado propio,
@@ -42,8 +41,7 @@ Hoy el sistema mezcla demasiado en una sola línea de estados:
 - entrega,
 - cobro.
 
-Eso funciona mientras todos los productos se comportan igual.
-Pero en cuanto introduces productos ya listos y entrega parcial, ese modelo deja de representar la realidad.
+Eso funciona mientras todos los productos se comportan igual. Pero en cuanto introduces productos ya listos y entrega parcial, ese modelo deja de representar la realidad.
 
 ———
 
@@ -133,17 +131,11 @@ Separar explícitamente dos dimensiones:
 
 #### A. Preparation status
 
-type PreparationStatus =
-| "not_required"
-| "pending"
-| "preparing"
-| "ready";
+type PreparationStatus = | "not_required" | "pending" | "preparing" | "ready";
 
 #### B. Delivery status
 
-type DeliveryStatus =
-| "pending_delivery"
-| "delivered";
+type DeliveryStatus = | "pending_delivery" | "delivered";
 
 ### Reglas
 
@@ -156,9 +148,7 @@ type DeliveryStatus =
 
 ### Observación importante
 
-NO recomiendo sobrecargar el campo actual status del ítem para representar todo.
-Eso sería una mala decisión.
-Lo correcto es separar conceptos.
+NO recomiendo sobrecargar el campo actual status del ítem para representar todo. Eso sería una mala decisión. Lo correcto es separar conceptos.
 
 ———
 
@@ -168,15 +158,7 @@ El pedido debe tener un estado agregado derivado.
 
 ### Estado agregado recomendado
 
-type OrderStatus =
-| "pending"
-| "in_progress"
-| "partially_ready"
-| "ready"
-| "partially_delivered"
-| "delivered"
-| "paid"
-| "cancelled";
+type OrderStatus = | "pending" | "in_progress" | "partially_ready" | "ready" | "partially_delivered" | "delivered" | "paid" | "cancelled";
 
 ### Semántica
 
@@ -189,8 +171,7 @@ type OrderStatus =
 - paid: pedido cobrado
 - cancelled: pedido cancelado
 
-> Si quieres una recomendación arquitectónica fuerte: el OrderStatus debería ser derivado desde los ítems, no arbitrariamente actualizado desde varios puntos
-> del sistema.
+> Si quieres una recomendación arquitectónica fuerte: el OrderStatus debería ser derivado desde los ítems, no arbitrariamente actualizado desde varios puntos del sistema.
 
 ———
 
@@ -375,8 +356,7 @@ Al crear ítems:
 
 - snapshotear también fulfillmentMode del producto, o derivarlo al momento de construir el ítem.
 
-> RECOMIENDO snapshotearlo en el ítem.
-> ¿Por qué? Porque el pedido debe preservar la verdad histórica aunque luego cambies el producto.
+> RECOMIENDO snapshotearlo en el ítem. ¿Por qué? Porque el pedido debe preservar la verdad histórica aunque luego cambies el producto.
 
 ### Update item preparation status
 
@@ -388,10 +368,7 @@ orders.markItemsDelivered
 
 Input sugerido:
 
-{
-orderId: string;
-itemIds: string[];
-}
+{ orderId: string; itemIds: string[]; }
 
 ### Reglas
 
@@ -424,9 +401,7 @@ Agregar:
 
 ### Opción recomendada
 
-order_item.fulfillment_mode
-order_item.preparation_status
-order_item.delivery_status
+order_item.fulfillment_mode order_item.preparation_status order_item.delivery_status
 
 ### Por qué
 
@@ -514,39 +489,27 @@ Primera fase:
 
 ### HU-01 — Admin configura fulfillment
 
-Como admin
-quiero definir si un producto requiere cocina o no
-para que el sistema refleje el flujo real del negocio.
+Como admin quiero definir si un producto requiere cocina o no para que el sistema refleje el flujo real del negocio.
 
 ### HU-02 — Mesera crea pedido mixto
 
-Como mesera
-quiero que un pedido con productos listos y productos de cocina se procese correctamente
-para entregar de inmediato lo que ya está disponible sin perder trazabilidad.
+Como mesera quiero que un pedido con productos listos y productos de cocina se procese correctamente para entregar de inmediato lo que ya está disponible sin perder trazabilidad.
 
 ### HU-03 — Cocina ve solo su trabajo real
 
-Como cocina
-quiero ver únicamente los ítems que requieren preparación
-para evitar ruido operativo.
+Como cocina quiero ver únicamente los ítems que requieren preparación para evitar ruido operativo.
 
 ### HU-04 — Mesera registra entrega parcial
 
-Como mesera
-quiero marcar ítems específicos como entregados
-para reflejar la entrega real al cliente.
+Como mesera quiero marcar ítems específicos como entregados para reflejar la entrega real al cliente.
 
 ### HU-05 — Caja cobra solo entrega total
 
-Como caja
-quiero cobrar solo pedidos totalmente entregados
-para mantener consistencia operativa y contable.
+Como caja quiero cobrar solo pedidos totalmente entregados para mantener consistencia operativa y contable.
 
 ### HU-06 — Administración analiza métricas separadas
 
-Como administrador
-quiero distinguir productos listos vs productos con cocina
-para analizar mejor la operación.
+Como administrador quiero distinguir productos listos vs productos con cocina para analizar mejor la operación.
 
 ———
 
@@ -617,9 +580,7 @@ Dado un pedido completamente entregado, cuando caja cobra, entonces el pedido pa
 5. Crear funciones puras de derivación
    - ejemplo:
 
-   deriveOrderStatus(items)
-   isItemReadyForDelivery(item)
-   canOrderBePaid(order, items)
+   deriveOrderStatus(items) isItemReadyForDelivery(item) canOrderBePaid(order, items)
 
 ———
 

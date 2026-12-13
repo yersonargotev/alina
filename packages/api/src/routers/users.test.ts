@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, mock } from "bun:test";
+
 import { TRPCError } from "@trpc/server";
 
 // ── Mock state ──────────────────────────────────────────────────────────
@@ -8,8 +9,10 @@ let mockQueryResults: Record<string, unknown> = {};
 const mockDb = {
   query: {
     user: {
-      findMany: mock(async () => mockQueryResults.userMany ?? []),
-      findFirst: mock(async () => mockQueryResults.userFirst ?? null),
+      findMany: mock(() => Promise.resolve(mockQueryResults.userMany ?? [])),
+      findFirst: mock(() =>
+        Promise.resolve(mockQueryResults.userFirst ?? null)
+      ),
     },
   },
 };
@@ -39,14 +42,13 @@ const { t } = await import("../index");
 
 // ── Helpers ──────────────────────────────────────────────────────────────
 
-const createCaller = (role: string, userId = "user-1") => {
-  return t.createCallerFactory(t.router({ users: usersRouter }))({
+const createCaller = (role: string, userId = "user-1") =>
+  t.createCallerFactory(t.router({ users: usersRouter }))({
     session: {
       user: { id: userId, role },
       session: { id: "sess-1" } as never,
     },
   } as never);
-};
 
 beforeEach(() => {
   mockQueryResults = {};

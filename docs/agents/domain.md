@@ -4,12 +4,9 @@
 
 This repo uses a single-context layout across its apps and packages.
 
-Read `CONTEXT.md` at the repo root and the ADRs in `docs/adr/` that
-touch the area being explored.
+Read `CONTEXT.md` at the repo root and the ADRs in `docs/adr/` that touch the area being explored.
 
-If a referenced document is absent, proceed silently. Domain documents
-are created lazily through the domain-modeling skill when terminology
-or decisions are resolved.
+If a referenced document is absent, proceed silently. Domain documents are created lazily through the domain-modeling skill when terminology or decisions are resolved.
 
 ## File structure
 
@@ -18,13 +15,10 @@ or decisions are resolved.
 
 ## Use the glossary's vocabulary
 
-Use terms as defined in `CONTEXT.md` when naming domain concepts in
-issues, proposals, hypotheses, tests, and code.
+Use terms as defined in `CONTEXT.md` when naming domain concepts in issues, proposals, hypotheses, tests, and code.
 
-If a needed concept is absent, reconsider whether it belongs to the
-domain or note the gap for domain-modeling.
+If a needed concept is absent, reconsider whether it belongs to the domain or note the gap for domain-modeling.
 
 ## Flag ADR conflicts
 
-Explicitly identify any conflict with an existing ADR and explain
-why reopening the decision may be appropriate.
+Explicitly identify any conflict with an existing ADR and explain why reopening the decision may be appropriate.

@@ -9,9 +9,9 @@
 
 import { describe, expect, it } from "bun:test";
 import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import path from "node:path";
 
-const SOURCE_PATH = resolve(import.meta.dir, "route.tsx");
+const SOURCE_PATH = path.resolve(import.meta.dir, "route.tsx");
 const source = readFileSync(SOURCE_PATH, "utf-8");
 
 // Top-level regex constants (required by useTopLevelRegex rule)
@@ -22,7 +22,7 @@ const BARE_GAP2_RE = /(?<!lg:)gap-2/;
 const NAV_LINK_CLASS_PX2_RE = /inline-flex items-center[^"'`]*px-2/;
 const NAV_LINK_CLASS_LG_PX3_RE = /inline-flex items-center[^"'`]*lg:px-3/;
 const NAV_LINK_CLASS_EXTRACT_RE =
-  /const navLinkClass\s*=\s*["'`]([^"'`]+)["'`]/;
+  /const navLinkClass\s*=\s*["'`](?<classes>[^"'`]+)["'`]/;
 const BARE_PX3_RE = /(?<!lg:)px-3/;
 const HIDDEN_LG_INLINE_RE = /hidden md:inline/;
 const TITLE_LINK_LABEL_RE = /title=\{link\.label\}/;
@@ -32,7 +32,8 @@ const LINK_LABEL_JSX_RE = /\{link\.label\}/;
 const ACTIVE_PROPS_RE = /activeProps.*bg-accent text-accent-foreground/;
 const DESKTOP_NAV_BLOCK_RE =
   /\{\/\* Desktop nav \*\/\}[\s\S]*?\{\/\* Right side/;
-const ACTIVE_CLASS_EXTRACT_RE = /activeProps.*className:\s*["'`]([^"'`]+)["'`]/;
+const ACTIVE_CLASS_EXTRACT_RE =
+  /activeProps.*className:\s*["'`](?<classes>[^"'`]+)["'`]/;
 
 // ---------------------------------------------------------------------------
 // T1.1 — Nav container gap: must have `gap-1 lg:gap-2`, NOT bare `gap-2`

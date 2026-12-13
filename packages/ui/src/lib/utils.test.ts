@@ -22,13 +22,13 @@ describe("formatPrice", () => {
   });
 });
 
-describe("getElapsedTime", () => {
-  const minutesAgo = (minutes: number): Date => {
-    const d = new Date();
-    d.setMinutes(d.getMinutes() - minutes);
-    return d;
-  };
+const minutesAgo = (minutes: number): Date => {
+  const d = new Date();
+  d.setMinutes(d.getMinutes() - minutes);
+  return d;
+};
 
+describe("getElapsedTime", () => {
   it("S9 — returns minutes format for 25 minutes", () => {
     expect(getElapsedTime(minutesAgo(25))).toBe("25 min");
   });

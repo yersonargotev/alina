@@ -58,7 +58,7 @@ function offeringOutOfStock(
   if (allowUncoveredDemand || product.inventoryPolicy === "untracked") {
     return false;
   }
-  if (product.availableUnits == null) {
+  if (product.availableUnits === null || product.availableUnits === undefined) {
     return product.stockCount !== null && product.stockCount <= 0;
   }
   return BigInt(product.availableUnits) === 0n;
@@ -115,7 +115,7 @@ function ProductCardActions({
       >
         <Minus aria-hidden="true" className="size-3" />
       </Button>
-      <span className="min-w-[2ch] text-center font-medium text-sm">
+      <span className="min-w-[2ch] text-center text-sm font-medium">
         {quantity}
       </span>
       <Button
@@ -139,7 +139,7 @@ function StockBadge({ product }: { product: ProductData }) {
   ) {
     return <Badge variant="destructive">Receta inválida</Badge>;
   }
-  if (product.availableUnits != null) {
+  if (product.availableUnits !== null && product.availableUnits !== undefined) {
     return (
       <Badge variant="secondary">Disponibles: {product.availableUnits}</Badge>
     );
@@ -216,11 +216,11 @@ export function ProductSelector({
       <div className="relative">
         <Search
           aria-hidden="true"
-          className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+          className="text-muted-foreground absolute top-1/2 left-3 size-4 -translate-y-1/2"
         />
         <input
           aria-label="Buscar productos"
-          className="h-9 w-full rounded-md border border-input bg-background px-3 py-1 pl-9 text-sm shadow-sm transition-colors placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+          className="border-input bg-background placeholder:text-muted-foreground focus-visible:ring-ring h-9 w-full rounded-md border px-3 py-1 pl-9 text-sm shadow-sm transition-colors focus-visible:ring-1 focus-visible:outline-none"
           onChange={(e) => setSearchQuery(e.target.value)}
           placeholder="Buscar producto..."
           type="search"
@@ -229,7 +229,7 @@ export function ProductSelector({
       </div>
 
       {filteredCategories.length === 0 ? (
-        <p className="py-8 text-center text-muted-foreground text-sm">
+        <p className="text-muted-foreground py-8 text-center text-sm">
           No se encontraron productos
         </p>
       ) : (
@@ -253,7 +253,7 @@ export function ProductSelector({
 
           {filteredCategories.map((category) => (
             <TabsContent key={category.id} value={category.id}>
-              <div className="grid @lg:grid-cols-4 @md:grid-cols-3 @sm:grid-cols-2 grid-cols-2 gap-2">
+              <div className="grid grid-cols-2 gap-2 @sm:grid-cols-2 @md:grid-cols-3 @lg:grid-cols-4">
                 {category.products.map((product) => {
                   const quantity = selectedMap.get(product.id) ?? 0;
                   const isOutOfStock = offeringOutOfStock(
@@ -268,7 +268,7 @@ export function ProductSelector({
                       className={cn(
                         "flex flex-col gap-1.5 rounded-lg border p-3 transition-colors",
                         isDisabled
-                          ? "cursor-not-allowed border-muted bg-muted/50 opacity-50"
+                          ? "border-muted bg-muted/50 cursor-not-allowed opacity-50"
                           : "border-border bg-card hover:border-primary/30",
                         quantity > 0 &&
                           !isDisabled &&
@@ -277,7 +277,7 @@ export function ProductSelector({
                       key={product.id}
                     >
                       <div className="flex items-start justify-between gap-1">
-                        <span className="line-clamp-2 font-medium text-sm leading-tight">
+                        <span className="line-clamp-2 text-sm leading-tight font-medium">
                           {product.name}
                         </span>
                         <div className="flex shrink-0 items-center gap-1">
@@ -290,7 +290,7 @@ export function ProductSelector({
                         </div>
                       </div>
 
-                      <span className="font-semibold text-muted-foreground text-xs">
+                      <span className="text-muted-foreground text-xs font-semibold">
                         ${formatPrice(product.price)}
                       </span>
 

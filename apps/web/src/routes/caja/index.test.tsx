@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, mock } from "bun:test";
+
 import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import React from "react";
 
@@ -8,7 +9,7 @@ interface CajaTestOrderItem {
   deliveryStatus: string;
   fulfillmentMode: string;
   id: string;
-  modifiers: Array<{ name: string; priceDelta: number }>;
+  modifiers: { name: string; priceDelta: number }[];
   notes: string | null;
   preparationStatus: string;
   product: {
@@ -59,8 +60,7 @@ const PARTIAL_DELIVERY_SUMMARY_RE =
 const store = new Map<string, unknown>();
 const listeners = new Map<string, Set<() => void>>();
 const invalidateCalls: string[] = [];
-const realtimeSubscriptions: Array<{ callback: () => void; table: string }> =
-  [];
+const realtimeSubscriptions: { callback: () => void; table: string }[] = [];
 const mutationBehaviors: Record<MutationKind, "error" | "success"> = {
   markItemsDelivered: "success",
   processPayment: "success",
@@ -83,8 +83,8 @@ const notify = (key: string) => {
   if (!callbacks) {
     return;
   }
-  for (const callback of callbacks) {
-    callback();
+  for (const listener of callbacks) {
+    listener();
   }
 };
 
@@ -164,7 +164,7 @@ beforeEach(async () => {
   mock.module("@/components/receipt/use-print-receipt", () => ({
     ReceiptPrintProvider: ({ children }: { children: React.ReactNode }) =>
       children,
-    usePrintReceipt: () => () => undefined,
+    usePrintReceipt: () => () => {},
   }));
 
   mock.module("@/utils/trpc", () => ({
@@ -221,19 +221,18 @@ beforeEach(async () => {
       ) => void;
     }) => ({
       isPending: false,
-      mutate: (payload: unknown) => {
-        return Promise.resolve(options.onMutate?.(payload)).then((context) => {
-          const kind = options.__kind ?? "processPayment";
-          const behavior = mutationBehaviors[kind];
-          setTimeout(() => {
-            if (behavior === "error") {
-              options.onError?.(new Error("falló"), payload, context);
-            } else {
-              options.onSuccess?.({}, payload, context);
-            }
-            options.onSettled?.();
-          }, 0);
-        });
+      mutate: async (payload: unknown) => {
+        const context = await options.onMutate?.(payload);
+        const kind = options.__kind ?? "processPayment";
+        const behavior = mutationBehaviors[kind];
+        setTimeout(() => {
+          if (behavior === "error") {
+            options.onError?.(new Error("falló"), payload, context);
+          } else {
+            options.onSuccess?.({}, payload, context);
+          }
+          options.onSettled?.();
+        }, 0);
       },
     }),
     useQuery: (options: { queryKey: readonly unknown[] }) => {
@@ -251,7 +250,7 @@ beforeEach(async () => {
       };
     },
     useQueryClient: () => ({
-      cancelQueries: async () => undefined,
+      cancelQueries: async () => {},
       getQueryData: <TData,>(queryKey: readonly unknown[]) =>
         store.get(keyToString(queryKey)) as TData | undefined,
       invalidateQueries: ({ queryKey }: { queryKey: readonly unknown[] }) => {

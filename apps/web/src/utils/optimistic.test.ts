@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from "bun:test";
+
 import { QueryClient } from "@tanstack/react-query";
 
 import {
@@ -35,7 +36,7 @@ describe("createOptimisticHandlers", () => {
   it("ESC-8: onMutate aplica el updater y retorna previousData", async () => {
     queryClient.setQueryData(TEST_KEY, ["a"]);
 
-    const { onMutate } = createOptimisticHandlers<string[], void>({
+    const { onMutate } = createOptimisticHandlers<string[], undefined>({
       queryClient,
       queryKey: TEST_KEY,
       updater: (old, _vars) => [...old, "b"],
@@ -50,7 +51,7 @@ describe("createOptimisticHandlers", () => {
   it("ESC-9: onError restaura el snapshot anterior", () => {
     queryClient.setQueryData(TEST_KEY, ["a", "b"]);
 
-    const { onError } = createOptimisticHandlers<string[], void>({
+    const { onError } = createOptimisticHandlers<string[], undefined>({
       queryClient,
       queryKey: TEST_KEY,
       updater: (old, _vars) => old,
@@ -64,7 +65,7 @@ describe("createOptimisticHandlers", () => {
   it("ESC-10: onError con context undefined no modifica la caché ni lanza", () => {
     queryClient.setQueryData(TEST_KEY, ["a"]);
 
-    const { onError } = createOptimisticHandlers<string[], void>({
+    const { onError } = createOptimisticHandlers<string[], undefined>({
       queryClient,
       queryKey: TEST_KEY,
       updater: (old, _vars) => old,
@@ -79,7 +80,7 @@ describe("createOptimisticHandlers", () => {
   it("ESC-11: onSettled invalida la query (la marca como stale)", () => {
     queryClient.setQueryData(TEST_KEY, ["a"]);
 
-    const { onSettled } = createOptimisticHandlers<string[], void>({
+    const { onSettled } = createOptimisticHandlers<string[], undefined>({
       queryClient,
       queryKey: TEST_KEY,
       updater: (old, _vars) => old,
@@ -100,7 +101,7 @@ describe("createMultiKeyOptimisticHandlers", () => {
     queryClient.setQueryData(TEST_KEY, ["a"]);
     queryClient.setQueryData(TEST_KEY_2, ["x"]);
 
-    const { onMutate } = createMultiKeyOptimisticHandlers<void>([
+    const { onMutate } = createMultiKeyOptimisticHandlers<undefined>([
       {
         queryClient,
         queryKey: TEST_KEY,
@@ -125,7 +126,7 @@ describe("createMultiKeyOptimisticHandlers", () => {
     queryClient.setQueryData(TEST_KEY, ["a", "b"]);
     queryClient.setQueryData(TEST_KEY_2, ["x", "y"]);
 
-    const { onError } = createMultiKeyOptimisticHandlers<void>([
+    const { onError } = createMultiKeyOptimisticHandlers<undefined>([
       {
         queryClient,
         queryKey: TEST_KEY,
@@ -152,7 +153,7 @@ describe("createMultiKeyOptimisticHandlers", () => {
   it("ESC-14: onError con context undefined hace early return sin lanzar", () => {
     queryClient.setQueryData(TEST_KEY, ["a"]);
 
-    const { onError } = createMultiKeyOptimisticHandlers<void>([
+    const { onError } = createMultiKeyOptimisticHandlers<undefined>([
       {
         queryClient,
         queryKey: TEST_KEY,

@@ -197,7 +197,7 @@ test("option extras, removals and substitutions aggregate shared demand", async 
     { itemId: cup.id, quantity: "3.000000" },
     { itemId: milk.id, quantity: "400.000000" },
     { itemId: oat.id, quantity: "100.000000" },
-  ].sort((left, right) => left.itemId.localeCompare(right.itemId));
+  ].toSorted((left, right) => left.itemId.localeCompare(right.itemId));
   expect(demand.demand).toEqual(expected);
 });
 

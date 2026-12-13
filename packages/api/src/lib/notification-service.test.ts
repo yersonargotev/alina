@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, mock } from "bun:test";
 
-let mockConfigs: Array<{ persisted: boolean; role: string }> = [];
-let mockUserSelections: Array<Array<{ id: string }>> = [];
+let mockConfigs: { persisted: boolean; role: string }[] = [];
+let mockUserSelections: { id: string }[][] = [];
 let insertedNotifications: unknown[] = [];
 
 const mockDb = {
@@ -9,18 +9,14 @@ const mockDb = {
     if (selection) {
       return {
         from: mock(() => ({
-          where: mock(() => {
-            return mockUserSelections.shift() ?? [];
-          }),
+          where: mock(() => mockUserSelections.shift() ?? []),
         })),
       };
     }
 
     return {
       from: mock(() => ({
-        where: mock(() => {
-          return mockConfigs;
-        }),
+        where: mock(() => mockConfigs),
       })),
     };
   }),

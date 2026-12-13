@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, mock } from "bun:test";
+
 import { TRPCError } from "@trpc/server";
 
 /**
@@ -17,7 +18,7 @@ let mockUpdateValues: unknown[] = [];
 let mockInsertValues: unknown[] = [];
 
 const createMockTx = () => ({
-  select: () => ({ from: async () => [] }),
+  select: () => ({ from: () => Promise.resolve([]) }),
   insert: mock(() => ({
     values: mock((vals: unknown) => {
       mockInsertValues.push(vals);
@@ -29,7 +30,9 @@ const createMockTx = () => ({
       mockUpdateValues.push(vals);
       return {
         where: mock(() => ({
-          returning: mock(async () => mockQueryResults.updateReturning ?? []),
+          returning: mock(() =>
+            Promise.resolve(mockQueryResults.updateReturning ?? [])
+          ),
         })),
       };
     }),
@@ -39,7 +42,9 @@ const createMockTx = () => ({
 const mockDb = {
   query: {
     modifierGroup: {
-      findMany: mock(async () => mockQueryResults.modifierGroupMany ?? []),
+      findMany: mock(() =>
+        Promise.resolve(mockQueryResults.modifierGroupMany ?? [])
+      ),
     },
   },
 };
@@ -492,7 +497,7 @@ describe("insertModifiersAndDecrementStock", () => {
     tx.update.mockImplementation(() => ({
       set: mock((vals: unknown) => {
         mockUpdateValues.push(vals);
-        updateCallCount++;
+        updateCallCount += 1;
         return {
           where: mock(() => ({
             returning: mock(() => {

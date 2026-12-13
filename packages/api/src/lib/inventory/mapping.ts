@@ -3,6 +3,7 @@ import { product, productStockMapping, stockItem } from "@alina/db/schema";
 import { TRPCError } from "@trpc/server";
 import { eq, sql } from "drizzle-orm";
 import { z } from "zod";
+
 import { loadUnresolvedOrders } from "./cutover";
 import {
   alreadyDebitedBlocker,
@@ -10,8 +11,8 @@ import {
   trackingOf,
 } from "./cutover-math";
 import { Exact, quantityInput, quantityString } from "./decimal";
-import type { InventoryTransaction } from "./operations";
 import { offeringPolicy } from "./recipes";
+import type { InventoryTransaction } from "./stock-item";
 
 export const mappingInput = z.object({
   productId: z.string().uuid(),

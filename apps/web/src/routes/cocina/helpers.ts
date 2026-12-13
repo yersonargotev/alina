@@ -42,16 +42,12 @@ export interface KitchenBoardOrder {
 }
 
 export const withKitchenBoardDefaults = (
-  orders: Array<
-    Omit<KitchenBoardOrder, "items"> & {
-      items: Array<
-        Omit<KitchenBoardItem, "recipeOutput" | "shortages"> & {
-          recipeOutput?: KitchenBoardItem["recipeOutput"];
-          shortages?: KitchenBoardItem["shortages"];
-        }
-      >;
-    }
-  >
+  orders: (Omit<KitchenBoardOrder, "items"> & {
+    items: (Omit<KitchenBoardItem, "recipeOutput" | "shortages"> & {
+      recipeOutput?: KitchenBoardItem["recipeOutput"];
+      shortages?: KitchenBoardItem["shortages"];
+    })[];
+  })[]
 ): KitchenBoardOrder[] =>
   orders.map((order) => ({
     ...order,

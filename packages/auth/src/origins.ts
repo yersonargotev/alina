@@ -18,17 +18,12 @@ const parseCsvList = (value?: string) => {
     .filter((entry) => entry.length > 0);
 };
 
-const unique = (values: readonly string[]) => {
-  return [...new Set(values)];
-};
+const unique = (values: readonly string[]) => [...new Set(values)];
 
-export const getBetterAuthAllowedHosts = (value?: string) => {
-  return unique([...LOCAL_ALLOWED_HOSTS, ...parseCsvList(value)]);
-};
+export const getBetterAuthAllowedHosts = (value?: string) =>
+  unique([...LOCAL_ALLOWED_HOSTS, ...parseCsvList(value)]);
 
 export const getBetterAuthTrustedOrigins = (
   corsOrigin: string,
   value?: string
-) => {
-  return unique([corsOrigin, ...LOCAL_TRUSTED_ORIGINS, ...parseCsvList(value)]);
-};
+) => unique([corsOrigin, ...LOCAL_TRUSTED_ORIGINS, ...parseCsvList(value)]);

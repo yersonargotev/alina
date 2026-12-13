@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, mock } from "bun:test";
+
 import { TRPCError } from "@trpc/server";
 
 let mockQueryResults: Record<string, unknown> = {};
@@ -85,16 +86,13 @@ mock.module("@alina/db/schema", () => ({
 const { notificationsRouter } = await import("./notifications");
 const { t } = await import("../index");
 
-const createCaller = (userId: string) => {
-  return t.createCallerFactory(
-    t.router({ notifications: notificationsRouter })
-  )({
+const createCaller = (userId: string) =>
+  t.createCallerFactory(t.router({ notifications: notificationsRouter }))({
     session: {
       user: { id: userId, role: "mesera" },
       session: { id: "sess-1" } as never,
     },
   } as never);
-};
 
 beforeEach(() => {
   mockQueryResults = {};

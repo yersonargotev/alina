@@ -1,12 +1,48 @@
+import type { AppRouter } from "@alina/api/routers/index";
 import { Button } from "@alina/ui/components/button";
 import { FieldGroup } from "@alina/ui/components/field";
 import { ResponsiveDialog } from "@alina/ui/components/responsive-dialog";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { inferRouterOutputs } from "@trpc/server";
 import { useState } from "react";
 import { toast } from "sonner";
+
 import { ChoiceField, TextField } from "@/components/inventory/fields";
 import { useTRPC } from "@/utils/trpc";
 import { useOperationId } from "@/utils/use-operation-id";
+
+type ActivationPreview =
+  inferRouterOutputs<AppRouter>["inventory"]["activationPreview"];
+
+function ActivationPreviewDetails({ preview }: { preview: ActivationPreview }) {
+  return (
+    <>
+      <p className="text-muted-foreground text-sm">
+        Contador anterior: {preview.legacyStockCount ?? "sin seguimiento"}.
+        Disponibilidad manual:{" "}
+        {preview.isAvailable ? "activada" : "desactivada"}. La activación no
+        copia ese contador a las existencias físicas.
+      </p>
+      {preview.notes.length ? (
+        <ul className="text-muted-foreground flex list-disc flex-col gap-2 pl-5 text-sm">
+          {preview.notes.map((note) => (
+            <li key={note}>{note}</li>
+          ))}
+        </ul>
+      ) : null}
+      {preview.blockers.length ? (
+        <ul
+          aria-label="Requisitos pendientes"
+          className="flex list-disc flex-col gap-2 pl-5"
+        >
+          {preview.blockers.map((blocker) => (
+            <li key={blocker}>{blocker}</li>
+          ))}
+        </ul>
+      ) : null}
+    </>
+  );
+}
 
 export function StockMappingDialog({
   product,
@@ -90,7 +126,7 @@ export function StockMappingDialog({
           conserva.
         </p>
         {items.isPending || (itemId && preview.isPending) ? (
-          <p role="status">Comprobando requisitos…</p>
+          <output className="block">Comprobando requisitos…</output>
         ) : null}
         {items.error || preview.error || activate.error ? (
           <p role="alert">
@@ -100,29 +136,7 @@ export function StockMappingDialog({
           </p>
         ) : null}
         {preview.data ? (
-          <p className="text-muted-foreground text-sm">
-            Contador anterior:{" "}
-            {preview.data.legacyStockCount ?? "sin seguimiento"}. Disponibilidad
-            manual: {preview.data.isAvailable ? "activada" : "desactivada"}. La
-            activación no copia ese contador a las existencias físicas.
-          </p>
-        ) : null}
-        {preview.data?.notes.length ? (
-          <ul className="flex list-disc flex-col gap-2 pl-5 text-muted-foreground text-sm">
-            {preview.data.notes.map((note) => (
-              <li key={note}>{note}</li>
-            ))}
-          </ul>
-        ) : null}
-        {preview.data?.blockers.length ? (
-          <ul
-            aria-label="Requisitos pendientes"
-            className="flex list-disc flex-col gap-2 pl-5"
-          >
-            {preview.data.blockers.map((blocker) => (
-              <li key={blocker}>{blocker}</li>
-            ))}
-          </ul>
+          <ActivationPreviewDetails preview={preview.data} />
         ) : null}
         <Button
           disabled={

@@ -9,11 +9,12 @@ import { adminProcedure, anyRoleProcedure } from "../middleware/rbac";
 
 export const categoriesRouter = router({
   /** List all categories ordered by sortOrder */
-  list: anyRoleProcedure.query(async () => {
-    return await db.query.category.findMany({
-      orderBy: (cat, { asc }) => [asc(cat.sortOrder)],
-    });
-  }),
+  list: anyRoleProcedure.query(
+    async () =>
+      await db.query.category.findMany({
+        orderBy: (cat, { asc }) => [asc(cat.sortOrder)],
+      })
+  ),
 
   /** Create a new category (admin only) */
   create: adminProcedure

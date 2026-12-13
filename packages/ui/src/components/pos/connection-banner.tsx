@@ -42,7 +42,7 @@ export function ConnectionBanner() {
 
   return (
     <div
-      className={`flex items-center justify-center gap-2 border-b px-4 py-1.5 font-medium text-xs ${current.className}`}
+      className={`flex items-center justify-center gap-2 border-b px-4 py-1.5 text-xs font-medium ${current.className}`}
       role="alert"
     >
       <Icon

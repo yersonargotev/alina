@@ -45,7 +45,7 @@ function SheetOverlay({ className, ...props }: DrawerPrimitive.Backdrop.Props) {
   return (
     <DrawerPrimitive.Backdrop
       className={cn(
-        "data-open:fade-in-0 data-closed:fade-out-0 fixed inset-0 isolate z-50 bg-black/10 duration-100 data-closed:animate-out data-open:animate-in supports-backdrop-filter:backdrop-blur-xs",
+        "data-open:fade-in-0 data-closed:fade-out-0 data-closed:animate-out data-open:animate-in fixed inset-0 isolate z-50 bg-black/10 duration-100 supports-backdrop-filter:backdrop-blur-xs",
         className
       )}
       data-slot="sheet-overlay"
@@ -78,7 +78,7 @@ function SheetContent({
       <SheetOverlay />
       <DrawerPrimitive.Popup
         className={cn(
-          "fixed z-50 flex flex-col gap-4 bg-background p-4 text-xs/relaxed outline-none ring-1 ring-foreground/10 duration-200 data-closed:animate-out data-open:animate-in",
+          "bg-background ring-foreground/10 data-closed:animate-out data-open:animate-in fixed z-50 flex flex-col gap-4 p-4 text-xs/relaxed ring-1 duration-200 outline-none",
           sideClasses[side],
           className
         )}
@@ -132,7 +132,7 @@ function SheetFooter({ className, ...props }: React.ComponentProps<"div">) {
 function SheetTitle({ className, ...props }: DrawerPrimitive.Title.Props) {
   return (
     <DrawerPrimitive.Title
-      className={cn("font-medium text-sm", className)}
+      className={cn("text-sm font-medium", className)}
       data-slot="sheet-title"
       {...props}
     />

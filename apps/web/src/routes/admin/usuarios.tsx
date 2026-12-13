@@ -113,7 +113,7 @@ function AdminUsuarios() {
   return (
     <div className="p-3 md:p-4">
       <div className="mb-3 flex items-center justify-between md:mb-4">
-        <h1 className="font-bold text-lg md:text-xl">Usuarios</h1>
+        <h1 className="text-lg font-bold md:text-xl">Usuarios</h1>
         <Button onClick={() => setDialog({ type: "create" })} size="sm">
           <Plus aria-hidden="true" className="mr-1 size-4" />
           Crear Usuario
@@ -121,7 +121,7 @@ function AdminUsuarios() {
       </div>
 
       {users.length === 0 ? (
-        <p className="py-8 text-center text-muted-foreground text-sm">
+        <p className="text-muted-foreground py-8 text-center text-sm">
           No hay usuarios registrados
         </p>
       ) : (
@@ -402,18 +402,18 @@ function UserCard({
         </div>
       </CardHeader>
       <CardContent>
-        <p className="mb-1 text-muted-foreground text-xs">{user.email}</p>
-        <p className="mb-3 text-muted-foreground text-xs">
+        <p className="text-muted-foreground mb-1 text-xs">{user.email}</p>
+        <p className="text-muted-foreground mb-3 text-xs">
           Registrado: {formattedDate}
         </p>
 
         {isBanned && user.banReason ? (
-          <p className="mb-1 text-muted-foreground text-xs italic">
+          <p className="text-muted-foreground mb-1 text-xs italic">
             Razón: {user.banReason}
           </p>
         ) : null}
         {isBanned && user.banExpires ? (
-          <p className="mb-3 text-muted-foreground text-xs italic">
+          <p className="text-muted-foreground mb-3 text-xs italic">
             Expira:{" "}
             {new Date(user.banExpires).toLocaleDateString("es-EC", {
               year: "numeric",
@@ -426,7 +426,7 @@ function UserCard({
         ) : null}
 
         <div className="grid gap-1.5">
-          <label className="font-medium text-xs" htmlFor={`role-${user.id}`}>
+          <label className="text-xs font-medium" htmlFor={`role-${user.id}`}>
             Cambiar rol
           </label>
           <Select

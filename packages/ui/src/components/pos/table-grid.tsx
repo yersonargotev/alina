@@ -57,24 +57,24 @@ function TableCard({ table, isSelected, onSelect }: TableCardProps) {
       aria-pressed={isSelected}
       className={cn(
         "flex min-h-11 flex-col items-center gap-2 rounded-lg border-2 p-4 transition-all",
-        "hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
+        "focus-visible:ring-ring hover:shadow-md focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none",
         isFree
           ? "border-green-500/40 bg-green-500/10 hover:border-green-500/60 dark:bg-green-500/5"
           : "border-amber-500/40 bg-amber-500/10 hover:border-amber-500/60 dark:bg-amber-500/5",
         isSelected &&
-          "ring-2 ring-blue-500 ring-offset-2 ring-offset-background"
+          "ring-offset-background ring-2 ring-blue-500 ring-offset-2"
       )}
       onClick={onSelect}
       type="button"
     >
-      <span className="font-bold text-2xl">{table.number}</span>
+      <span className="text-2xl font-bold">{table.number}</span>
 
-      <span className="line-clamp-1 text-muted-foreground text-xs">
+      <span className="text-muted-foreground line-clamp-1 text-xs">
         {table.label ?? `Mesa ${table.number}`}
       </span>
 
       {table.capacity ? (
-        <div className="flex items-center gap-1 text-muted-foreground text-xs">
+        <div className="text-muted-foreground flex items-center gap-1 text-xs">
           <Users aria-hidden="true" className="size-3" />
           <span>{table.capacity}</span>
         </div>
@@ -82,7 +82,7 @@ function TableCard({ table, isSelected, onSelect }: TableCardProps) {
 
       <span
         className={cn(
-          "rounded-full px-2 py-0.5 font-medium text-xs",
+          "rounded-full px-2 py-0.5 text-xs font-medium",
           isFree
             ? "bg-green-500/20 text-green-700 dark:text-green-400"
             : "bg-amber-500/20 text-amber-700 dark:text-amber-400"
@@ -107,7 +107,7 @@ export function TableGrid({
 }: TableGridProps) {
   if (tables.length === 0) {
     return (
-      <p className="py-8 text-center text-muted-foreground text-sm">
+      <p className="text-muted-foreground py-8 text-center text-sm">
         No hay mesas configuradas
       </p>
     );
@@ -116,7 +116,7 @@ export function TableGrid({
   return (
     <div
       className={cn(
-        "@container grid @lg:grid-cols-5 @md:grid-cols-4 @sm:grid-cols-3 grid-cols-2 gap-3",
+        "@container grid grid-cols-2 gap-3 @sm:grid-cols-3 @md:grid-cols-4 @lg:grid-cols-5",
         className
       )}
     >

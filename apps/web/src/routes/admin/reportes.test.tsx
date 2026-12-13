@@ -3,12 +3,11 @@ import { describe, expect, it } from "bun:test";
 import {
   CHART_COLORS,
   formatCurrency,
-  type HourlyRevenue,
   REPORT_TABS,
-  type TopProduct,
   transformHourlyData,
   transformTopProductsData,
 } from "./reportes.helpers";
+import type { HourlyRevenue, TopProduct } from "./reportes.helpers";
 
 const HOUR_LABEL_RE = /^\d{2}:\d{2}$/;
 const DOLLAR_RE = /^\$/;
@@ -62,7 +61,7 @@ describe("transformHourlyData — recharts integration", () => {
       { hour: 8, orderCount: 3, totalRevenue: 12_000 },
     ];
     const result = transformHourlyData(input);
-    const item = result[0];
+    const [item] = result;
     expect(item).toBeDefined();
     // recharts needs string keys matching the XAxis dataKey
     expect(typeof item?.hourLabel).toBe("string");
@@ -93,7 +92,7 @@ describe("transformTopProductsData — recharts integration", () => {
       },
     ];
     const result = transformTopProductsData(input);
-    const item = result[0];
+    const [item] = result;
     expect(item).toBeDefined();
     // recharts Bar components use these dataKey values
     expect(typeof item?.name).toBe("string");

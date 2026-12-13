@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+
 import { eq } from "drizzle-orm";
 
 if (!process.env.ALINA_PROCEDURE_TEST?.startsWith("alina-procedure-")) {
@@ -6,9 +7,8 @@ if (!process.env.ALINA_PROCEDURE_TEST?.startsWith("alina-procedure-")) {
 }
 
 const { db } = await import("@alina/db");
-const { inventoryCutoverEvent, product, user } = await import(
-  "@alina/db/schema"
-);
+const { inventoryCutoverEvent, product, user } =
+  await import("@alina/db/schema");
 const { appRouter } = await import("../src/routers");
 
 function required<T>(value: T | null | undefined): T {
@@ -152,12 +152,12 @@ async function receive(
   itemId: string,
   quantity: string,
   totalCost: string | null,
-  lots: Array<{
+  lots: {
     expiryDate: string | null;
     label: string;
     quantity: string;
     receivedDate: string;
-  }> = [],
+  }[] = [],
   source = "Apertura de corte"
 ) {
   await admin.inventory.receive({

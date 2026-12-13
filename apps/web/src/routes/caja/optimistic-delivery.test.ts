@@ -1,10 +1,10 @@
 import { describe, expect, it } from "bun:test";
 
 import {
-  type CajaOrder,
   optimisticallyDeliverItems,
   optimisticallyUndeliverItems,
 } from "./optimistic-delivery";
+import type { CajaOrder } from "./optimistic-delivery";
 
 const createOrder = (overrides: Partial<CajaOrder> = {}): CajaOrder => ({
   createdAt: "2026-04-04T00:00:00.000Z",

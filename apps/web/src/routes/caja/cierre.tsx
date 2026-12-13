@@ -16,12 +16,13 @@ import { useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { useTRPC } from "@/utils/trpc";
+
 import {
-  type DifferenceKind,
   differenceText,
   formatShiftDateTime,
   parseCashToCents,
 } from "./cierre.helpers";
+import type { DifferenceKind } from "./cierre.helpers";
 
 export const Route = createFileRoute("/caja/cierre")({
   component: CajaCierre,
@@ -128,7 +129,7 @@ function CajaCierre() {
   return (
     <div className="space-y-4 p-3 md:p-4">
       <div className="flex flex-col gap-1">
-        <h1 className="font-bold text-xl md:text-2xl">Cierre de caja</h1>
+        <h1 className="text-xl font-bold md:text-2xl">Cierre de caja</h1>
         <p className="text-muted-foreground text-sm">
           Turno actual, conteo de efectivo e historial de arqueos.
         </p>
@@ -193,11 +194,11 @@ function OpenShiftForm({ onOpened }: { onOpened: () => void }) {
       </CardHeader>
       <CardContent className="grid gap-3 sm:grid-cols-2">
         <div className="grid gap-1.5">
-          <label className="font-medium text-sm" htmlFor="cierre-opening-cash">
+          <label className="text-sm font-medium" htmlFor="cierre-opening-cash">
             Fondo inicial (efectivo en caja)
           </label>
           <input
-            className="h-10 rounded-md border bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="bg-background focus-visible:ring-ring h-10 rounded-md border px-3 text-sm focus-visible:ring-2 focus-visible:outline-none"
             id="cierre-opening-cash"
             inputMode="decimal"
             placeholder="0.00"
@@ -206,11 +207,11 @@ function OpenShiftForm({ onOpened }: { onOpened: () => void }) {
           />
         </div>
         <div className="grid gap-1.5">
-          <label className="font-medium text-sm" htmlFor="cierre-open-notes">
+          <label className="text-sm font-medium" htmlFor="cierre-open-notes">
             Notas (opcional)
           </label>
           <input
-            className="h-10 rounded-md border bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="bg-background focus-visible:ring-ring h-10 rounded-md border px-3 text-sm focus-visible:ring-2 focus-visible:outline-none"
             id="cierre-open-notes"
             placeholder="Ej. turno matutino"
             ref={notesRef}
@@ -244,6 +245,7 @@ function OpenShiftPanel({
   const [previewCents, setPreviewCents] = useState<number | null>(null);
 
   const closeShift = useMutation(
+    // oxlint-disable-next-line react/refs -- refs are only read inside the onSuccess callback, never during render
     trpc.cashShifts.close.mutationOptions({
       onSuccess: (result) => {
         const typed = result as { difference: number; kind: DifferenceKind };
@@ -315,7 +317,7 @@ function OpenShiftPanel({
             {stats.map((stat) => (
               <div className="rounded-md border px-3 py-2" key={stat.label}>
                 <dt className="text-muted-foreground text-xs">{stat.label}</dt>
-                <dd className="font-bold text-lg">
+                <dd className="text-lg font-bold">
                   ${formatPrice(stat.value)}
                 </dd>
               </div>
@@ -323,7 +325,7 @@ function OpenShiftPanel({
           </dl>
           <div className="mt-3 rounded-md bg-emerald-500/10 px-3 py-2 text-emerald-700 dark:text-emerald-400">
             <span className="text-xs">Efectivo esperado en caja</span>
-            <p className="font-bold text-2xl">
+            <p className="text-2xl font-bold">
               ${formatPrice(summary.expectedCash)}
             </p>
           </div>
@@ -336,11 +338,11 @@ function OpenShiftPanel({
         </CardHeader>
         <CardContent className="grid gap-3 sm:grid-cols-2">
           <div className="grid gap-1.5">
-            <label className="font-medium text-sm" htmlFor="cierre-counted">
+            <label className="text-sm font-medium" htmlFor="cierre-counted">
               Conteo de efectivo
             </label>
             <input
-              className="h-10 rounded-md border bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="bg-background focus-visible:ring-ring h-10 rounded-md border px-3 text-sm focus-visible:ring-2 focus-visible:outline-none"
               id="cierre-counted"
               inputMode="decimal"
               onChange={(e) =>
@@ -352,11 +354,11 @@ function OpenShiftPanel({
             />
           </div>
           <div className="grid gap-1.5">
-            <label className="font-medium text-sm" htmlFor="cierre-close-notes">
+            <label className="text-sm font-medium" htmlFor="cierre-close-notes">
               Notas de cierre (opcional)
             </label>
             <input
-              className="h-10 rounded-md border bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="bg-background focus-visible:ring-ring h-10 rounded-md border px-3 text-sm focus-visible:ring-2 focus-visible:outline-none"
               id="cierre-close-notes"
               placeholder="Ej. faltante por..."
               ref={notesRef}
@@ -366,7 +368,7 @@ function OpenShiftPanel({
           {previewKind ? (
             <div className="sm:col-span-2">
               <span
-                className={`inline-flex items-center rounded-full px-3 py-1 font-medium text-sm ${differenceBadgeClass(previewKind)}`}
+                className={`inline-flex items-center rounded-full px-3 py-1 text-sm font-medium ${differenceBadgeClass(previewKind)}`}
               >
                 {differenceText(previewKind)}
                 {previewDiff !== 0 && previewDiff !== null
@@ -400,7 +402,7 @@ function HistoryPanel({
   if (isLoading) {
     return (
       <Card>
-        <CardContent className="py-8 text-center text-muted-foreground text-sm">
+        <CardContent className="text-muted-foreground py-8 text-center text-sm">
           Cargando historial...
         </CardContent>
       </Card>
@@ -414,7 +416,7 @@ function HistoryPanel({
           <CardTitle className="text-base">Historial de cierres</CardTitle>
         </CardHeader>
         <CardContent>
-          <p className="py-4 text-center text-muted-foreground text-sm">
+          <p className="text-muted-foreground py-4 text-center text-sm">
             Aún no hay turnos cerrados.
           </p>
         </CardContent>
@@ -431,7 +433,7 @@ function HistoryPanel({
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
-              <tr className="border-b bg-muted/50">
+              <tr className="bg-muted/50 border-b">
                 <th className="px-4 py-3 text-left font-medium">Apertura</th>
                 <th className="px-4 py-3 text-left font-medium">Cierre</th>
                 <th className="px-4 py-3 text-right font-medium">Órdenes</th>
@@ -443,18 +445,18 @@ function HistoryPanel({
             <tbody>
               {entries.map(({ difference, kind, shift }) => (
                 <tr
-                  className="border-b transition-colors last:border-0 hover:bg-muted/30"
+                  className="hover:bg-muted/30 border-b transition-colors last:border-0"
                   key={shift.id}
                 >
                   <td className="px-4 py-3">
                     {formatShiftDateTime(shift.openedAt)}
-                    <span className="block text-muted-foreground text-xs">
+                    <span className="text-muted-foreground block text-xs">
                       {shift.openedBy?.name ?? "—"}
                     </span>
                   </td>
                   <td className="px-4 py-3">
                     {shift.closedAt ? formatShiftDateTime(shift.closedAt) : "—"}
-                    <span className="block text-muted-foreground text-xs">
+                    <span className="text-muted-foreground block text-xs">
                       {shift.closedBy?.name ?? "—"}
                     </span>
                   </td>
@@ -467,7 +469,7 @@ function HistoryPanel({
                   </td>
                   <td className="px-4 py-3 text-right">
                     <span
-                      className={`inline-flex items-center rounded-full px-2 py-0.5 font-medium text-xs ${differenceBadgeClass(kind)}`}
+                      className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${differenceBadgeClass(kind)}`}
                     >
                       {difference === 0
                         ? differenceText(kind)
@@ -480,7 +482,7 @@ function HistoryPanel({
           </table>
         </div>
         <Separator />
-        <p className="px-4 py-3 text-muted-foreground text-xs">
+        <p className="text-muted-foreground px-4 py-3 text-xs">
           El esperado se calcula como fondo inicial + ventas en efectivo del
           turno.
         </p>

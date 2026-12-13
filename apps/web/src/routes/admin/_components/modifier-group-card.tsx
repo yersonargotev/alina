@@ -81,7 +81,7 @@ export function ModifierGroupCard({
           ) : (
             <ChevronRight aria-hidden="true" className="size-4" />
           )}
-          <span className="font-medium text-sm">{group.name}</span>
+          <span className="text-sm font-medium">{group.name}</span>
           <Badge variant="secondary">{constraintLabel}</Badge>
         </div>
         <div className="flex items-center gap-1">
@@ -96,7 +96,7 @@ export function ModifierGroupCard({
             size="sm"
             variant="ghost"
           >
-            <Trash2 aria-hidden="true" className="size-3 text-destructive" />
+            <Trash2 aria-hidden="true" className="text-destructive size-3" />
           </Button>
         </div>
       </button>
@@ -104,7 +104,7 @@ export function ModifierGroupCard({
       {expanded ? (
         <div className="border-t px-3 py-2">
           {group.modifiers.length === 0 ? (
-            <p className="py-2 text-center text-muted-foreground text-xs">
+            <p className="text-muted-foreground py-2 text-center text-xs">
               Sin opciones
             </p>
           ) : (
@@ -136,7 +136,7 @@ export function ModifierGroupCard({
                   >
                     <Trash2
                       aria-hidden="true"
-                      className="size-3 text-destructive"
+                      className="text-destructive size-3"
                     />
                   </Button>
                 </li>

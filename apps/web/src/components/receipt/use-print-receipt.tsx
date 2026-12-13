@@ -1,11 +1,11 @@
 import {
   createContext,
-  type ReactNode,
   useCallback,
   useContext,
   useEffect,
   useState,
 } from "react";
+import type { ReactNode } from "react";
 import { createPortal } from "react-dom";
 
 import type { ReceiptOrder, ReceiptSettings } from "./receipt-ticket";
@@ -26,6 +26,14 @@ interface ReceiptPrintProviderProps {
   children: ReactNode;
 }
 
+function printThenClear(clear: () => void) {
+  try {
+    window.print();
+  } finally {
+    clear();
+  }
+}
+
 export function ReceiptPrintProvider({ children }: ReceiptPrintProviderProps) {
   const [payload, setPayload] = useState<PrintReceiptPayload | null>(null);
 
@@ -40,11 +48,7 @@ export function ReceiptPrintProvider({ children }: ReceiptPrintProviderProps) {
     // Wait one frame so the DOM reflects the new receipt before opening the
     // browser print dialog. Then clear so the portal unmounts on next paint.
     const rafId = requestAnimationFrame(() => {
-      try {
-        window.print();
-      } finally {
-        setPayload(null);
-      }
+      printThenClear(() => setPayload(null));
     });
     return () => cancelAnimationFrame(rafId);
   }, [payload]);

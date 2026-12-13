@@ -1,6 +1,5 @@
 import { sql } from "drizzle-orm";
 import {
-  type AnyPgColumn,
   boolean,
   date,
   index,
@@ -12,8 +11,8 @@ import {
   timestamp,
   uniqueIndex,
 } from "drizzle-orm/pg-core";
+import type { AnyPgColumn } from "drizzle-orm/pg-core";
 
-import { stockReservation } from "./direct-stock";
 import { orderItem } from "./orders";
 
 const quantity = (name: string) => numeric(name, { precision: 20, scale: 6 });
@@ -36,7 +35,9 @@ export const stockItem = pgTable("stock_item", {
   physicalQuantity: quantity("physical_quantity").notNull().default("0"),
   stockValue: money("stock_value").default("0"),
   averageCost: money("average_cost").default("0"),
-  revision: text("revision").notNull().default(sql`gen_random_uuid()::text`),
+  revision: text("revision")
+    .notNull()
+    .default(sql`gen_random_uuid()::text`),
   createdAt: timestamp("created_at", { withTimezone: true })
     .notNull()
     .defaultNow(),
@@ -170,6 +171,41 @@ export const stockCorrection = pgTable(
       .default(sql`clock_timestamp()`),
   },
   (table) => [index("stock_correction_item_idx").on(table.itemId)]
+).enableRLS();
+
+export const stockReservation = pgTable(
+  "stock_reservation",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    orderItemId: text("order_item_id")
+      .notNull()
+      .references(() => orderItem.id),
+    itemId: text("item_id")
+      .notNull()
+      .references(() => stockItem.id),
+    lotId: text("lot_id").references(() => stockLot.id),
+    quantity: numeric("quantity", { precision: 20, scale: 6 }).notNull(),
+    status: text("status")
+      .$type<"active" | "released" | "consumed" | "shortage">()
+      .notNull(),
+    actorId: text("actor_id").notNull(),
+    resolvedAt: timestamp("resolved_at", { withTimezone: true }),
+    resolvedBy: text("resolved_by"),
+    resolutionReason: text("resolution_reason"),
+    replacesReservationId: text("replaces_reservation_id").references(
+      (): AnyPgColumn => stockReservation.id
+    ),
+    plannedUseDate: date("planned_use_date", { mode: "string" }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    index("stock_reservation_item_idx").on(table.itemId),
+    index("stock_reservation_order_item_idx").on(table.orderItemId),
+  ]
 ).enableRLS();
 
 export const stockMovement = pgTable(

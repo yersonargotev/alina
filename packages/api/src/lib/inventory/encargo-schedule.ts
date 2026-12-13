@@ -6,10 +6,11 @@ import {
   orderItemRecipe,
   product,
   productStockMapping,
-  type stockItem,
 } from "@alina/db/schema";
+import type { stockItem } from "@alina/db/schema";
 import { TRPCError } from "@trpc/server";
 import { asc, eq, inArray } from "drizzle-orm";
+
 import { Exact, quantityString } from "./decimal";
 import { aggregateDemand, compatibilityIdentity } from "./demand";
 import {
@@ -19,7 +20,6 @@ import {
   lockEncargo,
   projectEncargoTx,
 } from "./encargos";
-import { type InventoryTransaction, lockStockItem } from "./operations";
 import {
   beginOrderOperation,
   previousOrderOperation,
@@ -35,13 +35,15 @@ import {
   lockOrder,
   repairCommitments,
 } from "./reservations";
-import {
-  type EncargoCompletePreparationInput,
-  type EncargoRecordProductionInput,
-  type EncargoRevalidateInput,
-  type EncargoScheduleInput,
-  type EncargoStartPreparationInput,
-  invalid,
+import { lockStockItem } from "./stock-item";
+import type { InventoryTransaction } from "./stock-item";
+import { invalid } from "./validation";
+import type {
+  EncargoCompletePreparationInput,
+  EncargoRecordProductionInput,
+  EncargoRevalidateInput,
+  EncargoScheduleInput,
+  EncargoStartPreparationInput,
 } from "./validation";
 
 function conflict(message: string): never {
@@ -75,7 +77,7 @@ export async function lockMappedItems(
   itemIds: string[]
 ) {
   const items = new Map<string, typeof stockItem.$inferSelect>();
-  for (const itemId of [...new Set(itemIds)].sort()) {
+  for (const itemId of [...new Set(itemIds)].toSorted()) {
     const item = await lockStockItem(tx, itemId);
     if (item.archived) {
       conflict("Artículo archivado");
@@ -287,7 +289,7 @@ async function finishSchedule(
   needsProduction: boolean,
   itemIds: string[]
 ) {
-  for (const itemId of [...new Set(itemIds)].sort()) {
+  for (const itemId of [...new Set(itemIds)].toSorted()) {
     await repairCommitments(tx, itemId, actorId);
   }
   const snapshot = await projectEncargoTx(tx, {
@@ -347,7 +349,7 @@ async function scheduleEncargoTx(
   if (replay.snapshot) {
     return replay.snapshot;
   }
-  const row = replay.row;
+  const { row } = replay;
   if (!row) {
     throw new Error("Encargo lock returned no row");
   }
@@ -389,7 +391,7 @@ async function scheduleEncargoTx(
       row.fulfillmentDate
     );
     reservedItemIds.push(...result.itemIds);
-    needsProduction = needsProduction || result.needsProduction;
+    needsProduction ||= result.needsProduction;
   }
   const snapshot = await finishSchedule(
     tx,
@@ -430,7 +432,7 @@ async function revalidateEncargoTx(
   if (replay.snapshot) {
     return replay.snapshot;
   }
-  const row = replay.row;
+  const { row } = replay;
   if (!row) {
     throw new Error("Encargo lock returned no row");
   }
@@ -446,13 +448,13 @@ async function revalidateEncargoTx(
   const offerings = await loadOfferings(tx, productIds);
   const mappings = await loadMappings(tx, productIds);
   const itemIds = await collectItemIds(tx, lines, offerings, mappings);
-  const productions = (await projectEncargoTx(tx, row)).productions;
+  const { productions } = await projectEncargoTx(tx, row);
   itemIds.push(
     ...productions
       .filter((entry) => entry.status === "completed")
       .map((entry) => entry.outputItemId)
   );
-  for (const itemId of [...new Set(itemIds)].sort()) {
+  for (const itemId of [...new Set(itemIds)].toSorted()) {
     await repairCommitments(tx, itemId, actorId);
   }
   const snapshot = await projectEncargoTx(tx, row);
@@ -522,7 +524,7 @@ async function assertLineCovered(
         .filter((entry) => entry.orderItemId === orderItemId)
         .map((entry) => entry.itemId)
     ),
-  ].sort();
+  ].toSorted();
   for (const itemId of itemIds) {
     await repairCommitments(tx, itemId, actorId);
   }
@@ -552,7 +554,7 @@ async function startEncargoPreparationTx(
   if (replay.snapshot) {
     return replay.snapshot;
   }
-  const row = replay.row;
+  const { row } = replay;
   if (!row) {
     throw new Error("Encargo lock returned no row");
   }
@@ -633,7 +635,7 @@ async function completeEncargoPreparationTx(
   if (replay.snapshot) {
     return replay.snapshot;
   }
-  const row = replay.row;
+  const { row } = replay;
   if (!row) {
     throw new Error("Encargo lock returned no row");
   }
@@ -687,7 +689,7 @@ async function recordEncargoProductionTx(
   if (replay.snapshot) {
     return replay.snapshot;
   }
-  const row = replay.row;
+  const { row } = replay;
   if (!row) {
     throw new Error("Encargo lock returned no row");
   }

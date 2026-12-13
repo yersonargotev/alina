@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, mock } from "bun:test";
+
 import { TRPCError } from "@trpc/server";
 
 // ── Mock state ──────────────────────────────────────────────────────────
@@ -8,19 +9,27 @@ let mockQueryResults: Record<string, unknown> = {};
 const mockDb = {
   query: {
     category: {
-      findMany: mock(async () => mockQueryResults.categoryMany ?? []),
-      findFirst: mock(async () => mockQueryResults.categoryFirst ?? null),
+      findMany: mock(() =>
+        Promise.resolve(mockQueryResults.categoryMany ?? [])
+      ),
+      findFirst: mock(() =>
+        Promise.resolve(mockQueryResults.categoryFirst ?? null)
+      ),
     },
   },
   insert: mock(() => ({
     values: mock(() => ({
-      returning: mock(async () => mockQueryResults.insertReturning ?? []),
+      returning: mock(() =>
+        Promise.resolve(mockQueryResults.insertReturning ?? [])
+      ),
     })),
   })),
   update: mock(() => ({
     set: mock(() => ({
       where: mock(() => ({
-        returning: mock(async () => mockQueryResults.updateReturning ?? []),
+        returning: mock(() =>
+          Promise.resolve(mockQueryResults.updateReturning ?? [])
+        ),
       })),
     })),
   })),
@@ -28,7 +37,7 @@ const mockDb = {
     const tx = {
       update: mock(() => ({
         set: mock(() => ({
-          where: mock(async () => undefined),
+          where: mock(async () => {}),
         })),
       })),
     };
@@ -58,14 +67,13 @@ const UUID = "a0000000-0000-1000-a000-000000000001";
 const UUID2 = "a0000000-0000-1000-a000-000000000002";
 const UUID3 = "a0000000-0000-1000-a000-000000000003";
 
-const createCaller = (role: string) => {
-  return t.createCallerFactory(t.router({ categories: categoriesRouter }))({
+const createCaller = (role: string) =>
+  t.createCallerFactory(t.router({ categories: categoriesRouter }))({
     session: {
       user: { id: "user-1", role },
       session: { id: "sess-1" } as never,
     },
   } as never);
-};
 
 beforeEach(() => {
   mockQueryResults = {};

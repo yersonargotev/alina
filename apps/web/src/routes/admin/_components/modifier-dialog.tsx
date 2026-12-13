@@ -5,10 +5,8 @@ import { ResponsiveDialog } from "@alina/ui/components/responsive-dialog";
 import { Separator } from "@alina/ui/components/separator";
 import { Plus } from "lucide-react";
 
-import {
-  ModifierGroupCard,
-  type ModifierGroupData,
-} from "./modifier-group-card";
+import { ModifierGroupCard } from "./modifier-group-card";
+import type { ModifierGroupData } from "./modifier-group-card";
 
 interface ModifierDialogProps {
   addingModifierToGroup: string | null;
@@ -82,7 +80,7 @@ export function ModifierDialog({
       <div className="grid gap-3">
         {/* Existing modifier groups */}
         {modifierGroups.length === 0 ? (
-          <p className="py-4 text-center text-muted-foreground text-sm">
+          <p className="text-muted-foreground py-4 text-center text-sm">
             No hay grupos de modificadores
           </p>
         ) : (
@@ -108,7 +106,7 @@ export function ModifierDialog({
 
         {/* Add new group form */}
         <Separator />
-        <p className="font-medium text-sm">Agregar grupo</p>
+        <p className="text-sm font-medium">Agregar grupo</p>
         <div className="grid gap-2">
           <Input
             onChange={(e) => onSetNewGroupName(e.target.value)}

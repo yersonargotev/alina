@@ -36,13 +36,12 @@ const formatTime = (dateValue: Date | string): string => {
 /**
  * Returns today's date formatted as YYYY-MM-DD.
  */
-const getTodayString = (): string => {
-  return new Date().toISOString().split("T")[0] ?? "";
-};
+const getTodayString = (): string =>
+  new Date().toISOString().split("T")[0] ?? "";
 
 interface HistoryOrderItem {
   id: string;
-  modifiers: Array<{ name: string; priceDelta: number }>;
+  modifiers: { name: string; priceDelta: number }[];
   product: {
     name: string;
   };
@@ -142,16 +141,16 @@ function CajaHistorial() {
   return (
     <div className="p-3 md:p-4">
       <div className="mb-3 flex items-center justify-between md:mb-4">
-        <h1 className="font-bold text-xl">Historial</h1>
+        <h1 className="text-xl font-bold">Historial</h1>
 
         {/* Date picker */}
         <div className="flex items-center gap-2">
           <Calendar
             aria-hidden="true"
-            className="size-4 text-muted-foreground"
+            className="text-muted-foreground size-4"
           />
           <input
-            className="min-h-11 rounded-md border bg-background px-3 py-1.5 text-sm"
+            className="bg-background min-h-11 rounded-md border px-3 py-1.5 text-sm"
             onChange={(e) => handleDateChange(e.target.value)}
             type="date"
             value={selectedDate}
@@ -165,14 +164,14 @@ function CajaHistorial() {
           <Card>
             <CardContent className="pt-4">
               <p className="text-muted-foreground text-xs">Total pedidos</p>
-              <p className="font-bold text-2xl">{summary.orderCount}</p>
+              <p className="text-2xl font-bold">{summary.orderCount}</p>
             </CardContent>
           </Card>
 
           <Card>
             <CardContent className="pt-4">
               <p className="text-muted-foreground text-xs">Ingresos totales</p>
-              <p className="font-bold text-2xl text-emerald-700 dark:text-emerald-400">
+              <p className="text-2xl font-bold text-emerald-700 dark:text-emerald-400">
                 ${formatPrice(summary.totalSales)}
               </p>
             </CardContent>
@@ -181,7 +180,7 @@ function CajaHistorial() {
           <Card>
             <CardContent className="pt-4">
               <p className="text-muted-foreground text-xs">Efectivo</p>
-              <p className="font-bold text-lg">
+              <p className="text-lg font-bold">
                 ${formatPrice(summary.byPaymentMethod.efectivo ?? 0)}
               </p>
             </CardContent>
@@ -190,7 +189,7 @@ function CajaHistorial() {
           <Card>
             <CardContent className="pt-4">
               <p className="text-muted-foreground text-xs">Tarjeta / Transf.</p>
-              <p className="font-bold text-lg">
+              <p className="text-lg font-bold">
                 $
                 {formatPrice(
                   (summary.byPaymentMethod.tarjeta ?? 0) +
@@ -204,7 +203,7 @@ function CajaHistorial() {
 
       {/* Order list */}
       {displayOrders.length === 0 ? (
-        <p className="py-8 text-center text-muted-foreground text-sm">
+        <p className="text-muted-foreground py-8 text-center text-sm">
           No hay pedidos pagados para esta fecha
         </p>
       ) : (
@@ -229,7 +228,7 @@ function CajaHistorial() {
                     <CardTitle className="text-sm">
                       {formatTime(order.createdAt)} — {tableLabel}
                     </CardTitle>
-                    <span className="font-bold text-sm">
+                    <span className="text-sm font-bold">
                       ${formatPrice(orderTotal)}
                     </span>
                   </div>

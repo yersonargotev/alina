@@ -10,9 +10,10 @@ import {
 } from "@alina/db/schema";
 import { TRPCError } from "@trpc/server";
 import { and, asc, desc, eq, inArray } from "drizzle-orm";
+
 import { Exact, quantityString } from "./decimal";
 import { lotEligibility } from "./eligibility";
-import type { InventoryTransaction } from "./operations";
+import type { InventoryTransaction } from "./stock-item";
 
 export function businessDate(now = new Date()): string {
   return new Intl.DateTimeFormat("en-CA", {

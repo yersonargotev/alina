@@ -1,8 +1,8 @@
 import { describe, expect, it, mock } from "bun:test";
 
-const authHandler = mock((request: Request) => {
-  return new Response(`auth:${request.method}`, { status: 200 });
-});
+const authHandler = mock(
+  (request: Request) => new Response(`auth:${request.method}`, { status: 200 })
+);
 
 mock.module("@alina/auth", () => ({
   auth: {

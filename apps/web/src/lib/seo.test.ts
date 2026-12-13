@@ -130,11 +130,11 @@ describe("seo helpers", () => {
     const manifestText = await readFile(
       path.join(publicDir, "site.webmanifest"),
       {
-        encoding: "utf8",
+        encoding: "utf-8",
       }
     );
     const manifest = JSON.parse(manifestText) as {
-      icons: Array<{ src: string }>;
+      icons: { src: string }[];
       name: string;
       short_name: string;
     };

@@ -3,6 +3,7 @@
  */
 
 import { expect, test } from "@playwright/test";
+
 import { loadCatalog } from "../../fixtures/db-helpers";
 import { authStatePath } from "../../fixtures/test-data";
 

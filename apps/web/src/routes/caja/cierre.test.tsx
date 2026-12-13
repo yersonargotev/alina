@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, mock } from "bun:test";
+
 import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import React from "react";
 
@@ -18,7 +19,7 @@ const SHORTAGE_AMOUNT_TEXT = /\$30\.00/;
 const store = new Map<string, unknown>();
 const listeners = new Map<string, Set<() => void>>();
 const invalidateCalls: string[] = [];
-const mutateCalls: Array<{ kind: string; payload: unknown }> = [];
+const mutateCalls: { kind: string; payload: unknown }[] = [];
 
 type MutationKind = "open" | "close";
 const mutationBehaviors: Record<MutationKind, "error" | "success"> = {
@@ -43,8 +44,8 @@ const notify = (key: string) => {
   if (!callbacks) {
     return;
   }
-  for (const callback of callbacks) {
-    callback();
+  for (const listener of callbacks) {
+    listener();
   }
 };
 
@@ -215,7 +216,7 @@ describe("caja cierre", () => {
 
     fireEvent.click(view.getByRole("button", { name: "Abrir turno" }));
 
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await Bun.sleep(20);
     expect(mutateCalls).toHaveLength(0);
   });
 
@@ -264,7 +265,7 @@ describe("caja cierre", () => {
 
     fireEvent.click(view.getByRole("button", { name: "Cerrar turno" }));
 
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await Bun.sleep(20);
     expect(mutateCalls).toHaveLength(0);
   });
 

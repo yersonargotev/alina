@@ -9,6 +9,7 @@ import {
 } from "@alina/ui/components/card";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
+
 import { useTRPC } from "@/utils/trpc";
 import { useOperationId } from "@/utils/use-operation-id";
 
@@ -53,12 +54,12 @@ export function CutoverPanel() {
       },
     })
   );
-  const data = review.data;
+  const { data } = review;
   return (
     <Card>
       <CardHeader>
         <CardTitle>
-          <h2 className="font-medium text-sm">Corte de inventario</h2>
+          <h2 className="text-sm font-medium">Corte de inventario</h2>
         </CardTitle>
         <CardDescription>
           Revisa cada producto, incluida la cantidad cero. El contador de cocina
@@ -67,7 +68,9 @@ export function CutoverPanel() {
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
-        {review.isPending ? <p role="status">Revisando catálogo…</p> : null}
+        {review.isPending ? (
+          <output className="block">Revisando catálogo…</output>
+        ) : null}
         {review.error ? <p role="alert">{review.error.message}</p> : null}
         {data ? (
           <>

@@ -4,9 +4,9 @@ const createContext = mock(({ headers }: { headers: Headers }) => ({
   headers,
 }));
 
-const fetchRequestHandler = mock((options: Record<string, unknown>) => {
-  return Response.json({ options });
-});
+const fetchRequestHandler = mock((options: Record<string, unknown>) =>
+  Response.json({ options })
+);
 
 interface FetchHandlerOptions {
   createContext: (input: { req: Request }) => Promise<{ headers: Headers }>;

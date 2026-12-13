@@ -1,5 +1,4 @@
 import {
-  type EncargoPreparedEffect,
   encargoDisposition,
   orderItem,
   production,
@@ -7,16 +6,20 @@ import {
   stockItem,
   stockLot,
 } from "@alina/db/schema";
+import type { EncargoPreparedEffect } from "@alina/db/schema";
 import { TRPCError } from "@trpc/server";
 import { eq } from "drizzle-orm";
+
 import { businessDate } from "./balance";
 import { Exact, quantityString } from "./decimal";
 import { lotEligibility } from "./eligibility";
 import type { EncargoSnapshot } from "./encargos";
-import { type InventoryTransaction, recordRemovalOn } from "./operations";
+import { recordRemovalOn } from "./operations";
 import { completeProductionOn } from "./production";
 import { releaseReservedQuantity } from "./reservations";
-import { invalid, type PreparedDispositionInput } from "./validation";
+import type { InventoryTransaction } from "./stock-item";
+import { invalid } from "./validation";
+import type { PreparedDispositionInput } from "./validation";
 
 function conflict(message: string): never {
   throw new TRPCError({ code: "CONFLICT", message });
@@ -450,7 +453,7 @@ export async function applyPreparedChanges(
         .filter((row) => remainingByItem.has(row.orderItemId ?? ""))
         .map((row) => row.outputItemId)
     ),
-  ].sort();
+  ].toSorted();
   for (const itemId of itemIds) {
     await tx
       .select({ id: stockItem.id })
@@ -471,7 +474,7 @@ export async function applyPreparedChanges(
         operationId,
         revisionId
       );
-      needsProduction = needsProduction || (aborted && remaining > 0);
+      needsProduction ||= aborted && remaining > 0;
       continue;
     }
     const allocations = allocationsFor(dispositions, orderItemId);

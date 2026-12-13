@@ -3,15 +3,15 @@ import { beforeEach, describe, expect, it, mock } from "bun:test";
 const createChannelMock = () => {
   const channel = {
     on: mock(() => channel),
-    send: mock(async () => undefined),
+    send: mock(async () => {}),
     subscribe: mock(() => channel),
-    unsubscribe: mock(() => undefined),
+    unsubscribe: mock(() => {}),
   };
   return channel;
 };
 
 const mockChannelFactory = mock(() => createChannelMock());
-const mockRemoveAllChannels = mock(async () => undefined);
+const mockRemoveAllChannels = mock(async () => {});
 
 mock.module("@supabase/supabase-js", () => ({
   createClient: mock(() => ({
@@ -38,11 +38,11 @@ describe("SupabaseRealtimeAdapter", () => {
 
     const first = adapter.subscribeToTable(
       { table: "order" },
-      mock(() => undefined)
+      mock(() => {})
     );
     const second = adapter.subscribeToTable(
       { table: "order" },
-      mock(() => undefined)
+      mock(() => {})
     );
 
     expect(mockChannelFactory).toHaveBeenCalledTimes(1);

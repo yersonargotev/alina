@@ -1,4 +1,5 @@
 import { describe, expect, it } from "bun:test";
+
 import { TRPCError } from "@trpc/server";
 
 import { t } from "../index";
@@ -21,8 +22,8 @@ const createTestRouter = (
 const createCaller = (
   routerInstance: ReturnType<typeof createTestRouter>,
   role: string | undefined
-) => {
-  return t.createCallerFactory(routerInstance)({
+) =>
+  t.createCallerFactory(routerInstance)({
     session: role
       ? {
           user: { id: "user-1", role },
@@ -30,7 +31,6 @@ const createCaller = (
         }
       : null,
   } as never);
-};
 
 describe("createRoleProcedure", () => {
   describe("admin-only procedure", () => {

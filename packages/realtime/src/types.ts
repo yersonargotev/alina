@@ -22,7 +22,7 @@ export interface DbChangePayload<T = Record<string, unknown>> {
 export interface Subscription {
   channel: string;
   id: string;
-  unsubscribe(): void;
+  unsubscribe: () => void;
 }
 
 /** Configuration for subscribing to table changes */
@@ -35,28 +35,28 @@ export interface TableChannelConfig {
 
 /** Provider-agnostic realtime interface */
 export interface RealtimeProvider {
-  connect(): Promise<void>;
-  disconnect(): Promise<void>;
-  onStatusChange(callback: (status: ConnectionStatus) => void): () => void;
+  connect: () => Promise<void>;
+  disconnect: () => Promise<void>;
+  onStatusChange: (callback: (status: ConnectionStatus) => void) => () => void;
 
-  publishBroadcast(
+  publishBroadcast: (
     channel: string,
     event: string,
     payload: unknown
-  ): Promise<void>;
-  status(): ConnectionStatus;
+  ) => Promise<void>;
+  status: () => ConnectionStatus;
 
-  subscribeToBroadcast(
+  subscribeToBroadcast: (
     channel: string,
     event: string,
     callback: (payload: unknown) => void
-  ): Subscription;
+  ) => Subscription;
 
-  subscribeToTable<T = Record<string, unknown>>(
+  subscribeToTable: <T = Record<string, unknown>>(
     config: TableChannelConfig,
     callback: (payload: DbChangePayload<T>) => void
-  ): Subscription;
+  ) => Subscription;
 
-  unsubscribe(subscription: Subscription): void;
-  unsubscribeAll(): void;
+  unsubscribe: (subscription: Subscription) => void;
+  unsubscribeAll: () => void;
 }

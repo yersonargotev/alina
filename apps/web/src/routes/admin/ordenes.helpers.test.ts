@@ -1,12 +1,12 @@
 import { describe, expect, it, mock } from "bun:test";
 
 import {
-  type AdminLiveOrder,
   filterAdminOrders,
   getOrderTableLabel,
   groupAdminOrders,
   registerAdminOrdersRealtimeSubscriptions,
 } from "./ordenes.helpers";
+import type { AdminLiveOrder } from "./ordenes.helpers";
 
 const ORDERS: AdminLiveOrder[] = [
   {
@@ -130,7 +130,7 @@ describe("admin orders helpers", () => {
   });
 
   it("builds a fallback table label when custom label is missing", () => {
-    const orderWithoutLabel = ORDERS[1];
+    const [, orderWithoutLabel] = ORDERS;
 
     expect(orderWithoutLabel).toBeDefined();
     expect(getOrderTableLabel(orderWithoutLabel as AdminLiveOrder)).toBe(
