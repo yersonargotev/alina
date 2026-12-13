@@ -1,3 +1,4 @@
+import type { AppRouter } from "@alina/api/routers/index";
 import { Button } from "@alina/ui/components/button";
 import {
   Card,
@@ -10,10 +11,12 @@ import { OrderFormSkeleton } from "@alina/ui/components/skeletons/order-form-ske
 import { formatPrice } from "@alina/ui/lib/utils";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
+import type { inferRouterOutputs } from "@trpc/server";
 import { ArrowLeft } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { useTRPC } from "@/utils/trpc";
+
 import {
   EncargoAuthorizeRefundForm,
   EncargoCancelForm,
@@ -48,6 +51,9 @@ import { EncargoRefundExecuteForm } from "./encargo-refund-execute-form";
 import { EncargoReviseForm } from "./encargo-revise-form";
 
 type EncargoBasePath = "/caja" | "/mesera" | "/cocina";
+type EncargoDetailData = NonNullable<
+  inferRouterOutputs<AppRouter>["encargos"]["detail"]
+>;
 
 function listPath(basePath: EncargoBasePath) {
   if (basePath === "/mesera") {
@@ -154,7 +160,7 @@ function EncargoSettlementCard({
       amount: number;
       id: string;
     } | null;
-    refundAuthorizations: Array<{
+    refundAuthorizations: {
       amount: number;
       authorizedAt: Date | string;
       executedAt: Date | string | null;
@@ -162,7 +168,7 @@ function EncargoSettlementCard({
       reason: string;
       retainedAmount: number;
       status: "pending" | "executed" | "superseded";
-    }>;
+    }[];
   };
   pendingRefund: boolean;
 }) {
@@ -235,12 +241,12 @@ function EncargoCancelCard({
 }: {
   collectedAmount: number;
   encargoId: string;
-  outputs: Array<{
+  outputs: {
     actualOutput: string;
     lotId: string | null;
     orderItemId: string;
     productName: string;
-  }>;
+  }[];
   prepared: boolean;
   show: boolean;
 }) {
@@ -289,6 +295,178 @@ function dispositionLabel(
   return "Pérdida de insumos";
 }
 
+function cancelOutputs(encargo: EncargoDetailData) {
+  return encargo.agreement.lines.map((line) => {
+    const productionRow = encargo.productions.find(
+      (row) => row.orderItemId === line.orderItemId
+    );
+    const reservation = encargo.reservations.find(
+      (row) =>
+        row.orderItemId === line.orderItemId &&
+        row.itemId === productionRow?.outputItemId &&
+        row.status === "active"
+    );
+    return {
+      actualOutput: productionRow?.outputQuantity ?? "0.000000",
+      lotId: reservation?.lotId ?? null,
+      orderItemId: line.orderItemId,
+      productName: line.productName,
+    };
+  });
+}
+
+function preparedOrderItemIds(encargo: EncargoDetailData) {
+  return new Set([
+    ...encargo.reservations
+      .filter((row) => row.status === "consumed")
+      .map((row) => row.orderItemId),
+    ...encargo.productions
+      .filter((row) => {
+        if (row.status === "in_progress") {
+          return true;
+        }
+        if (!row.outputQuantity) {
+          return row.status === "completed";
+        }
+        return row.outputQuantity !== "0.000000";
+      })
+      .flatMap((row) => (row.orderItemId ? [row.orderItemId] : [])),
+  ]);
+}
+
+function AgreementSummaryCard({ encargo }: { encargo: EncargoDetailData }) {
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Resumen del acuerdo</CardTitle>
+      </CardHeader>
+      <CardContent className="grid gap-2 text-sm">
+        <p>
+          {encargo.customerName} · {encargo.customerPhone}
+        </p>
+        <p>
+          {encargo.fulfillmentDate} · {channelLabel(encargo.fulfillmentChannel)}
+        </p>
+        {encargo.deliveryAddress ? (
+          <p>
+            {encargo.deliveryAddress}
+            {encargo.deliveryDetails ? ` · ${encargo.deliveryDetails}` : ""}
+          </p>
+        ) : null}
+        <Separator />
+        {encargo.agreement.lines.map((line) => (
+          <div className="flex justify-between gap-3" key={line.orderItemId}>
+            <div>
+              <p className="font-medium">
+                {line.quantity} × {line.productName}
+              </p>
+              {line.options.length ? (
+                <p className="text-muted-foreground text-xs">
+                  {line.options.map((option) => option.name).join(", ")}
+                </p>
+              ) : null}
+            </div>
+            <p>${formatPrice(line.unitPrice * line.quantity)}</p>
+          </div>
+        ))}
+        <Separator />
+        <PaymentSummary
+          allocatedAmount={encargo.payment.allocatedAmount}
+          balance={encargo.payment.balance}
+          collectedAmount={encargo.payment.collectedAmount}
+          excessAmount={encargo.payment.excessAmount}
+          paidAmount={encargo.payment.paidAmount}
+          refundedAmount={encargo.payment.refundedAmount}
+          retainedAmount={encargo.payment.retainedAmount}
+          totalAmount={encargo.payment.totalAmount}
+        />
+        {encargo.agreement.summary ? (
+          <p className="text-muted-foreground text-xs">
+            Revisión {encargo.agreement.revisionNumber}: total $
+            {formatPrice(encargo.agreement.summary.payment.previousTotal)} → $
+            {formatPrice(encargo.agreement.summary.payment.nextTotal)}.
+          </p>
+        ) : null}
+        <p className="text-muted-foreground text-xs">
+          {agreementCaption(encargo)}
+        </p>
+      </CardContent>
+    </Card>
+  );
+}
+
+function PaymentEventList({
+  events,
+}: {
+  events: EncargoDetailData["payment"]["events"];
+}) {
+  if (!events.length) {
+    return (
+      <p className="text-muted-foreground">
+        Aún no hay adelantos ni cobros de saldo.
+      </p>
+    );
+  }
+  return events.map((event) => (
+    <div className="rounded-md border px-3 py-2" key={event.id}>
+      <div className="flex justify-between gap-3">
+        <p className="font-medium">
+          {event.kind === "refund" ? "Devolución" : "Cobro"} $
+          {formatPrice(event.amount)}
+        </p>
+        <p>{methodLabel(event.paymentMethod)}</p>
+      </div>
+      <p className="text-muted-foreground text-xs">
+        {eventChannelLabel(event)} · {formatEventTime(event.occurredAt)}
+      </p>
+      <p className="text-muted-foreground text-xs">
+        Registrado {formatEventTime(event.recordedAt)} ·{" "}
+        {event.source === "admin" ? "Admin" : "Caja"}
+        {event.reference ? ` · Ref. ${event.reference}` : ""}
+      </p>
+    </div>
+  ));
+}
+
+function PaymentHistoryCard({
+  cancelled,
+  canRecordPayment,
+  encargo,
+}: {
+  cancelled: boolean;
+  canRecordPayment: boolean;
+  encargo: EncargoDetailData;
+}) {
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Historial de cobros y devoluciones</CardTitle>
+      </CardHeader>
+      <CardContent className="grid gap-3 text-sm">
+        <PaymentEventList events={encargo.payment.events} />
+        {canRecordPayment &&
+        !cancelled &&
+        encargo.handover.status !== "completed" &&
+        encargo.payment.balance > 0 ? (
+          <>
+            <Separator />
+            <EncargoPaymentForm
+              balance={encargo.payment.balance}
+              collectionDefault={encargo.fulfillmentChannel}
+              encargoId={encargo.id}
+            />
+          </>
+        ) : null}
+        {canRecordPayment && !cancelled && encargo.payment.balance === 0 ? (
+          <p className="text-muted-foreground text-xs">
+            El encargo está pagado. Los adelantos no se vuelven a cobrar.
+          </p>
+        ) : null}
+      </CardContent>
+    </Card>
+  );
+}
+
 export function EncargoDetail({
   actions,
   basePath,
@@ -321,7 +499,7 @@ export function EncargoDetail({
   const encargo = detailQuery.data;
   if (!encargo) {
     return (
-      <p className="p-4 text-muted-foreground text-sm">
+      <p className="text-muted-foreground p-4 text-sm">
         Encargo no encontrado.
       </p>
     );
@@ -342,7 +520,7 @@ export function EncargoDetail({
           <ArrowLeft aria-hidden="true" className="size-4" />
           Encargos
         </Button>
-        <h1 className="font-semibold text-lg">{encargo.customerName}</h1>
+        <h1 className="text-lg font-semibold">{encargo.customerName}</h1>
       </div>
       <div className="flex flex-wrap gap-1">
         <StateBadge label={CONFIRMATION_LABEL} tone="ok" />
@@ -372,114 +550,12 @@ export function EncargoDetail({
           pendingRefund={pendingRefund}
         />
       </div>
-      <Card>
-        <CardHeader>
-          <CardTitle>Resumen del acuerdo</CardTitle>
-        </CardHeader>
-        <CardContent className="grid gap-2 text-sm">
-          <p>
-            {encargo.customerName} · {encargo.customerPhone}
-          </p>
-          <p>
-            {encargo.fulfillmentDate} ·{" "}
-            {channelLabel(encargo.fulfillmentChannel)}
-          </p>
-          {encargo.deliveryAddress ? (
-            <p>
-              {encargo.deliveryAddress}
-              {encargo.deliveryDetails ? ` · ${encargo.deliveryDetails}` : ""}
-            </p>
-          ) : null}
-          <Separator />
-          {encargo.agreement.lines.map((line) => (
-            <div className="flex justify-between gap-3" key={line.orderItemId}>
-              <div>
-                <p className="font-medium">
-                  {line.quantity} × {line.productName}
-                </p>
-                {line.options.length ? (
-                  <p className="text-muted-foreground text-xs">
-                    {line.options.map((option) => option.name).join(", ")}
-                  </p>
-                ) : null}
-              </div>
-              <p>${formatPrice(line.unitPrice * line.quantity)}</p>
-            </div>
-          ))}
-          <Separator />
-          <PaymentSummary
-            allocatedAmount={encargo.payment.allocatedAmount}
-            balance={encargo.payment.balance}
-            collectedAmount={encargo.payment.collectedAmount}
-            excessAmount={encargo.payment.excessAmount}
-            paidAmount={encargo.payment.paidAmount}
-            refundedAmount={encargo.payment.refundedAmount}
-            retainedAmount={encargo.payment.retainedAmount}
-            totalAmount={encargo.payment.totalAmount}
-          />
-          {encargo.agreement.summary ? (
-            <p className="text-muted-foreground text-xs">
-              Revisión {encargo.agreement.revisionNumber}: total $
-              {formatPrice(encargo.agreement.summary.payment.previousTotal)} → $
-              {formatPrice(encargo.agreement.summary.payment.nextTotal)}.
-            </p>
-          ) : null}
-          <p className="text-muted-foreground text-xs">
-            {agreementCaption(encargo)}
-          </p>
-        </CardContent>
-      </Card>
-      <Card>
-        <CardHeader>
-          <CardTitle>Historial de cobros y devoluciones</CardTitle>
-        </CardHeader>
-        <CardContent className="grid gap-3 text-sm">
-          {encargo.payment.events.length ? (
-            encargo.payment.events.map((event) => (
-              <div className="rounded-md border px-3 py-2" key={event.id}>
-                <div className="flex justify-between gap-3">
-                  <p className="font-medium">
-                    {event.kind === "refund" ? "Devolución" : "Cobro"} $
-                    {formatPrice(event.amount)}
-                  </p>
-                  <p>{methodLabel(event.paymentMethod)}</p>
-                </div>
-                <p className="text-muted-foreground text-xs">
-                  {eventChannelLabel(event)} ·{" "}
-                  {formatEventTime(event.occurredAt)}
-                </p>
-                <p className="text-muted-foreground text-xs">
-                  Registrado {formatEventTime(event.recordedAt)} ·{" "}
-                  {event.source === "admin" ? "Admin" : "Caja"}
-                  {event.reference ? ` · Ref. ${event.reference}` : ""}
-                </p>
-              </div>
-            ))
-          ) : (
-            <p className="text-muted-foreground">
-              Aún no hay adelantos ni cobros de saldo.
-            </p>
-          )}
-          {canRecordPayment &&
-          !cancelled &&
-          encargo.handover.status !== "completed" &&
-          encargo.payment.balance > 0 ? (
-            <>
-              <Separator />
-              <EncargoPaymentForm
-                balance={encargo.payment.balance}
-                collectionDefault={encargo.fulfillmentChannel}
-                encargoId={encargo.id}
-              />
-            </>
-          ) : null}
-          {canRecordPayment && !cancelled && encargo.payment.balance === 0 ? (
-            <p className="text-muted-foreground text-xs">
-              El encargo está pagado. Los adelantos no se vuelven a cobrar.
-            </p>
-          ) : null}
-        </CardContent>
-      </Card>
+      <AgreementSummaryCard encargo={encargo} />
+      <PaymentHistoryCard
+        canRecordPayment={canRecordPayment}
+        cancelled={cancelled}
+        encargo={encargo}
+      />
       <EncargoSettlementCard
         canAuthorizeRefund={canAuthorizeRefund}
         canExecuteRefund={canExecuteRefund}
@@ -489,23 +565,7 @@ export function EncargoDetail({
       <EncargoCancelCard
         collectedAmount={encargo.payment.collectedAmount}
         encargoId={encargo.id}
-        outputs={encargo.agreement.lines.map((line) => {
-          const productionRow = encargo.productions.find(
-            (row) => row.orderItemId === line.orderItemId
-          );
-          const reservation = encargo.reservations.find(
-            (row) =>
-              row.orderItemId === line.orderItemId &&
-              row.itemId === productionRow?.outputItemId &&
-              row.status === "active"
-          );
-          return {
-            actualOutput: productionRow?.outputQuantity ?? "0.000000",
-            lotId: reservation?.lotId ?? null,
-            orderItemId: line.orderItemId,
-            productName: line.productName,
-          };
-        })}
+        outputs={cancelOutputs(encargo)}
         prepared={!unprepared}
         show={
           canAuthorizeRefund &&
@@ -524,26 +584,7 @@ export function EncargoDetail({
               expectedRevisionId={encargo.agreement.revisionId}
               key={encargo.agreement.revisionId}
               lines={encargo.agreement.lines}
-              preparedOrderItemIds={
-                new Set([
-                  ...encargo.reservations
-                    .filter((row) => row.status === "consumed")
-                    .map((row) => row.orderItemId),
-                  ...encargo.productions
-                    .filter((row) => {
-                      if (row.status === "in_progress") {
-                        return true;
-                      }
-                      if (!row.outputQuantity) {
-                        return row.status === "completed";
-                      }
-                      return row.outputQuantity !== "0.000000";
-                    })
-                    .flatMap((row) =>
-                      row.orderItemId ? [row.orderItemId] : []
-                    ),
-                ])
-              }
+              preparedOrderItemIds={preparedOrderItemIds(encargo)}
             />
           </CardContent>
         </Card>

@@ -105,12 +105,12 @@ export interface EncargoRevisionSummary {
     nextTotal: number;
   };
   preparedEffects: EncargoPreparedEffect[];
-  shortages: Array<{
+  shortages: {
     itemId: string;
     itemName: string;
     requiredQuantity: string;
     shortageQuantity: string;
-  }>;
+  }[];
 }
 
 export const encargo = pgTable(

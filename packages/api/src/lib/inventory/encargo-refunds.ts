@@ -7,6 +7,7 @@ import {
 } from "@alina/db/schema";
 import { TRPCError } from "@trpc/server";
 import { eq } from "drizzle-orm";
+
 import { Exact } from "./decimal";
 import { applyPreparedChanges, preparedLineIds } from "./encargo-disposition";
 import { lockOpenCashShift, paymentSource } from "./encargo-payments";
@@ -18,19 +19,19 @@ import {
   paymentStatus,
   projectEncargoTx,
 } from "./encargos";
-import type { InventoryTransaction } from "./operations";
 import {
   beginOrderOperation,
   previousOrderOperation,
   recordOrderOperation,
 } from "./order-operation";
 import { lockOrder, releaseOrderItems } from "./reservations";
-import {
-  type EncargoAuthorizeRefundInput,
-  type EncargoCancelPreparedInput,
-  type EncargoCancelUnpreparedInput,
-  type EncargoExecuteRefundInput,
-  invalid,
+import type { InventoryTransaction } from "./stock-item";
+import { invalid } from "./validation";
+import type {
+  EncargoAuthorizeRefundInput,
+  EncargoCancelPreparedInput,
+  EncargoCancelUnpreparedInput,
+  EncargoExecuteRefundInput,
 } from "./validation";
 
 function conflict(message: string): never {
@@ -182,7 +183,7 @@ async function cancelUnpreparedTx(
   if (replay.snapshot) {
     return replay.snapshot;
   }
-  const row = replay.row;
+  const { row } = replay;
   if (!row) {
     throw new Error("Encargo lock returned no row");
   }
@@ -268,7 +269,7 @@ async function cancelPreparedTx(
   if (replay.snapshot) {
     return replay.snapshot;
   }
-  const row = replay.row;
+  const { row } = replay;
   if (!row) {
     throw new Error("Encargo lock returned no row");
   }
@@ -373,7 +374,7 @@ async function authorizeRefundTx(
   if (replay.snapshot) {
     return replay.snapshot;
   }
-  const row = replay.row;
+  const { row } = replay;
   if (!row) {
     throw new Error("Encargo lock returned no row");
   }

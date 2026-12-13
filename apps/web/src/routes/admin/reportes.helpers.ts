@@ -112,13 +112,12 @@ export const getDefaultPeriodB = (
 };
 
 /** Format a date string for display */
-export const formatDateLabel = (dateStr: string): string => {
-  return new Date(`${dateStr}T00:00:00`).toLocaleDateString("es-MX", {
+export const formatDateLabel = (dateStr: string): string =>
+  new Date(`${dateStr}T00:00:00`).toLocaleDateString("es-MX", {
     day: "2-digit",
     month: "short",
     year: "numeric",
   });
-};
 
 // ── Formatting Helpers ────────────────────────────────────────────────────
 
@@ -187,9 +186,9 @@ export interface TopProductBarDatum {
 export const transformTopProductsData = (
   data: TopProduct[]
 ): TopProductBarDatum[] =>
-  [...data]
+  data
     .slice(0, 10)
-    .reverse()
+    .toReversed()
     .map((item) => ({
       name: item.productName,
       quantity: item.totalQuantity,

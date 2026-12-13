@@ -1,5 +1,4 @@
 import { db } from "@alina/db";
-// biome-ignore lint/performance/noNamespaceImport: required by better-auth drizzle adapter
 import * as schema from "@alina/db/schema/auth";
 import { env } from "@alina/env/server";
 import { betterAuth } from "better-auth";
@@ -66,7 +65,7 @@ export const auth = betterAuth({
       if (!selfMutationPaths.includes(ctx.path)) {
         return Promise.resolve();
       }
-      const session = ctx.context.session;
+      const { session } = ctx.context;
       const targetUserId = ctx.body?.userId as string | undefined;
       if (session?.user?.id && targetUserId === session.user.id) {
         throw new APIError("BAD_REQUEST", {

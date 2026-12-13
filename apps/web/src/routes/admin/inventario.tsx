@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
+
 import { InventoryPage } from "@/components/inventory/inventory-page";
 
 const inventarioSearchSchema = z.object({

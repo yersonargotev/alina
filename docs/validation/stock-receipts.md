@@ -1,9 +1,6 @@
 # Stock receipt acceptance
 
-Scope: [issue #5](https://github.com/yersonargotev/alina/issues/5), governed by
-the [unified inventory specification](../specs/unified-inventory.md).
-The public validation boundary is the application tRPC procedures against
-disposable PostgreSQL, plus the operator-facing browser flow.
+Scope: [issue #5](https://github.com/yersonargotev/alina/issues/5), governed by the [unified inventory specification](../specs/unified-inventory.md). The public validation boundary is the application tRPC procedures against disposable PostgreSQL, plus the operator-facing browser flow.
 
 | Acceptance | Implementation and observable proof |
 | --- | --- |
@@ -19,29 +16,12 @@ disposable PostgreSQL, plus the operator-facing browser flow.
 
 ## Repeatable validation
 
-`bun -F @alina/api test:integration` creates and verifies a dedicated disposable
-PostgreSQL container before schema setup and tests, then removes that container.
-It does not load the ordinary application database environment.
+`bun -F @alina/api test:integration` creates and verifies a dedicated disposable PostgreSQL container before schema setup and tests, then removes that container. It does not load the ordinary application database environment.
 
-`bun packages/api/integration/run.ts --e2e` runs the browser suite against its
-own disposable database and local web server. For interactive verification use
-`bun packages/api/integration/run.ts --serve`, then visit
-`http://localhost:3104`. Stop that process after verification to clean up its
-owned server and database.
+`bun packages/api/integration/run.ts --e2e` runs the browser suite against its own disposable database and local web server. For interactive verification use `bun packages/api/integration/run.ts --serve`, then visit `http://localhost:3104`. Stop that process after verification to clean up its owned server and database.
 
-The ordinary repository checks are `bun run check` and `bun run check-types`.
-Unit tests run one tracked file per Bun process, matching CI, with explicit
-test-only Vite variables; the separate processes prevent module-mock leakage.
-`bun run check-types` typechecks the TypeScript packages and `apps/web`.
-Compare new diagnostics against a clean run of that task.
+The ordinary repository checks are `bun run check` and `bun run check-types`. Unit tests run one tracked file per Bun process, matching CI, with explicit test-only Vite variables; the separate processes prevent module-mock leakage. `bun run check-types` typechecks the TypeScript packages and `apps/web`. Compare new diagnostics against a clean run of that task.
 
-The disposable runner fixes its process timezone to UTC, matching CI.
-Inventory expiry independently uses `America/Bogota`. This prevents the
-pre-existing cashier history date mismatch from making this suite depend on
-the developer's OS timezone: that screen defaults to a UTC calendar date while
-its server filter uses local midnight. Between 00:00 and 05:00 UTC on a Bogota
-host, today's newly paid order can fall outside that default filter. Correcting
-the existing cashier history behavior is outside the stock receipt slice.
+The disposable runner fixes its process timezone to UTC, matching CI. Inventory expiry independently uses `America/Bogota`. This prevents the pre-existing cashier history date mismatch from making this suite depend on the developer's OS timezone: that screen defaults to a UTC calendar date while its server filter uses local midnight. Between 00:00 and 05:00 UTC on a Bogota host, today's newly paid order can fall outside that default filter. Correcting the existing cashier history behavior is outside the stock receipt slice.
 
-SQL files are migration artifacts for a separately authorized deployment.
-Delivery verification must not apply them to a shared or production database.
+SQL files are migration artifacts for a separately authorized deployment. Delivery verification must not apply them to a shared or production database.

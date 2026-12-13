@@ -14,6 +14,7 @@ import {
 } from "@alina/db/schema";
 import { TRPCError } from "@trpc/server";
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
+
 import { businessDate } from "./balance";
 import {
   Exact,
@@ -21,19 +22,13 @@ import {
   signedCostString,
   signedQuantityString,
 } from "./decimal";
-import {
-  aggregateDemand,
-  compatibilityIdentity,
-  type RecipeRevisionDemand,
-} from "./demand";
+import { aggregateDemand, compatibilityIdentity } from "./demand";
+import type { RecipeRevisionDemand } from "./demand";
 import { lotEligibility } from "./eligibility";
-import {
-  type InventoryTransaction,
-  lockStockItem,
-  priceRemoval,
-} from "./operations";
 import { beginOrderOperation, recordOrderOperation } from "./order-operation";
 import { loadRevisionDemand, offeringPolicy } from "./recipes";
+import { lockStockItem, priceRemoval } from "./stock-item";
+import type { InventoryTransaction } from "./stock-item";
 import { invalid } from "./validation";
 
 function conflict(message: string): never {
@@ -56,7 +51,7 @@ export async function lockProducts(tx: InventoryTransaction, ids: string[]) {
   return await tx
     .select()
     .from(product)
-    .where(inArray(product.id, [...new Set(ids)].sort()))
+    .where(inArray(product.id, [...new Set(ids)].toSorted()))
     .orderBy(asc(product.id))
     .for("update");
 }
@@ -144,7 +139,7 @@ export async function reserveOrderItems(
       ...mappings.map((row) => row.itemId),
       ...recipeLines.flatMap((row) => row.demand.map((entry) => entry.itemId)),
     ]),
-  ].sort();
+  ].toSorted();
   const items = new Map<string, typeof stockItem.$inferSelect>();
   for (const itemId of itemIds) {
     const item = await lockStockItem(tx, itemId);
@@ -320,7 +315,9 @@ export async function releaseOrderItems(
     .select()
     .from(stockReservation)
     .where(inArray(stockReservation.orderItemId, ids));
-  for (const id of [...new Set(reservations.map((row) => row.itemId))].sort()) {
+  for (const id of [
+    ...new Set(reservations.map((row) => row.itemId)),
+  ].toSorted()) {
     await lockStockItem(tx, id);
   }
   await tx
@@ -429,7 +426,7 @@ export async function consumeOrderItems(
     .where(inArray(stockReservation.orderItemId, ids));
   for (const itemId of [
     ...new Set(reservations.map((row) => row.itemId)),
-  ].sort()) {
+  ].toSorted()) {
     let item = await lockStockItem(tx, itemId);
     for (const orderItemId of ids) {
       const current = await tx
@@ -478,7 +475,7 @@ export async function consumeOrderItems(
 
 export async function consumeEligibleReservations(
   tx: InventoryTransaction,
-  targets: Array<{ itemId: string; orderItemId: string }>,
+  targets: { itemId: string; orderItemId: string }[],
   actorId: string
 ) {
   if (!targets.length) {
@@ -488,7 +485,9 @@ export async function consumeEligibleReservations(
     targets.map((row) => `${row.orderItemId}:${row.itemId}`)
   );
   const orderItemIds = [...new Set(targets.map((row) => row.orderItemId))];
-  for (const itemId of [...new Set(targets.map((row) => row.itemId))].sort()) {
+  for (const itemId of [
+    ...new Set(targets.map((row) => row.itemId)),
+  ].toSorted()) {
     let item = await lockStockItem(tx, itemId);
     await repairCommitments(tx, itemId, actorId);
     const current = await tx
@@ -536,7 +535,7 @@ async function consumeAllocation(
   actorId: string
 ) {
   const itemId = item.id;
-  const orderItemId = reservation.orderItemId;
+  const { orderItemId } = reservation;
   const priced = priceRemoval(item, reservation.quantity);
   await tx.insert(stockMovement).values({
     itemId,

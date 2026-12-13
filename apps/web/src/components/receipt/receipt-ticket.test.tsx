@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from "bun:test";
+
 import { cleanup, render } from "@testing-library/react";
 
 import { installJsdom } from "@/test/jsdom";

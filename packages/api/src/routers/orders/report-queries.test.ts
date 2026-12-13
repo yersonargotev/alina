@@ -6,9 +6,8 @@ mock.module("@alina/db", () => ({
 }));
 
 // Dynamic import after mocks are registered
-const { comparativeInputSchema, reportFiltersSchema } = await import(
-  "./report-queries"
-);
+const { comparativeInputSchema, reportFiltersSchema } =
+  await import("./report-queries");
 
 // ── reportFiltersSchema ───────────────────────────────────────────────────
 

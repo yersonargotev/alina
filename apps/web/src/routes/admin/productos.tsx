@@ -7,6 +7,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 
 import { useTRPC } from "@/utils/trpc";
+
 import { ModifierDialog } from "./_components/modifier-dialog";
 import type { ModifierGroupData } from "./_components/modifier-group-card";
 import { PriceHistoryDialog } from "./_components/price-history-dialog";
@@ -17,9 +18,9 @@ import { StockMappingDialog } from "./_components/stock-mapping-dialog";
 import {
   buildProductMutationPayload,
   EMPTY_PRODUCT_FORM,
-  type ProductFormData,
   toProductFormData,
 } from "./productos.helpers";
+import type { ProductFormData } from "./productos.helpers";
 
 export const Route = createFileRoute("/admin/productos")({
   component: AdminProductos,
@@ -258,9 +259,9 @@ function AdminProductos() {
     if (stockCountVal === "") {
       return;
     }
-    const stockCount = Number.parseInt(stockCountVal, 10);
+    const stockCount = Math.trunc(Number(stockCountVal));
     const lowStockThreshold = form.lowStockThreshold.trim()
-      ? Number.parseInt(form.lowStockThreshold, 10)
+      ? Math.trunc(Number(form.lowStockThreshold))
       : undefined;
     if (!Number.isNaN(stockCount) && stockCount >= 0) {
       updateStock.mutate({ id: productId, stockCount, lowStockThreshold });
@@ -269,7 +270,7 @@ function AdminProductos() {
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const priceInCents = Math.round(Number.parseFloat(form.price) * 100);
+    const priceInCents = Math.round(Number(form.price) * 100);
     if (Number.isNaN(priceInCents) || priceInCents <= 0) {
       toast.error("Ingrese un precio valido");
       return;
@@ -317,8 +318,8 @@ function AdminProductos() {
     createModifierGroup.mutate({
       productId: modifierProductId,
       name: newGroupName.trim(),
-      minSelect: Number.parseInt(newGroupMinSelect, 10) || 0,
-      maxSelect: Number.parseInt(newGroupMaxSelect, 10) || 1,
+      minSelect: Math.trunc(Number(newGroupMinSelect)) || 0,
+      maxSelect: Math.trunc(Number(newGroupMaxSelect)) || 1,
     });
   };
 
@@ -326,9 +327,7 @@ function AdminProductos() {
     if (!newModifierName.trim()) {
       return;
     }
-    const priceDelta = Math.round(
-      Number.parseFloat(newModifierPrice || "0") * 100
-    );
+    const priceDelta = Math.round(Number(newModifierPrice || "0") * 100);
     createModifier.mutate({
       groupId,
       name: newModifierName.trim(),
@@ -361,7 +360,7 @@ function AdminProductos() {
   return (
     <div className="p-3 md:p-4">
       <div className="mb-3 flex items-center justify-between md:mb-4">
-        <h1 className="font-bold text-lg md:text-xl">Productos</h1>
+        <h1 className="text-lg font-bold md:text-xl">Productos</h1>
         <Button onClick={handleOpenCreate} size="sm">
           <Plus aria-hidden="true" className="mr-1 size-4" />
           <span className="hidden sm:inline">Nuevo Producto</span>
@@ -437,7 +436,7 @@ function AdminProductos() {
       />
 
       {products.length === 0 ? (
-        <p className="py-8 text-center text-muted-foreground text-sm">
+        <p className="text-muted-foreground py-8 text-center text-sm">
           No hay productos registrados
         </p>
       ) : (

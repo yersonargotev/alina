@@ -50,9 +50,8 @@ const normalizePath = (path: string): string => {
   return path.startsWith("/") ? path : `/${path}`;
 };
 
-const getSiteUrl = (): string => {
-  return env.VITE_SITE_URL.replace(TRAILING_SLASH_PATTERN, "");
-};
+const getSiteUrl = (): string =>
+  env.VITE_SITE_URL.replace(TRAILING_SLASH_PATTERN, "");
 
 export const getCanonicalUrl = (path: string): string => {
   const normalizedPath = normalizePath(path);
@@ -70,9 +69,8 @@ const getRobotsContent = ({
 }: {
   follow: boolean;
   index: boolean;
-}): string => {
-  return `${index ? "index" : "noindex"}, ${follow ? "follow" : "nofollow"}`;
-};
+}): string =>
+  `${index ? "index" : "noindex"}, ${follow ? "follow" : "nofollow"}`;
 
 export const getBaseHead = () => ({
   meta: [
@@ -159,8 +157,8 @@ export const getPageHead = ({
   };
 };
 
-export const getLoginHead = () => {
-  return getPageHead({
+export const getLoginHead = () =>
+  getPageHead({
     title: `${BRAND_NAME} | Inicia sesion en tu punto de venta`,
     description:
       "Accede a Alina para administrar pedidos, caja, cocina y operaciones diarias desde una sola plataforma.",
@@ -168,10 +166,9 @@ export const getLoginHead = () => {
     follow: true,
     path: LOGIN_PATH,
   });
-};
 
-export const getPrivatePageHead = (title: string, path: string) => {
-  return getPageHead({
+export const getPrivatePageHead = (title: string, path: string) =>
+  getPageHead({
     title: `${BRAND_NAME} | ${title}`,
     description:
       "Area operativa interna de Alina para gestionar pedidos, caja, cocina y administracion.",
@@ -179,10 +176,9 @@ export const getPrivatePageHead = (title: string, path: string) => {
     follow: false,
     path,
   });
-};
 
-export const getRedirectPageHead = () => {
-  return getPageHead({
+export const getRedirectPageHead = () =>
+  getPageHead({
     title: `${BRAND_NAME} | Redireccionando al acceso`,
     description:
       "Punto de entrada tecnico de Alina que redirecciona a la ruta correcta segun la sesion activa.",
@@ -190,11 +186,9 @@ export const getRedirectPageHead = () => {
     follow: false,
     path: "/",
   });
-};
 
-export const buildRobotsTxt = (): string => {
-  return `User-agent: *\nAllow: /login\nDisallow: /\n\nSitemap: ${getCanonicalUrl("/sitemap.xml")}\n`;
-};
+export const buildRobotsTxt = (): string =>
+  `User-agent: *\nAllow: /login\nDisallow: /\n\nSitemap: ${getCanonicalUrl("/sitemap.xml")}\n`;
 
 export const buildSitemapXml = (): string => {
   const loginUrl = getCanonicalUrl(LOGIN_PATH);

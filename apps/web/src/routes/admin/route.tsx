@@ -79,6 +79,16 @@ const NAV_LINKS = [
   { to: "/admin/usuarios", label: "Usuarios", icon: Users, exact: false },
 ] as const;
 
+function handleLogout() {
+  authClient.signOut({
+    fetchOptions: {
+      onSuccess: () => {
+        window.location.href = "/login";
+      },
+    },
+  });
+}
+
 function AdminLayout() {
   const { session } = Route.useRouteContext();
   const [sheetOpen, setSheetOpen] = useState(false);
@@ -89,16 +99,6 @@ function AdminLayout() {
       ? (NAV_LINKS.find((link) => matches.some((m) => m.fullPath === link.to))
           ?.label ?? "Admin")
       : "Admin";
-
-  const handleLogout = () => {
-    authClient.signOut({
-      fetchOptions: {
-        onSuccess: () => {
-          window.location.href = "/login";
-        },
-      },
-    });
-  };
 
   const navLinkClass =
     "inline-flex items-center gap-1.5 rounded-md px-2 py-1.5 lg:px-3 font-medium text-sm transition-colors hover:bg-accent hover:text-accent-foreground md:flex-col lg:flex-row";
@@ -128,7 +128,7 @@ function AdminLayout() {
                       activeProps={{
                         className: "bg-accent text-accent-foreground",
                       }}
-                      className="inline-flex items-center gap-2 rounded-md px-3 py-2 font-medium text-sm transition-colors hover:bg-accent hover:text-accent-foreground"
+                      className="hover:bg-accent hover:text-accent-foreground inline-flex items-center gap-2 rounded-md px-3 py-2 text-sm font-medium transition-colors"
                       key={link.to}
                       onClick={() => setSheetOpen(false)}
                       to={link.to}
@@ -141,7 +141,7 @@ function AdminLayout() {
               </nav>
             </SheetContent>
           </Sheet>
-          <span className="font-semibold text-sm">{currentPageTitle}</span>
+          <span className="text-sm font-semibold">{currentPageTitle}</span>
         </div>
 
         {/* Desktop nav */}
@@ -167,7 +167,7 @@ function AdminLayout() {
         {/* Right side — always visible */}
         <div className="flex items-center gap-2 md:gap-3">
           <NotificationBell />
-          <span className="hidden text-muted-foreground text-sm lg:inline">
+          <span className="text-muted-foreground hidden text-sm lg:inline">
             {session?.user.name}
           </span>
           <ThemeToggle />

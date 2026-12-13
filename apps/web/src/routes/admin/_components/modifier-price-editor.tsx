@@ -5,7 +5,9 @@ import { formatPrice } from "@alina/ui/lib/utils";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { toast } from "sonner";
+
 import { useTRPC } from "@/utils/trpc";
+
 import type { ModifierData } from "./modifier-group-card";
 
 export function ModifierPriceEditor({ modifier }: { modifier: ModifierData }) {

@@ -126,7 +126,7 @@ test("direct order reserves FEFO across lots without consuming physical stock", 
     commitments
       .filter((row) => row.status === "active")
       .map((row) => row.quantity)
-      .sort()
+      .toSorted()
   ).toEqual(["1.000000", "1.000000"]);
 });
 

@@ -8,6 +8,7 @@ import {
 } from "@alina/db/schema";
 import { TRPCError } from "@trpc/server";
 import { eq, sql } from "drizzle-orm";
+
 import {
   costString,
   Exact,
@@ -16,33 +17,14 @@ import {
   signedQuantityString,
 } from "./decimal";
 import { protectRemoval, repairCommitments } from "./reservations";
-import {
-  invalid,
-  type ReceiptInput,
-  type RemovalCorrectionInput,
-  type RemovalInput,
+import { lockStockItem, priceRemoval } from "./stock-item";
+import type { InventoryTransaction } from "./stock-item";
+import { invalid } from "./validation";
+import type {
+  ReceiptInput,
+  RemovalCorrectionInput,
+  RemovalInput,
 } from "./validation";
-
-export type InventoryTransaction = Parameters<
-  Parameters<typeof db.transaction>[0]
->[0];
-
-// Consumers lock shared items before inspecting or changing balances; multi-item consumers
-// must call this in ascending item ID order and retain the locks through their posting.
-export async function lockStockItem(tx: InventoryTransaction, id: string) {
-  const [item] = await tx
-    .select()
-    .from(stockItem)
-    .where(eq(stockItem.id, id))
-    .for("update");
-  if (!item) {
-    throw new TRPCError({
-      code: "NOT_FOUND",
-      message: "Artículo no encontrado",
-    });
-  }
-  return item;
-}
 
 async function lockStockLot(
   tx: InventoryTransaction,
@@ -384,53 +366,6 @@ async function resolveRemovalTarget(
   return { lot: null, canonicalQuantity };
 }
 
-export function priceRemoval(
-  item: typeof stockItem.$inferSelect,
-  canonicalQuantity: string
-) {
-  // The removal snapshots the current moving average once. Unknown pools stay
-  // unknown; a fully drained pool resets to an exact zero value.
-  const unitCost = item.averageCost;
-  const value =
-    unitCost === null
-      ? null
-      : costString(
-          new Exact(canonicalQuantity)
-            .mul(unitCost)
-            .toDecimalPlaces(10, Exact.ROUND_DOWN)
-        );
-  const physicalQuantity = quantityString(
-    new Exact(item.physicalQuantity).sub(canonicalQuantity)
-  );
-  if (new Exact(physicalQuantity).isZero()) {
-    return {
-      unitCost,
-      value: item.stockValue,
-      physicalQuantity,
-      stockValue: "0.0000000000",
-      averageCost: "0.0000000000",
-    };
-  }
-  if (item.stockValue === null || value === null) {
-    return {
-      unitCost,
-      value,
-      physicalQuantity,
-      stockValue: null,
-      averageCost: null,
-    };
-  }
-  const remainder = new Exact(item.stockValue).sub(value);
-  // Exact arithmetic never overdraws value; any negative here is rounding dust.
-  const stockValue = costString(
-    remainder.isNegative() ? new Exact(0) : remainder
-  );
-  const averageCost = costString(
-    new Exact(stockValue).div(physicalQuantity).toDecimalPlaces(10)
-  );
-  return { unitCost, value, physicalQuantity, stockValue, averageCost };
-}
-
 // An admin correction restores the removed quantity and value through a linked
 // compensating operation. The original removal is never modified or deleted,
 // and each removal accepts at most one correction.
@@ -455,7 +390,7 @@ export async function correctRemoval(
           message: "La operación ya existe con otros datos",
         });
       }
-      itemId = existing.itemId;
+      ({ itemId } = existing);
       return;
     }
     const original = await resolveCorrectionTarget(tx, input);

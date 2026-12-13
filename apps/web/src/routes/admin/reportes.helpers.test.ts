@@ -7,12 +7,11 @@ import {
   formatNumber,
   formatSignedQuantity,
   getDefaultPeriodB,
-  type HourlyRevenue,
   isInventoryReportTab,
-  type TopProduct,
   transformHourlyData,
   transformTopProductsData,
 } from "./reportes.helpers";
+import type { HourlyRevenue, TopProduct } from "./reportes.helpers";
 
 const DOLLAR_RE = /^\$/;
 const DOLLAR_ZERO_RE = /^\$0/;
@@ -101,16 +100,16 @@ describe("transformHourlyData", () => {
 
 // ── transformTopProductsData ──────────────────────────────────────────────
 
-describe("transformTopProductsData", () => {
-  const makeProducts = (n: number): TopProduct[] =>
-    Array.from({ length: n }, (_, i) => ({
-      productId: `prod-${i}`,
-      productName: `Producto ${i + 1}`,
-      categoryName: "Bebidas",
-      totalQuantity: n - i,
-      totalRevenue: (n - i) * 1000,
-    }));
+const makeProducts = (n: number): TopProduct[] =>
+  Array.from({ length: n }, (_, i) => ({
+    productId: `prod-${i}`,
+    productName: `Producto ${i + 1}`,
+    categoryName: "Bebidas",
+    totalQuantity: n - i,
+    totalRevenue: (n - i) * 1000,
+  }));
 
+describe("transformTopProductsData", () => {
   it("limits to 10 products", () => {
     const result = transformTopProductsData(makeProducts(15));
     expect(result).toHaveLength(10);

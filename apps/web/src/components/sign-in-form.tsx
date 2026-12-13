@@ -4,7 +4,7 @@ import { Label } from "@alina/ui/components/label";
 import { useForm } from "@tanstack/react-form";
 import { useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
-import z from "zod";
+import { z } from "zod";
 
 import { authClient } from "@/lib/auth-client";
 
@@ -56,7 +56,7 @@ export default function SignInForm() {
 
   return (
     <div className="mx-auto mt-10 w-full max-w-md p-6">
-      <h1 className="mb-6 text-center font-bold text-3xl">Iniciar Sesión</h1>
+      <h1 className="mb-6 text-center text-3xl font-bold">Iniciar Sesión</h1>
 
       <form
         className="space-y-4"

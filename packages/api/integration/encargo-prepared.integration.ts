@@ -5,9 +5,8 @@ if (!process.env.ALINA_PROCEDURE_TEST?.startsWith("alina-procedure-")) {
 }
 
 const { db } = await import("@alina/db");
-const { encargoPayment, stockMovement, user } = await import(
-  "@alina/db/schema"
-);
+const { encargoPayment, stockMovement, user } =
+  await import("@alina/db/schema");
 const { eq } = await import("drizzle-orm");
 const { appRouter } = await import("../src/routers");
 
@@ -130,12 +129,12 @@ async function receive(
   itemId: string,
   quantity: string,
   totalCost: string,
-  lots: Array<{
+  lots: {
     expiryDate: string | null;
     label: string;
     quantity: string;
     receivedDate: string;
-  }> = []
+  }[] = []
 ) {
   await admin.inventory.receive({
     operationId: crypto.randomUUID(),
@@ -215,12 +214,12 @@ async function finishLine(
   encargoId: string,
   orderItemId: string,
   outputQuantity: string,
-  lots: Array<{
+  lots: {
     expiryDate: string | null;
     label: string;
     quantity: string;
     receivedDate: string;
-  }> = []
+  }[] = []
 ) {
   await cocina.encargos.startPreparation({
     operationId: crypto.randomUUID(),

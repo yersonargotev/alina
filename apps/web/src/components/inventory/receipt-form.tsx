@@ -8,6 +8,7 @@ import {
 } from "@alina/ui/components/field";
 import type { inferRouterInputs } from "@trpc/server";
 import { useState } from "react";
+
 import { CheckField, ChoiceField, TextField } from "./fields";
 import type { ItemConfiguration } from "./item-form";
 
@@ -32,6 +33,7 @@ export function ReceiptForm({
   onSubmit: (input: ReceiptInput) => void;
   onCancel: () => void;
 }) {
+  // oxlint-disable-next-line react/hook-use-state -- per-mount idempotency key; it never changes, so no setter is needed
   const [operationId] = useState(() => crypto.randomUUID());
   const [purchaseUnit, setPurchaseUnit] = useState(
     item.purchaseUnits[0]?.name ?? ""

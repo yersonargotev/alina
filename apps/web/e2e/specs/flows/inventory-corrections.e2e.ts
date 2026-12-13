@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+
 import { authStatePath } from "../../fixtures/test-data";
 
 test.use({ storageState: authStatePath("admin") });

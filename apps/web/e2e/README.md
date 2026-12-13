@@ -12,12 +12,12 @@ bun -F @alina/db seed:users
 
 This creates 4 users, all with password `Alina.312`:
 
-| Email | Role |
-|-------|------|
-| admin@alina.com | admin |
+| Email            | Role   |
+| ---------------- | ------ |
+| admin@alina.com  | admin  |
 | mesera@alina.com | mesera |
 | cocina@alina.com | cocina |
-| caja@alina.com | caja |
+| caja@alina.com   | caja   |
 
 ## Run
 
@@ -34,11 +34,8 @@ bun -F web test:e2e:report
 
 ## What runs
 
-- `fixtures/auth.setup.ts` — logs each role via the real `/login` form once and
-  persists `.auth/{role}.json` storageState.
-- `global-setup.ts` — truncates `order`, `order_item`, `order_item_modifier`
-  **before every run**. DESTRUCTIVE for orders in whatever DB `DATABASE_URL`
-  points to. Do NOT run against a shared/prod DB.
+- `fixtures/auth.setup.ts` — logs each role via the real `/login` form once and persists `.auth/{role}.json` storageState.
+- `global-setup.ts` — truncates `order`, `order_item`, `order_item_modifier` **before every run**. DESTRUCTIVE for orders in whatever DB `DATABASE_URL` points to. Do NOT run against a shared/prod DB.
 - `specs/smoke/login.e2e.ts` — 4 role landings + 2 unauth redirects.
 - `specs/flows/*` — critical journeys (currently skipped pending catalog seed).
 
@@ -46,5 +43,4 @@ bun -F web test:e2e:report
 
 - `workers: 1` — tests share DB state, parallelism would race.
 - Storage states live in `.auth/` (gitignored). Delete them to force re-auth.
-- Flow specs depend on seeded tables/products/categories that don't exist yet.
-  Unskip them after a catalog seed is available.
+- Flow specs depend on seeded tables/products/categories that don't exist yet. Unskip them after a catalog seed is available.

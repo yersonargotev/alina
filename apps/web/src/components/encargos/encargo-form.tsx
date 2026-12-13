@@ -7,14 +7,12 @@ import {
 } from "@alina/ui/components/card";
 import { Input } from "@alina/ui/components/input";
 import { Label } from "@alina/ui/components/label";
-import {
-  ModifierPickerSheet,
-  type ModifierSelection,
-} from "@alina/ui/components/pos/modifier-picker-sheet";
-import {
-  type ProductData,
-  ProductSelector,
-  type SelectedItem,
+import { ModifierPickerSheet } from "@alina/ui/components/pos/modifier-picker-sheet";
+import type { ModifierSelection } from "@alina/ui/components/pos/modifier-picker-sheet";
+import { ProductSelector } from "@alina/ui/components/pos/product-selector";
+import type {
+  ProductData,
+  SelectedItem,
 } from "@alina/ui/components/pos/product-selector";
 import { Separator } from "@alina/ui/components/separator";
 import { OrderFormSkeleton } from "@alina/ui/components/skeletons/order-form-skeleton";
@@ -27,6 +25,7 @@ import { toast } from "sonner";
 
 import { useTRPC } from "@/utils/trpc";
 import { useOperationId } from "@/utils/use-operation-id";
+
 import { money, PaymentSummary } from "./encargo-copy";
 
 interface EncargoFormProps {
@@ -103,9 +102,10 @@ export function EncargoForm({ basePath }: EncargoFormProps) {
     }));
   }, [categoriesQuery.data, productsQuery.data]);
 
-  const productMap = useMemo(() => {
-    return new Map((productsQuery.data ?? []).map((row) => [row.id, row]));
-  }, [productsQuery.data]);
+  const productMap = useMemo(
+    () => new Map((productsQuery.data ?? []).map((row) => [row.id, row])),
+    [productsQuery.data]
+  );
 
   const handleProductSelect = useCallback(
     (productId: string, quantity: number) => {
@@ -225,7 +225,7 @@ export function EncargoForm({ basePath }: EncargoFormProps) {
           <ArrowLeft aria-hidden="true" className="size-4" />
           Encargos
         </Button>
-        <h1 className="font-semibold text-lg">Nuevo encargo</h1>
+        <h1 className="text-lg font-semibold">Nuevo encargo</h1>
       </div>
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
         <Card>
@@ -263,7 +263,7 @@ export function EncargoForm({ basePath }: EncargoFormProps) {
               />
             </div>
             <fieldset className="grid gap-2">
-              <legend className="font-medium text-xs">Entrega</legend>
+              <legend className="text-xs font-medium">Entrega</legend>
               <div className="flex gap-2">
                 <Button
                   onClick={() => setChannel("pickup")}

@@ -12,11 +12,11 @@ import { useOperationId } from "@/utils/use-operation-id";
 
 type PaymentMethod = "efectivo" | "tarjeta" | "transferencia";
 
-const PAYMENT_METHODS: Array<{
+const PAYMENT_METHODS: {
   icon: typeof Banknote;
   label: string;
   value: PaymentMethod;
-}> = [
+}[] = [
   { value: "efectivo", label: "Efectivo", icon: Banknote },
   { value: "tarjeta", label: "Tarjeta", icon: CreditCard },
   { value: "transferencia", label: "Transferencia", icon: Send },
@@ -98,12 +98,12 @@ export function EncargoRefundExecuteForm({
         Autorizado: <span className="font-medium">${formatPrice(amount)}</span>
       </p>
       {shiftQuery.data?.shift ? null : (
-        <p className="text-amber-700 text-sm dark:text-amber-400">
+        <p className="text-sm text-amber-700 dark:text-amber-400">
           Abra un turno de caja antes de devolver el dinero.
         </p>
       )}
       <fieldset className="grid gap-1.5">
-        <legend className="font-medium text-xs">Método de devolución</legend>
+        <legend className="text-xs font-medium">Método de devolución</legend>
         <div className="flex flex-wrap gap-2">
           {PAYMENT_METHODS.map((option) => {
             const Icon = option.icon;
@@ -125,7 +125,7 @@ export function EncargoRefundExecuteForm({
         </div>
       </fieldset>
       <fieldset className="grid gap-1.5">
-        <legend className="font-medium text-xs">
+        <legend className="text-xs font-medium">
           Entrega de la devolución
         </legend>
         <div className="flex flex-wrap gap-2">

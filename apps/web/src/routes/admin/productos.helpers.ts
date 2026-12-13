@@ -72,7 +72,7 @@ export const toProductFormData = (
 
 export const buildProductMutationPayload = (form: ProductFormData) => ({
   name: form.name,
-  price: Math.round(Number.parseFloat(form.price) * 100),
+  price: Math.round(Number(form.price) * 100),
   categoryId: form.categoryId,
   description: form.description || undefined,
   fulfillmentMode: form.fulfillmentMode,

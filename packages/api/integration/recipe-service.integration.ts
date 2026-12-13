@@ -609,9 +609,9 @@ test("mixed option configurations keep separate identities and retries recover",
       row.assignedOrderItemId === defaultLine.id ||
       row.assignedOrderItemId === customLine.id
   );
-  expect(productions.map((row) => row.compatibilityIdentity).sort()).toEqual(
-    [`${offering.id}:`, `${offering.id}:${extra.id}`].sort()
-  );
+  expect(
+    productions.map((row) => row.compatibilityIdentity).toSorted()
+  ).toEqual([`${offering.id}:`, `${offering.id}:${extra.id}`].toSorted());
   const cocinaView = required(
     (await cocina.inventory.productions()).find(
       (row) => row.assignedOrderItemId === customLine.id

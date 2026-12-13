@@ -8,7 +8,9 @@ import {
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { inferRouterInputs, inferRouterOutputs } from "@trpc/server";
 import { useState } from "react";
+
 import { useTRPC } from "@/utils/trpc";
+
 import { ChoiceField, TextField } from "./fields";
 import { displayQuantity, LotDateChanges } from "./stock-detail";
 
@@ -124,15 +126,14 @@ function CountForm({
         staleTime: 0,
       });
       setReview({ input, preview: result });
-    } catch (failure) {
+    } catch (error_) {
       setError(
-        failure instanceof Error
-          ? failure.message
+        error_ instanceof Error
+          ? error_.message
           : "No se pudo revisar la corrección"
       );
-    } finally {
-      setReviewing(false);
     }
+    setReviewing(false);
   };
 
   if (review) {

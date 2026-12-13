@@ -38,11 +38,11 @@ Listo cuando `GET http://localhost:3001/login` responde 200. Usuarios y password
 
 ## Servicios locales
 
-| Servicio | URL                                             |
-| -------- | ----------------------------------------------- |
-| App      | http://localhost:3001                           |
-| API      | http://127.0.0.1:54321                          |
-| Studio   | http://127.0.0.1:54323                          |
+| Servicio | URL                                                     |
+| -------- | ------------------------------------------------------- |
+| App      | http://localhost:3001                                   |
+| API      | http://127.0.0.1:54321                                  |
+| Studio   | http://127.0.0.1:54323                                  |
 | DB       | postgresql://postgres:postgres@127.0.0.1:54322/postgres |
 
 ## Cambiar entre nube y local

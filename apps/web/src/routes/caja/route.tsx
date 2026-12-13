@@ -58,6 +58,16 @@ const NAV_LINKS = [
   { to: "/caja/cierre", label: "Cierre", icon: Wallet, exact: false },
 ] as const;
 
+function handleLogout() {
+  authClient.signOut({
+    fetchOptions: {
+      onSuccess: () => {
+        window.location.href = "/login";
+      },
+    },
+  });
+}
+
 function CajaLayout() {
   const { session } = Route.useRouteContext();
   const trpc = useTRPC();
@@ -120,16 +130,6 @@ function CajaLayout() {
           ?.label ?? "Caja")
       : "Caja";
 
-  const handleLogout = () => {
-    authClient.signOut({
-      fetchOptions: {
-        onSuccess: () => {
-          window.location.href = "/login";
-        },
-      },
-    });
-  };
-
   const navLinkClass =
     "inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 font-medium text-sm transition-colors hover:bg-accent";
 
@@ -164,7 +164,7 @@ function CajaLayout() {
                     <Link
                       activeOptions={link.exact ? { exact: true } : undefined}
                       activeProps={{ className: "bg-accent" }}
-                      className="inline-flex items-center gap-2 rounded-md px-3 py-2 font-medium text-sm transition-colors hover:bg-accent"
+                      className="hover:bg-accent inline-flex items-center gap-2 rounded-md px-3 py-2 text-sm font-medium transition-colors"
                       key={link.to}
                       onClick={() => setSheetOpen(false)}
                       to={link.to}
@@ -191,7 +191,7 @@ function CajaLayout() {
               </nav>
             </SheetContent>
           </Sheet>
-          <span className="font-semibold text-sm">{currentPageTitle}</span>
+          <span className="text-sm font-semibold">{currentPageTitle}</span>
         </div>
 
         {/* Desktop nav */}
@@ -232,12 +232,12 @@ function CajaLayout() {
 
           <NotificationBell />
           <div className="rounded-md bg-emerald-500/10 px-2 py-1 text-emerald-700 md:px-3 dark:text-emerald-400">
-            <span className="font-medium text-xs md:text-sm">
+            <span className="text-xs font-medium md:text-sm">
               Hoy: ${formatPrice(dailyTotal)}
             </span>
           </div>
 
-          <span className="hidden text-muted-foreground text-sm sm:inline">
+          <span className="text-muted-foreground hidden text-sm sm:inline">
             {session?.user.name}
           </span>
 

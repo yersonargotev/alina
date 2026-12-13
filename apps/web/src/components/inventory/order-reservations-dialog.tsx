@@ -7,8 +7,10 @@ import { ResponsiveDialog } from "@alina/ui/components/responsive-dialog";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { inferRouterOutputs } from "@trpc/server";
 import { useState } from "react";
+
 import { useTRPC } from "@/utils/trpc";
 import { useOperationId } from "@/utils/use-operation-id";
+
 import { ChoiceField, TextField } from "./fields";
 import { displayQuantity } from "./stock-detail";
 
@@ -200,7 +202,7 @@ export function OrderReservationsDialog({
         ) : (
           <>
             {reservations.isPending ? (
-              <p role="status">Cargando reservas…</p>
+              <output className="block">Cargando reservas…</output>
             ) : null}
             {reservations.error || cancel.error ? (
               <p role="alert">

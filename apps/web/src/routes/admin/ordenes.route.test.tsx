@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, mock } from "bun:test";
+
 import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import React from "react";
 
@@ -32,8 +33,8 @@ const notify = (key: string) => {
   if (!callbacks) {
     return;
   }
-  for (const callback of callbacks) {
-    callback();
+  for (const listener of callbacks) {
+    listener();
   }
 };
 
@@ -67,8 +68,10 @@ beforeEach(async () => {
   }));
 
   mock.module("@alina/ui/components/button", () => ({
-    Button: ({ children, ...props }: any) => (
-      <button {...props}>{children}</button>
+    Button: ({ children, ...props }: React.ComponentProps<"button">) => (
+      <button type="submit" {...props}>
+        {children}
+      </button>
     ),
   }));
 
@@ -91,11 +94,13 @@ beforeEach(async () => {
   }));
 
   mock.module("@alina/ui/components/input", () => ({
-    Input: (props: any) => <input {...props} />,
+    Input: (props: React.ComponentProps<"input">) => <input {...props} />,
   }));
 
   mock.module("@alina/ui/components/label", () => ({
-    Label: ({ children, ...props }: any) => <div {...props}>{children}</div>,
+    Label: ({ children, ...props }: React.ComponentProps<"div">) => (
+      <div {...props}>{children}</div>
+    ),
   }));
 
   mock.module("@alina/ui/components/skeletons/card-grid-skeleton", () => ({
@@ -103,7 +108,15 @@ beforeEach(async () => {
   }));
 
   mock.module("@alina/ui/components/switch", () => ({
-    Switch: ({ checked = false, id, onCheckedChange }: any) => (
+    Switch: ({
+      checked = false,
+      id,
+      onCheckedChange,
+    }: {
+      checked?: boolean;
+      id?: string;
+      onCheckedChange?: (checked: boolean) => void;
+    }) => (
       <input
         checked={checked}
         data-testid={id}
@@ -122,7 +135,11 @@ beforeEach(async () => {
       children,
       to,
       ...props
-    }: any) => (
+    }: React.ComponentProps<"a"> & {
+      activeOptions?: unknown;
+      activeProps?: unknown;
+      to?: string;
+    }) => (
       <a href={to} {...props}>
         {children}
       </a>
@@ -195,25 +212,24 @@ beforeEach(async () => {
       ) => void;
     }) => ({
       isPending: false,
-      mutate: (payload: { value?: boolean }) => {
+      mutate: async (payload: { value?: boolean }) => {
         if (options.__kind !== "settings.update") {
           options.onSuccess?.({ value: true }, payload, undefined);
           return;
         }
 
-        return Promise.resolve(options.onMutate?.(payload)).then((context) => {
-          setTimeout(() => {
-            if (mutationBehavior.updateSetting === "error") {
-              options.onError?.(new Error("falló"), payload, context);
-              return;
-            }
-            options.onSuccess?.(
-              { value: payload.value ?? false },
-              payload,
-              context
-            );
-          }, 0);
-        });
+        const context = await options.onMutate?.(payload);
+        setTimeout(() => {
+          if (mutationBehavior.updateSetting === "error") {
+            options.onError?.(new Error("falló"), payload, context);
+            return;
+          }
+          options.onSuccess?.(
+            { value: payload.value ?? false },
+            payload,
+            context
+          );
+        }, 0);
       },
     }),
     useQuery: (options: { queryKey: readonly unknown[] }) => {
@@ -231,7 +247,7 @@ beforeEach(async () => {
       };
     },
     useQueryClient: () => ({
-      cancelQueries: async () => undefined,
+      cancelQueries: async () => {},
       getQueryData: (queryKey: readonly unknown[]) =>
         store.get(keyToString(queryKey)),
       invalidateQueries: noop,

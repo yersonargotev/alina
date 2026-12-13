@@ -1,6 +1,5 @@
 import { db } from "@alina/db";
 import {
-  type InventoryCutoverResult,
   inventoryCutoverEvent,
   order,
   orderItem,
@@ -14,6 +13,7 @@ import {
   stockReceipt,
   stockReservation,
 } from "@alina/db/schema";
+import type { InventoryCutoverResult } from "@alina/db/schema";
 import { TRPCError } from "@trpc/server";
 import {
   and,
@@ -25,21 +25,22 @@ import {
   isNull,
   notInArray,
   or,
-  type SQL,
   sql,
 } from "drizzle-orm";
+import type { SQL } from "drizzle-orm";
 import { z } from "zod";
+
 import {
   alreadyDebitedBlocker,
-  type CutoverTracking,
   kitchenCounterNotes,
   missingOpeningBlocker,
   snapshotRestoreNote,
   trackingOf,
 } from "./cutover-math";
-import type { InventoryTransaction } from "./operations";
+import type { CutoverTracking } from "./cutover-math";
 import type { OfferingInventoryPolicy } from "./recipes";
 import { offeringPolicy } from "./recipes";
+import type { InventoryTransaction } from "./stock-item";
 
 export const CUTOVER_CATALOG_LOCK = "inventory-cutover";
 export const cutoverOperationInput = z.object({

@@ -10,13 +10,13 @@ import { withKitchenFacts } from "./kitchen-board";
 // Preserve the existing nested product contract while exposing the recorded agreement.
 function withAgreement<
   T extends {
-    items: Array<{
+    items: {
       productName: string | null;
       productDescription: string | null;
       unitPrice: number;
-      modifiers: Array<{ priceDelta: number }>;
+      modifiers: { priceDelta: number }[];
       product: { name: string; description: string | null; price: number };
-    }>;
+    }[];
   },
 >(value: T): T {
   return {
@@ -37,38 +37,14 @@ function withAgreement<
 
 export const ordersQueries = {
   /** Active orders (not paid or cancelled) */
-  getActive: anyRoleProcedure.query(async () => {
-    return await withKitchenFacts(
-      (
-        await db.query.order.findMany({
-          where: and(
-            notInArray(order.status, ["paid", "cancelled"]),
-            eq(order.kind, "table")
-          ),
-          with: {
-            items: {
-              where: isNull(orderItem.removedAt),
-              with: { product: true, modifiers: true },
-            },
-            table: true,
-            waitress: true,
-          },
-          orderBy: (o, { desc }) => [desc(o.createdAt)],
-        })
-      ).map(withAgreement)
-    );
-  }),
-
-  /** Orders by table */
-  getByTable: anyRoleProcedure
-    .input(z.object({ tableId: z.string().uuid() }))
-    .query(async ({ input }) => {
-      return await withKitchenFacts(
+  getActive: anyRoleProcedure.query(
+    async () =>
+      await withKitchenFacts(
         (
           await db.query.order.findMany({
             where: and(
-              eq(order.tableId, input.tableId),
-              notInArray(order.status, ["paid", "cancelled"])
+              notInArray(order.status, ["paid", "cancelled"]),
+              eq(order.kind, "table")
             ),
             with: {
               items: {
@@ -81,8 +57,34 @@ export const ordersQueries = {
             orderBy: (o, { desc }) => [desc(o.createdAt)],
           })
         ).map(withAgreement)
-      );
-    }),
+      )
+  ),
+
+  /** Orders by table */
+  getByTable: anyRoleProcedure
+    .input(z.object({ tableId: z.string().uuid() }))
+    .query(
+      async ({ input }) =>
+        await withKitchenFacts(
+          (
+            await db.query.order.findMany({
+              where: and(
+                eq(order.tableId, input.tableId),
+                notInArray(order.status, ["paid", "cancelled"])
+              ),
+              with: {
+                items: {
+                  where: isNull(orderItem.removedAt),
+                  with: { product: true, modifiers: true },
+                },
+                table: true,
+                waitress: true,
+              },
+              orderBy: (o, { desc }) => [desc(o.createdAt)],
+            })
+          ).map(withAgreement)
+        )
+    ),
 
   /** Get single order by id */
   getById: anyRoleProcedure
@@ -126,8 +128,10 @@ export const ordersQueries = {
       if (input.date) {
         const dayStart = new Date(`${input.date}T00:00:00`);
         const dayEnd = new Date(`${input.date}T23:59:59.999`);
-        conditions.push(gte(order.createdAt, dayStart));
-        conditions.push(lt(order.createdAt, dayEnd));
+        conditions.push(
+          gte(order.createdAt, dayStart),
+          lt(order.createdAt, dayEnd)
+        );
       }
 
       if (input.cursor) {
@@ -206,7 +210,7 @@ export const ordersQueries = {
           );
         totalSales += orderTotal;
 
-        const paymentMethod = o.paymentMethod;
+        const { paymentMethod } = o;
         if (paymentMethod && paymentMethod in byPaymentMethod) {
           byPaymentMethod[paymentMethod] =
             (byPaymentMethod[paymentMethod] ?? 0) + 1;

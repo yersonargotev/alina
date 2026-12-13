@@ -8,6 +8,7 @@ import { toast } from "sonner";
 
 import { useTRPC } from "@/utils/trpc";
 import { useOperationId } from "@/utils/use-operation-id";
+
 import { formatEventTime } from "./encargo-copy";
 
 type HandoverStatus = "pending" | "dispatched" | "completed";
@@ -23,13 +24,13 @@ export function EncargoHandoverPanel({
     agreement: { revisionId: string };
     fulfillmentChannel: "pickup" | "delivery";
     handover: {
-      events: Array<{
+      events: {
         actorId: string;
         id: string;
         kind: "dispatch" | "complete";
         notes: string | null;
         occurredAt: Date | string;
-      }>;
+      }[];
       status: HandoverStatus;
     };
     id: string;
@@ -115,7 +116,7 @@ export function EncargoHandoverPanel({
         </p>
       ) : null}
       {unpaid && !completed ? (
-        <p className="text-amber-700 text-sm dark:text-amber-400">
+        <p className="text-sm text-amber-700 dark:text-amber-400">
           Saldo pendiente: ${formatPrice(encargo.payment.balance)}. Caja o admin
           debe registrar el cobro antes de completar la entrega.
         </p>

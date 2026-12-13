@@ -26,12 +26,8 @@ import { createOptimisticHandlers } from "@/utils/optimistic";
 import { useTRPC } from "@/utils/trpc";
 import { useOperationId } from "@/utils/use-operation-id";
 
-import {
-  filterKitchenOrders,
-  type KitchenBoardItem,
-  type KitchenBoardOrder,
-  withKitchenBoardDefaults,
-} from "./helpers";
+import { filterKitchenOrders, withKitchenBoardDefaults } from "./helpers";
+import type { KitchenBoardItem, KitchenBoardOrder } from "./helpers";
 import { KitchenReadyDialog } from "./kitchen-ready-dialog";
 
 export const Route = createFileRoute("/cocina/")({
@@ -197,7 +193,7 @@ function CocinaIndex() {
     emptyMessage: string
   ) =>
     orderList.length === 0 ? (
-      <p className="py-8 text-center text-muted-foreground">{emptyMessage}</p>
+      <p className="text-muted-foreground py-8 text-center">{emptyMessage}</p>
     ) : (
       orderList.map((order) => (
         <KitchenOrderCard
@@ -214,7 +210,7 @@ function CocinaIndex() {
       {/* Mobile: tabbed view */}
       <div className="flex h-full flex-col lg:hidden">
         <div className="flex items-center border-b px-3 py-2">
-          <h2 className="font-bold text-sm">Cocina</h2>
+          <h2 className="text-sm font-bold">Cocina</h2>
         </div>
         <Tabs className="flex flex-1 flex-col" defaultValue="pending">
           <TabsList className="sticky top-0 z-10 w-full">
@@ -254,7 +250,7 @@ function CocinaIndex() {
         {/* Pendientes Column */}
         <div className="flex flex-col border-r bg-yellow-500/5">
           <div className="sticky top-0 z-10 border-b bg-yellow-500/15 px-4 py-3">
-            <h2 className="font-bold text-lg text-yellow-700 dark:text-yellow-400">
+            <h2 className="text-lg font-bold text-yellow-700 dark:text-yellow-400">
               Pendientes ({pendingOrders.length})
             </h2>
           </div>
@@ -266,7 +262,7 @@ function CocinaIndex() {
         {/* En Preparación Column */}
         <div className="flex flex-col border-r bg-blue-500/5">
           <div className="sticky top-0 z-10 border-b bg-blue-500/15 px-4 py-3">
-            <h2 className="font-bold text-blue-700 text-lg dark:text-blue-400">
+            <h2 className="text-lg font-bold text-blue-700 dark:text-blue-400">
               En Preparación ({inProgressOrders.length})
             </h2>
           </div>
@@ -278,7 +274,7 @@ function CocinaIndex() {
         {/* Listos Column */}
         <div className="flex flex-col bg-green-500/5">
           <div className="sticky top-0 z-10 border-b bg-green-500/15 px-4 py-3">
-            <h2 className="font-bold text-green-700 text-lg dark:text-green-400">
+            <h2 className="text-lg font-bold text-green-700 dark:text-green-400">
               Listos ({readyOrders.length})
             </h2>
           </div>
@@ -340,7 +336,7 @@ function KitchenOrderCard({
     <Card className="w-full">
       <CardHeader className="pb-2">
         <div className="flex items-center justify-between gap-2">
-          <CardTitle className="font-bold text-lg">{tableLabel}</CardTitle>
+          <CardTitle className="text-lg font-bold">{tableLabel}</CardTitle>
           <div className={`flex items-center gap-1.5 text-sm ${elapsedColor}`}>
             <Clock aria-hidden="true" className="size-4" />
             <span className="font-medium">{elapsed}</span>
@@ -361,18 +357,18 @@ function KitchenOrderCard({
               key={item.id}
             >
               <div className="flex flex-1 items-start gap-2">
-                <span className="font-bold text-base text-muted-foreground">
+                <span className="text-muted-foreground text-base font-bold">
                   {item.quantity}x
                 </span>
                 <div className="flex-1">
-                  <span className="font-semibold text-base">
+                  <span className="text-base font-semibold">
                     {item.product.name}
                   </span>
                   {item.modifiers.length > 0 ? (
                     <div className="mt-0.5 flex flex-wrap gap-1">
                       {item.modifiers.map((mod) => (
                         <span
-                          className="inline-flex items-center rounded-sm bg-muted px-1.5 py-0.5 font-medium text-muted-foreground text-xs"
+                          className="bg-muted text-muted-foreground inline-flex items-center rounded-sm px-1.5 py-0.5 text-xs font-medium"
                           key={mod.id}
                         >
                           {mod.name}
@@ -389,7 +385,7 @@ function KitchenOrderCard({
                     </p>
                   ) : null}
                   {item.shortages.length > 0 ? (
-                    <p className="text-destructive text-sm" role="status">
+                    <output className="text-destructive block text-sm">
                       Faltante:{" "}
                       {item.shortages
                         .map(
@@ -397,7 +393,7 @@ function KitchenOrderCard({
                             `${shortage.name} (${shortage.quantity})`
                         )
                         .join(", ")}
-                    </p>
+                    </output>
                   ) : null}
                 </div>
               </div>
@@ -407,7 +403,7 @@ function KitchenOrderCard({
 
                 {item.preparationStatus === "pending" ? (
                   <Button
-                    className="min-h-11 min-w-[100px] font-semibold text-sm"
+                    className="min-h-11 min-w-[100px] text-sm font-semibold"
                     onClick={() => onPrepare(item.id)}
                     size="sm"
                   >
@@ -421,7 +417,7 @@ function KitchenOrderCard({
 
                 {item.preparationStatus === "preparing" ? (
                   <Button
-                    className="min-h-11 min-w-[100px] bg-green-600 font-semibold text-sm hover:bg-green-700"
+                    className="min-h-11 min-w-[100px] bg-green-600 text-sm font-semibold hover:bg-green-700"
                     onClick={() => onReady(item)}
                     size="sm"
                   >

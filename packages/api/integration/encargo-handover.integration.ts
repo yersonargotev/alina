@@ -141,12 +141,12 @@ async function receive(
   itemId: string,
   quantity: string,
   totalCost: string,
-  lots: Array<{
+  lots: {
     expiryDate: string | null;
     label: string;
     quantity: string;
     receivedDate: string;
-  }> = []
+  }[] = []
 ) {
   await admin.inventory.receive({
     operationId: crypto.randomUUID(),
@@ -487,6 +487,7 @@ describe.serial("paid pickup and home handover", () => {
     await finishLine(unpaid.confirmed.id, unpaid.line.orderItemId, "1");
     const payOp = crypto.randomUUID();
     const completeUnpaidOp = crypto.randomUUID();
+    const unpaidShift = await openShift();
     const unpaidRace = await Promise.allSettled([
       caja.encargos.recordPayment({
         operationId: payOp,
@@ -494,7 +495,7 @@ describe.serial("paid pickup and home handover", () => {
         amount: 4000,
         paymentMethod: "efectivo",
         collectionChannel: "pickup",
-        cashShiftId: (await openShift()).id,
+        cashShiftId: unpaidShift.id,
       }),
       mesera.encargos.completeHandover({
         operationId: completeUnpaidOp,
@@ -558,6 +559,7 @@ describe.serial("paid pickup and home handover", () => {
     ).rejects.toMatchObject({
       message: "Hay una devolución pendiente de ejecutar",
     });
+    const refundShift = await openShift();
     const refundRace = await Promise.allSettled([
       caja.encargos.executeRefund({
         operationId: crypto.randomUUID(),
@@ -565,7 +567,7 @@ describe.serial("paid pickup and home handover", () => {
         amount: 4000,
         paymentMethod: "efectivo",
         collectionChannel: "pickup",
-        cashShiftId: (await openShift()).id,
+        cashShiftId: refundShift.id,
       }),
       mesera.encargos.completeHandover({
         operationId: crypto.randomUUID(),

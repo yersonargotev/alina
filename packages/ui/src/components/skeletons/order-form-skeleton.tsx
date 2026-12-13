@@ -44,7 +44,7 @@ function OrderFormSkeleton({ className }: OrderFormSkeletonProps) {
               {Array.from({ length: 8 }, (_, i) => (
                 <div
                   aria-hidden="true"
-                  className="flex flex-col gap-2 p-3 ring-1 ring-foreground/10"
+                  className="ring-foreground/10 flex flex-col gap-2 p-3 ring-1"
                   key={`skeleton-product-${String(i)}`}
                 >
                   <Skeleton className="h-4 w-3/4" />
@@ -59,7 +59,7 @@ function OrderFormSkeleton({ className }: OrderFormSkeletonProps) {
         {/* Right: order summary card */}
         <div
           aria-hidden="true"
-          className="hidden h-fit p-4 ring-1 ring-foreground/10 lg:block"
+          className="ring-foreground/10 hidden h-fit p-4 ring-1 lg:block"
         >
           <div className="flex items-center gap-2">
             <Skeleton className="size-5" />

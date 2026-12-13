@@ -13,13 +13,13 @@
   "$schema": "https://r2.better-t-stack.dev/schema.json",
   "version": "3.25.5",
   "createdAt": "2026-03-15T00:57:07.673Z",
-  "reproducibleCommand": "bun create better-t-stack@latest alina --frontend tanstack-start --backend hono --runtime bun --database postgres --orm drizzle --api trpc --auth better-auth --payments none --addons turborepo ultracite tauri skills mcp husky --examples none --db-setup supabase --web-deploy none --server-deploy none --git --package-manager bun --install",
+  "reproducibleCommand": "bun create better-t-stack@latest alina --frontend tanstack-start --backend hono --runtime bun --database postgres --orm drizzle --api trpc --auth better-auth --payments none --addons turborepo ultracite skills mcp husky --examples none --db-setup supabase --web-deploy none --server-deploy none --git --package-manager bun --install",
   "database": "postgres",
   "orm": "drizzle",
   "backend": "hono",
   "runtime": "bun",
   "frontend": ["tanstack-start"],
-  "addons": ["turborepo", "ultracite", "tauri", "skills", "mcp", "husky"],
+  "addons": ["turborepo", "ultracite", "skills", "mcp", "husky"],
   "examples": [],
   "auth": "better-auth",
   "payments": "none",
@@ -27,5 +27,5 @@
   "dbSetup": "supabase",
   "api": "trpc",
   "webDeploy": "none",
-  "serverDeploy": "none"
+  "serverDeploy": "none",
 }

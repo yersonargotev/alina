@@ -8,11 +8,8 @@ import {
 } from "@alina/ui/components/card";
 import { Input } from "@alina/ui/components/input";
 import { Label } from "@alina/ui/components/label";
-import {
-  OrderCard,
-  type OrderData,
-  type UserRole,
-} from "@alina/ui/components/pos/order-card";
+import { OrderCard } from "@alina/ui/components/pos/order-card";
+import type { OrderData, UserRole } from "@alina/ui/components/pos/order-card";
 import { CardGridSkeleton } from "@alina/ui/components/skeletons/card-grid-skeleton";
 import { Switch } from "@alina/ui/components/switch";
 import { cn } from "@alina/ui/lib/utils";
@@ -21,16 +18,17 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { ClipboardList, Search } from "lucide-react";
 import { useCallback, useMemo, useState } from "react";
 import { toast } from "sonner";
+
 import { OrderReservationsDialog } from "@/components/inventory/order-reservations-dialog";
 import { useTRPC } from "@/utils/trpc";
 import { useOperationId } from "@/utils/use-operation-id";
+
 import {
-  type AdminLiveOrder,
-  type AdminOrderGroup,
   filterAdminOrders,
   groupAdminOrders,
   registerAdminOrdersRealtimeSubscriptions,
 } from "./ordenes.helpers";
+import type { AdminLiveOrder, AdminOrderGroup } from "./ordenes.helpers";
 
 const ADMIN_ROLE: UserRole = "admin";
 
@@ -115,7 +113,7 @@ export function AdminOrdersView({
   if (errorMessage) {
     return (
       <div className="flex items-center justify-center p-8">
-        <p className="text-center text-destructive text-sm">{errorMessage}</p>
+        <p className="text-destructive text-center text-sm">{errorMessage}</p>
       </div>
     );
   }
@@ -124,7 +122,7 @@ export function AdminOrdersView({
     <div className="flex h-full flex-col gap-4 p-3 md:p-4">
       <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
         <div>
-          <h1 className="font-bold text-xl md:text-2xl">
+          <h1 className="text-xl font-bold md:text-2xl">
             Órdenes en tiempo real
           </h1>
           <p className="text-muted-foreground text-sm">
@@ -166,7 +164,7 @@ export function AdminOrdersView({
             <div className="relative">
               <Search
                 aria-hidden="true"
-                className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+                className="text-muted-foreground absolute top-1/2 left-3 size-4 -translate-y-1/2"
               />
               <Input
                 aria-label="Filtrar por mesa"
@@ -185,7 +183,7 @@ export function AdminOrdersView({
             <div className="relative">
               <Search
                 aria-hidden="true"
-                className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+                className="text-muted-foreground absolute top-1/2 left-3 size-4 -translate-y-1/2"
               />
               <Input
                 aria-label="Filtrar por mesera"
@@ -206,14 +204,14 @@ export function AdminOrdersView({
           <CardContent className="py-10 text-center">
             <ClipboardList
               aria-hidden="true"
-              className="mx-auto mb-3 size-10 text-muted-foreground"
+              className="text-muted-foreground mx-auto mb-3 size-10"
             />
-            <p className="font-medium text-sm">
+            <p className="text-sm font-medium">
               {hasFilters
                 ? "No hay órdenes que coincidan con los filtros"
                 : "No hay órdenes activas en este momento"}
             </p>
-            <p className="mt-1 text-muted-foreground text-sm">
+            <p className="text-muted-foreground mt-1 text-sm">
               {hasFilters
                 ? "Prueba con otra mesa o mesera."
                 : "Cuando entren pedidos, aparecerán aquí automáticamente."}
@@ -236,14 +234,14 @@ export function AdminOrdersView({
                   GROUP_HEADER_STYLES[group.status]
                 )}
               >
-                <h2 className="font-bold text-base">
+                <h2 className="text-base font-bold">
                   {group.label} ({group.orders.length})
                 </h2>
               </div>
 
               <div className="flex-1 space-y-3 overflow-auto p-3">
                 {group.orders.length === 0 ? (
-                  <p className="py-8 text-center text-muted-foreground text-sm">
+                  <p className="text-muted-foreground py-8 text-center text-sm">
                     {group.emptyMessage}
                   </p>
                 ) : (
@@ -367,9 +365,10 @@ function AdminOrdersPage() {
   const handleOrderAction = useCallback(
     (action: string, orderId: string) => {
       switch (action) {
-        case "markDelivered":
+        case "markDelivered": {
           markDelivered.mutate(delivery.withId({ orderId }));
           break;
+        }
         case "cancel": {
           const target = ordersQuery.data?.find(
             (order) => order.id === orderId
@@ -383,8 +382,9 @@ function AdminOrdersPage() {
           cancelOrder.mutate({ orderId });
           break;
         }
-        default:
+        default: {
           break;
+        }
       }
     },
     [markDelivered, cancelOrder, delivery, ordersQuery.data]
@@ -393,19 +393,23 @@ function AdminOrdersPage() {
   const handleItemAction = useCallback(
     (action: string, itemId: string, orderId: string) => {
       switch (action) {
-        case "markItemDelivered":
+        case "markItemDelivered": {
           markItemsDelivered.mutate(
             delivery.withId({ orderId, itemIds: [itemId] })
           );
           break;
-        case "unmarkItemDelivered":
+        }
+        case "unmarkItemDelivered": {
           unmarkItemsDelivered.mutate({ orderId, itemIds: [itemId] });
           break;
-        case "removeItem":
+        }
+        case "removeItem": {
           removeItem.mutate({ orderItemId: itemId });
           break;
-        default:
+        }
+        default: {
           break;
+        }
       }
     },
     [markItemsDelivered, unmarkItemsDelivered, removeItem, delivery]

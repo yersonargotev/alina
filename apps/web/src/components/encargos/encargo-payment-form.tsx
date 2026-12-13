@@ -14,11 +14,11 @@ import { useOperationId } from "@/utils/use-operation-id";
 type PaymentMethod = "efectivo" | "tarjeta" | "transferencia";
 type CollectionChannel = "pickup" | "delivery";
 
-const PAYMENT_METHODS: Array<{
+const PAYMENT_METHODS: {
   icon: typeof Banknote;
   label: string;
   value: PaymentMethod;
-}> = [
+}[] = [
   { value: "efectivo", label: "Efectivo", icon: Banknote },
   { value: "tarjeta", label: "Tarjeta", icon: CreditCard },
   { value: "transferencia", label: "Transferencia", icon: Send },
@@ -107,7 +107,7 @@ export function EncargoPaymentForm({
   return (
     <div className="grid gap-3">
       {shiftQuery.data?.shift ? null : (
-        <p className="text-amber-700 text-sm dark:text-amber-400">
+        <p className="text-sm text-amber-700 dark:text-amber-400">
           Abra un turno de caja antes de registrar un cobro.
         </p>
       )}
@@ -122,7 +122,7 @@ export function EncargoPaymentForm({
         />
       </div>
       <fieldset className="grid gap-1.5">
-        <legend className="font-medium text-xs">Método</legend>
+        <legend className="text-xs font-medium">Método</legend>
         <div className="flex flex-wrap gap-2">
           {PAYMENT_METHODS.map((option) => {
             const Icon = option.icon;
@@ -144,7 +144,7 @@ export function EncargoPaymentForm({
         </div>
       </fieldset>
       <fieldset className="grid gap-1.5">
-        <legend className="font-medium text-xs">Cobro</legend>
+        <legend className="text-xs font-medium">Cobro</legend>
         <div className="flex flex-wrap gap-2">
           <Button
             aria-pressed={channel === "pickup"}

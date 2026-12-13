@@ -1,4 +1,5 @@
 import { describe, expect, it } from "bun:test";
+
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { ProductCard } from "./product-card";

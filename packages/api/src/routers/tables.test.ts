@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, mock } from "bun:test";
+
 import { TRPCError } from "@trpc/server";
 
 // ── Mock state ──────────────────────────────────────────────────────────
@@ -8,19 +9,25 @@ let mockQueryResults: Record<string, unknown> = {};
 const mockDb = {
   query: {
     storeTable: {
-      findMany: mock(async () => mockQueryResults.tableMany ?? []),
-      findFirst: mock(async () => mockQueryResults.tableFirst ?? null),
+      findMany: mock(() => Promise.resolve(mockQueryResults.tableMany ?? [])),
+      findFirst: mock(() =>
+        Promise.resolve(mockQueryResults.tableFirst ?? null)
+      ),
     },
   },
   insert: mock(() => ({
     values: mock(() => ({
-      returning: mock(async () => mockQueryResults.insertReturning ?? []),
+      returning: mock(() =>
+        Promise.resolve(mockQueryResults.insertReturning ?? [])
+      ),
     })),
   })),
   update: mock(() => ({
     set: mock(() => ({
       where: mock(() => ({
-        returning: mock(async () => mockQueryResults.updateReturning ?? []),
+        returning: mock(() =>
+          Promise.resolve(mockQueryResults.updateReturning ?? [])
+        ),
       })),
     })),
   })),
@@ -51,14 +58,13 @@ const { t } = await import("../index");
 const UUID = "a0000000-0000-1000-a000-000000000001";
 const UUID2 = "a0000000-0000-1000-a000-000000000002";
 
-const createCaller = (role: string) => {
-  return t.createCallerFactory(t.router({ tables: tablesRouter }))({
+const createCaller = (role: string) =>
+  t.createCallerFactory(t.router({ tables: tablesRouter }))({
     session: {
       user: { id: "user-1", role },
       session: { id: "sess-1" } as never,
     },
   } as never);
-};
 
 beforeEach(() => {
   mockQueryResults = {};

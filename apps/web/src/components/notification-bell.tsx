@@ -7,7 +7,8 @@ import {
 import { ScrollArea } from "@alina/ui/components/scroll-area";
 import { Separator } from "@alina/ui/components/separator";
 import { Bell, Check, CheckCheck } from "lucide-react";
-import { type ReactNode, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
+import type { ReactNode } from "react";
 
 import { useNotifications } from "@/utils/use-notifications";
 
@@ -45,6 +46,7 @@ export function NotificationBell() {
   const [isClient, setIsClient] = useState(false);
 
   useEffect(() => {
+    // oxlint-disable-next-line react/set-state-in-effect -- flips after hydration so relative times render client-side only
     setIsClient(true);
   }, []);
 
@@ -52,13 +54,13 @@ export function NotificationBell() {
 
   if (isLoading) {
     content = (
-      <p className="py-8 text-center text-muted-foreground text-sm">
+      <p className="text-muted-foreground py-8 text-center text-sm">
         Cargando...
       </p>
     );
   } else if (notifications.length === 0) {
     content = (
-      <p className="py-8 text-center text-muted-foreground text-sm">
+      <p className="text-muted-foreground py-8 text-center text-sm">
         No hay notificaciones
       </p>
     );
@@ -73,11 +75,11 @@ export function NotificationBell() {
             key={n.id}
           >
             <div className="min-w-0 flex-1">
-              <p className="font-medium text-sm leading-tight">{n.title}</p>
-              <p className="mt-0.5 text-muted-foreground text-xs leading-snug">
+              <p className="text-sm leading-tight font-medium">{n.title}</p>
+              <p className="text-muted-foreground mt-0.5 text-xs leading-snug">
                 {n.message}
               </p>
-              <p className="mt-1 text-[11px] text-muted-foreground">
+              <p className="text-muted-foreground mt-1 text-[11px]">
                 {isClient ? formatRelativeTime(n.createdAt) : ""}
               </p>
             </div>
@@ -113,7 +115,7 @@ export function NotificationBell() {
       >
         <Bell aria-hidden="true" className="size-5" />
         {unreadCount > 0 ? (
-          <span className="absolute -top-0.5 -right-0.5 flex size-5 items-center justify-center rounded-full bg-destructive font-bold text-[10px] text-destructive-foreground">
+          <span className="bg-destructive text-destructive-foreground absolute -top-0.5 -right-0.5 flex size-5 items-center justify-center rounded-full text-[10px] font-bold">
             {unreadCount > 99 ? "99+" : unreadCount}
           </span>
         ) : null}
@@ -122,7 +124,7 @@ export function NotificationBell() {
       <DropdownMenuContent align="end" className="min-w-80 p-0">
         {/* Header */}
         <div className="flex items-center justify-between px-4 py-3">
-          <h3 className="font-semibold text-sm">Notificaciones</h3>
+          <h3 className="text-sm font-semibold">Notificaciones</h3>
           {unreadCount > 0 ? (
             <Button
               className="h-auto gap-1 px-2 py-1 text-xs"

@@ -160,7 +160,7 @@ function AdminNotificaciones() {
     <div className="space-y-4 p-3 md:p-4">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="font-bold text-lg md:text-xl">Notificaciones</h1>
+          <h1 className="text-lg font-bold md:text-xl">Notificaciones</h1>
           <p className="text-muted-foreground text-sm">
             Configura por rol y evento si la notificación muestra toast, se
             persiste o reproduce sonido.
@@ -186,9 +186,9 @@ function AdminNotificaciones() {
           <table className="w-full min-w-[980px] border-collapse">
             <thead>
               <tr className="border-b text-left">
-                <th className="px-3 py-3 font-semibold text-sm">Evento</th>
+                <th className="px-3 py-3 text-sm font-semibold">Evento</th>
                 {ROLES.map((role) => (
-                  <th className="px-3 py-3 font-semibold text-sm" key={role}>
+                  <th className="px-3 py-3 text-sm font-semibold" key={role}>
                     {ROLE_LABELS[role]}
                   </th>
                 ))}
@@ -198,7 +198,7 @@ function AdminNotificaciones() {
               {EVENTS.map((event) => (
                 <tr className="border-b align-top last:border-b-0" key={event}>
                   <td className="px-3 py-3">
-                    <p className="font-medium text-sm">{EVENT_LABELS[event]}</p>
+                    <p className="text-sm font-medium">{EVENT_LABELS[event]}</p>
                     <p className="text-muted-foreground text-xs">{event}</p>
                   </td>
                   {ROLES.map((role) => {
@@ -270,7 +270,7 @@ function AdminNotificaciones() {
                     key={`${role}:${event}`}
                   >
                     <div>
-                      <p className="font-medium text-sm">
+                      <p className="text-sm font-medium">
                         {EVENT_LABELS[event]}
                       </p>
                       <p className="text-muted-foreground text-xs">{event}</p>

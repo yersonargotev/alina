@@ -34,27 +34,24 @@ export function useRealtimeTable<T = Record<string, unknown>>(
     callbackRef.current = onEvent;
   }, [onEvent]);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: Intentionally subscribe only on config property changes, not the config object reference
+  // Subscribe only on config property changes, not the config object reference
+  const { event, filter, schema, table } = config;
   useEffect(() => {
     if (!enabled) {
       return;
     }
 
-    const subscription = provider.subscribeToTable<T>(config, (payload) => {
-      callbackRef.current(payload);
-    });
+    const subscription = provider.subscribeToTable<T>(
+      { event, filter, schema, table },
+      (payload) => {
+        callbackRef.current(payload);
+      }
+    );
 
     return () => {
       provider.unsubscribe(subscription);
     };
-  }, [
-    provider,
-    config.table,
-    config.schema,
-    config.event,
-    config.filter,
-    enabled,
-  ]);
+  }, [provider, table, schema, event, filter, enabled]);
 }
 
 /**
@@ -65,15 +62,11 @@ export function useRealtimeStatus(): ConnectionStatus {
   const provider = useRealtimeProvider();
 
   const subscribe = useCallback(
-    (onStoreChange: () => void) => {
-      return provider.onStatusChange(onStoreChange);
-    },
+    (onStoreChange: () => void) => provider.onStatusChange(onStoreChange),
     [provider]
   );
 
-  const getSnapshot = useCallback(() => {
-    return provider.status();
-  }, [provider]);
+  const getSnapshot = useCallback(() => provider.status(), [provider]);
 
   return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
 }

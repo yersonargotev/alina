@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, mock } from "bun:test";
+
 import { TRPCError } from "@trpc/server";
 
 /**
@@ -18,21 +19,27 @@ let mockInsertValues: unknown[] = [];
 const mockDb = {
   query: {
     cashShift: {
-      findFirst: mock(async () => mockQueryResults.shiftFirst ?? null),
-      findMany: mock(async () => mockQueryResults.shiftMany ?? []),
+      findFirst: mock(() =>
+        Promise.resolve(mockQueryResults.shiftFirst ?? null)
+      ),
+      findMany: mock(() => Promise.resolve(mockQueryResults.shiftMany ?? [])),
     },
     order: {
-      findMany: mock(async () => mockQueryResults.orderMany ?? []),
+      findMany: mock(() => Promise.resolve(mockQueryResults.orderMany ?? [])),
     },
     encargoPayment: {
-      findMany: mock(async () => mockQueryResults.encargoPaymentMany ?? []),
+      findMany: mock(() =>
+        Promise.resolve(mockQueryResults.encargoPaymentMany ?? [])
+      ),
     },
   },
   insert: mock(() => ({
     values: mock((vals: unknown) => {
       mockInsertValues.push(vals);
       return {
-        returning: mock(async () => mockQueryResults.insertReturning ?? []),
+        returning: mock(() =>
+          Promise.resolve(mockQueryResults.insertReturning ?? [])
+        ),
       };
     }),
   })),
@@ -41,7 +48,9 @@ const mockDb = {
       mockUpdateValues.push(vals);
       return {
         where: mock(() => ({
-          returning: mock(async () => mockQueryResults.updateReturning ?? []),
+          returning: mock(() =>
+            Promise.resolve(mockQueryResults.updateReturning ?? [])
+          ),
         })),
       };
     }),

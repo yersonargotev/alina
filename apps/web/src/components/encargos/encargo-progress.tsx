@@ -7,6 +7,7 @@ import {
   CardTitle,
 } from "@alina/ui/components/card";
 import type { inferRouterOutputs } from "@trpc/server";
+
 import { displayQuantity } from "@/components/inventory/stock-detail";
 
 type Encargo = inferRouterOutputs<AppRouter>["encargos"]["detail"];

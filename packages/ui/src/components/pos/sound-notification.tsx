@@ -40,12 +40,12 @@ const playTone = (
  */
 const playSequence = (
   audioContext: AudioContext,
-  notes: Array<{
+  notes: {
     delay: number;
     duration: number;
     frequency: number;
     type?: OscillatorType;
-  }>
+  }[]
 ): void => {
   for (const note of notes) {
     setTimeout(() => {

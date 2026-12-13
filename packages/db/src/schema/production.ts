@@ -9,11 +9,11 @@ import {
   uniqueIndex,
 } from "drizzle-orm/pg-core";
 
-import { stockReservation } from "./direct-stock";
-import { stockItem, stockLot } from "./inventory";
+import { stockItem, stockLot, stockReservation } from "./inventory";
 import { orderItem } from "./orders";
 import { product } from "./pos";
-import { type RecipeUnitFactor, recipeRevision } from "./recipes";
+import { recipeRevision } from "./recipes";
+import type { RecipeUnitFactor } from "./recipes";
 
 const quantity = (name: string) => numeric(name, { precision: 20, scale: 6 });
 const money = (name: string) => numeric(name, { precision: 28, scale: 10 });

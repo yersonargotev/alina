@@ -9,10 +9,11 @@ import { toast } from "sonner";
 import { parseCashToCents } from "@/routes/caja/cierre.helpers";
 import { useTRPC } from "@/utils/trpc";
 import { useOperationId } from "@/utils/use-operation-id";
+
 import { money } from "./encargo-copy";
 
 interface AgreementLine {
-  options: Array<{ name: string }>;
+  options: { name: string }[];
   orderItemId: string;
   productId: string;
   productName: string;
@@ -24,13 +25,13 @@ interface PreparedEffect {
   actualOutputQuantity: string;
   affectedOutputQuantity: string;
   consumedLoss: boolean;
-  lots: Array<{
+  lots: {
     eligible: boolean;
     expiryDate: string | null;
     lotId: string | null;
     lotLabel: string | null;
     quantity: string;
-  }>;
+  }[];
   orderItemId: string;
   productionStatus: "completed" | "in_progress" | "none";
   productName: string;
@@ -38,14 +39,14 @@ interface PreparedEffect {
 }
 
 interface QuoteSummary {
-  changes: Array<{
+  changes: {
     kind: string;
     productName: string;
     quantityAfter: number | null;
     quantityBefore: number | null;
     unitPriceAfter: number | null;
     unitPriceBefore: number | null;
-  }>;
+  }[];
   payment: {
     allocatedAmount: number;
     excessAmount: number;
@@ -55,10 +56,10 @@ interface QuoteSummary {
     retainedAmount: number;
   };
   preparedEffects: PreparedEffect[];
-  shortages: Array<{
+  shortages: {
     itemName: string;
     shortageQuantity: string;
-  }>;
+  }[];
 }
 
 type Destination = "another_sale" | "own_consumption" | "waste";
@@ -96,12 +97,12 @@ export function EncargoReviseForm({
   const [addProductId, setAddProductId] = useState("");
   const [addQuantity, setAddQuantity] = useState("1");
   const [additions, setAdditions] = useState<
-    Array<{
+    {
       key: string;
       productId: string;
       productName: string;
       quantity: number;
-    }>
+    }[]
   >([]);
   const [quoted, setQuoted] = useState<QuoteSummary | null>(null);
   const [retainedAmount, setRetainedAmount] = useState("0");
@@ -109,12 +110,12 @@ export function EncargoReviseForm({
   const [allocations, setAllocations] = useState<
     Record<
       string,
-      Array<{
+      {
         destination: Destination;
         key: string;
         lotId: string;
         quantity: string;
-      }>
+      }[]
     >
   >({});
   const productsQuery = useQuery(
@@ -202,7 +203,7 @@ export function EncargoReviseForm({
 
   const handleAdd = () => {
     const offering = productsQuery.data?.find((row) => row.id === addProductId);
-    const quantity = Number.parseInt(addQuantity, 10);
+    const quantity = Math.trunc(Number(addQuantity));
     if (!(offering && quantity > 0)) {
       toast.error("Elija un producto y una cantidad");
       return;
@@ -243,7 +244,7 @@ export function EncargoReviseForm({
               inputMode="numeric"
               min={0}
               onChange={(event) => {
-                const value = Number.parseInt(event.target.value, 10);
+                const value = Math.trunc(Number(event.target.value));
                 setQuantities((prev) => ({
                   ...prev,
                   [line.orderItemId]: Number.isNaN(value) ? 0 : value,
@@ -264,7 +265,7 @@ export function EncargoReviseForm({
       <div className="grid gap-1.5">
         <Label htmlFor="encargo-add-product">Agregar producto</Label>
         <select
-          className="h-9 rounded-md border bg-background px-3 text-sm"
+          className="bg-background h-9 rounded-md border px-3 text-sm"
           id="encargo-add-product"
           onChange={(event) => setAddProductId(event.target.value)}
           value={addProductId}
@@ -357,7 +358,7 @@ export function EncargoReviseForm({
                     <div className="grid gap-1.5" key={row.key}>
                       <Label htmlFor={`dest-${row.key}`}>Destino</Label>
                       <select
-                        className="h-9 rounded-md border bg-background px-3 text-sm"
+                        className="bg-background h-9 rounded-md border px-3 text-sm"
                         id={`dest-${row.key}`}
                         onChange={(event) => {
                           const destination = event.target.value as Destination;
@@ -397,7 +398,7 @@ export function EncargoReviseForm({
                       />
                       {effect.lots.length > 1 ? (
                         <select
-                          className="h-9 rounded-md border bg-background px-3 text-sm"
+                          className="bg-background h-9 rounded-md border px-3 text-sm"
                           onChange={(event) => {
                             const lotId = event.target.value;
                             setAllocations((prev) => ({
@@ -479,14 +480,14 @@ export function EncargoReviseForm({
                           allocations: rows.map((row) => ({
                             destination: row.destination,
                             quantity: row.quantity,
-                            lotId: row.lotId ? row.lotId : null,
+                            lotId: row.lotId || null,
                           })),
                         },
                       ];
                     }
                   ),
                   retainedAmount: parseCashToCents(retainedAmount) ?? 0,
-                  reason: reason.trim() ? reason.trim() : undefined,
+                  reason: reason.trim() || undefined,
                 })
               )
             }

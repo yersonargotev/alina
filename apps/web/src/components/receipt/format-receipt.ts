@@ -38,9 +38,5 @@ interface ItemLineInput {
   unitPrice: number;
 }
 
-export const itemLineTotal = ({
-  quantity,
-  unitPrice,
-}: ItemLineInput): number => {
-  return quantity * unitPrice;
-};
+export const itemLineTotal = ({ quantity, unitPrice }: ItemLineInput): number =>
+  quantity * unitPrice;

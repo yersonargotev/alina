@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, mock } from "bun:test";
+
 import { act, cleanup, render } from "@testing-library/react";
 
 import { installJsdom } from "@/test/jsdom";
@@ -11,7 +12,7 @@ globalThis.requestAnimationFrame = (callback: FrameRequestCallback) => {
   callback(0);
   return 0;
 };
-globalThis.cancelAnimationFrame = () => undefined;
+globalThis.cancelAnimationFrame = () => {};
 
 afterEach(() => {
   cleanup();
@@ -54,7 +55,7 @@ function PrintTrigger() {
 
 describe("ReceiptPrintProvider + usePrintReceipt", () => {
   it("calls window.print after print() is invoked", () => {
-    const printSpy = mock(() => undefined);
+    const printSpy = mock(() => {});
     dom.window.print = printSpy as unknown as typeof window.print;
 
     const { getByText, queryByTestId } = render(

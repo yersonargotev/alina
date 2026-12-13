@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, mock } from "bun:test";
+
 import {
   createMemoryHistory,
   createRootRoute,
@@ -40,8 +41,8 @@ const notify = (key: string) => {
   if (!callbacks) {
     return;
   }
-  for (const callback of callbacks) {
-    callback();
+  for (const listener of callbacks) {
+    listener();
   }
 };
 
@@ -71,9 +72,8 @@ beforeEach(async () => {
   }));
 
   mock.module("@/components/notification-provider", () => ({
-    NotificationProvider: ({ children }: { children?: React.ReactNode }) => (
-      <>{children}</>
-    ),
+    NotificationProvider: ({ children }: { children?: React.ReactNode }) =>
+      children,
   }));
 
   mock.module("@/components/theme-toggle", () => ({
@@ -134,16 +134,15 @@ beforeEach(async () => {
       ) => void;
     }) => ({
       isPending: false,
-      mutate: (payload: { value: boolean }) => {
-        return Promise.resolve(options.onMutate?.(payload)).then((context) => {
-          setTimeout(() => {
-            if (mutationBehavior.updateSetting === "error") {
-              options.onError?.(new Error("falló"), payload, context);
-              return;
-            }
-            options.onSuccess?.({ value: payload.value }, payload, context);
-          }, 0);
-        });
+      mutate: async (payload: { value: boolean }) => {
+        const context = await options.onMutate?.(payload);
+        setTimeout(() => {
+          if (mutationBehavior.updateSetting === "error") {
+            options.onError?.(new Error("falló"), payload, context);
+            return;
+          }
+          options.onSuccess?.({ value: payload.value }, payload, context);
+        }, 0);
       },
     }),
     useQuery: (options: { queryKey: readonly unknown[] }) => {
@@ -156,7 +155,7 @@ beforeEach(async () => {
       return { data, isLoading: false };
     },
     useQueryClient: () => ({
-      cancelQueries: async () => undefined,
+      cancelQueries: async () => {},
       getQueryData: (queryKey: readonly unknown[]) =>
         store.get(keyToString(queryKey)),
       invalidateQueries: noop,
@@ -226,7 +225,7 @@ describe("caja route toggle", () => {
     const desktopSwitch = (await waitFor(() => {
       const element = view.container.querySelector("#caja-manage-toggle");
       if (!(element instanceof HTMLElement)) {
-        throw new Error("switch not ready");
+        throw new TypeError("switch not ready");
       }
       return element;
     })) as HTMLElement;

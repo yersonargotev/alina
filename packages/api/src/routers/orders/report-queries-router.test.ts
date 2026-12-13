@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, mock } from "bun:test";
+
 import { TRPCError } from "@trpc/server";
 
 /**
@@ -21,16 +22,16 @@ let mockSelectRows: unknown[] = [];
 // make BOTH .orderBy and .limit async terminals that return mockSelectRows, and
 // additionally .orderBy returns an object with a .limit async terminal.
 const createSelectChain = (): Record<string, unknown> => {
-  const terminalFn = mock(async () => mockSelectRows);
+  const terminalFn = mock(() => Promise.resolve(mockSelectRows));
 
   // orderBy returns both a Promise (when awaited directly) AND has a .limit on it
-  const orderByResult: Record<string, unknown> = {};
-  orderByResult.limit = terminalFn;
+  const orderByResult: Record<string, unknown> = { limit: terminalFn };
   // Make it thenable so `await chain.orderBy(...)` also works
-  // biome-ignore lint/suspicious/noThenProperty: mock must be thenable to simulate Drizzle chain
+  // oxlint-disable-next-line unicorn/no-thenable -- mock must be thenable to simulate a Drizzle query chain
   Object.defineProperty(orderByResult, "then", {
     value: (resolve: (v: unknown[]) => void) => {
-      Promise.resolve(mockSelectRows).then(resolve);
+      const rows = mockSelectRows;
+      queueMicrotask(() => resolve(rows));
       return orderByResult;
     },
     writable: true,
@@ -51,10 +52,11 @@ const createSelectChain = (): Record<string, unknown> => {
   const whereResult: Record<string, unknown> = {};
   whereResult.groupBy = mock(() => whereResult);
   whereResult.orderBy = orderByFn;
-  // biome-ignore lint/suspicious/noThenProperty: mock must be thenable to simulate Drizzle chain
+  // oxlint-disable-next-line unicorn/no-thenable -- mock must be thenable to simulate a Drizzle query chain
   Object.defineProperty(whereResult, "then", {
     value: (resolve: (v: unknown[]) => void) => {
-      Promise.resolve(mockSelectRows).then(resolve);
+      const rows = mockSelectRows;
+      queueMicrotask(() => resolve(rows));
       return whereResult;
     },
     writable: true,
@@ -67,7 +69,7 @@ const createSelectChain = (): Record<string, unknown> => {
 const mockDb = {
   query: {
     order: {
-      findMany: mock(async () => mockOrderMany),
+      findMany: mock(() => Promise.resolve(mockOrderMany)),
     },
   },
   select: mock((): Record<string, unknown> => createSelectChain()),
@@ -95,7 +97,7 @@ beforeEach(() => {
   mockOrderMany = [];
   mockSelectRows = [];
   // Reset db.query.order.findMany to pick up new mockOrderMany
-  mockDb.query.order.findMany = mock(async () => mockOrderMany);
+  mockDb.query.order.findMany = mock(() => Promise.resolve(mockOrderMany));
   // Reset select chain to return fresh chain each call
   mockDb.select = mock(
     () => createSelectChain() as unknown as ReturnType<typeof mockDb.select>

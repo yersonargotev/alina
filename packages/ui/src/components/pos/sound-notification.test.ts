@@ -2,9 +2,13 @@ import { describe, expect, it } from "bun:test";
 
 import type { SoundNotificationHook } from "./sound-notification";
 
+const noop = (): void => {
+  /* stub for type-shape assertion */
+};
+
 describe("S27: useSoundNotification has no local mute state", () => {
   it("SoundNotificationHook type has exactly the 3 expected play methods", () => {
-    const hookKeys: Array<keyof SoundNotificationHook> = [
+    const hookKeys: (keyof SoundNotificationHook)[] = [
       "playNewOrder",
       "playItemReady",
       "playAlert",
@@ -14,9 +18,6 @@ describe("S27: useSoundNotification has no local mute state", () => {
   });
 
   it("a conforming SoundNotificationHook object has no isMuted or toggleMute", () => {
-    const noop = (): void => {
-      /* stub for type-shape assertion */
-    };
     const mockHook: SoundNotificationHook = {
       playNewOrder: noop,
       playItemReady: noop,

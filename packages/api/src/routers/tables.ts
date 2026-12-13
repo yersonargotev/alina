@@ -9,27 +9,29 @@ import { adminProcedure, anyRoleProcedure } from "../middleware/rbac";
 
 export const tablesRouter = router({
   /** List all store tables */
-  list: anyRoleProcedure.query(async () => {
-    return await db.query.storeTable.findMany({
-      orderBy: (t, { asc }) => [asc(t.number)],
-    });
-  }),
+  list: anyRoleProcedure.query(
+    async () =>
+      await db.query.storeTable.findMany({
+        orderBy: (t, { asc }) => [asc(t.number)],
+      })
+  ),
 
   /** Get tables with their active orders */
-  getWithActiveOrders: anyRoleProcedure.query(async () => {
-    return await db.query.storeTable.findMany({
-      where: eq(storeTable.isActive, true),
-      with: {
-        orders: {
-          where: notInArray(order.status, ["paid", "cancelled"]),
-          with: {
-            items: { where: isNull(orderItem.removedAt) },
+  getWithActiveOrders: anyRoleProcedure.query(
+    async () =>
+      await db.query.storeTable.findMany({
+        where: eq(storeTable.isActive, true),
+        with: {
+          orders: {
+            where: notInArray(order.status, ["paid", "cancelled"]),
+            with: {
+              items: { where: isNull(orderItem.removedAt) },
+            },
           },
         },
-      },
-      orderBy: (t, { asc }) => [asc(t.number)],
-    });
-  }),
+        orderBy: (t, { asc }) => [asc(t.number)],
+      })
+  ),
 
   /** Create a table (admin only) */
   create: adminProcedure

@@ -7,15 +7,16 @@ import {
   production,
   productionInput,
   productionOutput,
-  type RecipeUnitFactor,
   recipe,
   stockItem,
   stockLot,
   stockMovement,
   stockReservation,
 } from "@alina/db/schema";
+import type { RecipeUnitFactor } from "@alina/db/schema";
 import { TRPCError } from "@trpc/server";
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
+
 import { businessDate } from "./balance";
 import {
   costString,
@@ -27,23 +28,20 @@ import {
 import {
   aggregateDemand,
   compatibilityIdentity,
-  type RecipeRole,
   resolveLineComponents,
 } from "./demand";
+import type { RecipeRole } from "./demand";
 import { lotEligibility } from "./eligibility";
-import {
-  type InventoryTransaction,
-  lockStockItem,
-  priceRemoval,
-} from "./operations";
 import { allocateProductionValue } from "./production-value";
 import { loadRevisionDemand, offeringPolicy } from "./recipes";
 import { repairCommitments } from "./reservations";
-import {
-  type CompletedProductionInput,
-  invalid,
-  type ProductionCompleteInput,
-  type ProductionStartInput,
+import { lockStockItem, priceRemoval } from "./stock-item";
+import type { InventoryTransaction } from "./stock-item";
+import { invalid } from "./validation";
+import type {
+  CompletedProductionInput,
+  ProductionCompleteInput,
+  ProductionStartInput,
 } from "./validation";
 
 function conflict(message: string): never {
@@ -188,7 +186,7 @@ async function lockProductionItems(
   itemIds: string[]
 ) {
   const items = new Map<string, typeof stockItem.$inferSelect>();
-  for (const id of [...new Set(itemIds)].sort()) {
+  for (const id of [...new Set(itemIds)].toSorted()) {
     const item = await lockStockItem(tx, id);
     if (item.archived) {
       conflict("Artículo archivado");
@@ -371,7 +369,9 @@ async function planReservedTakes(
   actorId: string,
   asOf: string
 ) {
-  for (const itemId of [...new Set(demand.map((row) => row.itemId))].sort()) {
+  for (const itemId of [
+    ...new Set(demand.map((row) => row.itemId)),
+  ].toSorted()) {
     await repairCommitments(tx, itemId, actorId);
   }
   const reservations = await tx
@@ -815,7 +815,7 @@ async function startInside(
     productId: input.productId,
     outputItemId: resolved.demand.outputItemId,
     compatibilityIdentity: identity,
-    modifierIds: [...new Set(input.modifierIds)].sort((left, right) =>
+    modifierIds: [...new Set(input.modifierIds)].toSorted((left, right) =>
       left.localeCompare(right)
     ),
     quantity,
@@ -874,7 +874,7 @@ async function completeInside(
         .map((row) => row.lotId)
         .filter((lotId): lotId is string => Boolean(lotId))
     ),
-  ].sort((left, right) => left.localeCompare(right));
+  ].toSorted((left, right) => left.localeCompare(right));
   const allocated = await receiveOutput(
     tx,
     outputItem,

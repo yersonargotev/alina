@@ -11,7 +11,8 @@ import { Separator } from "@alina/ui/components/separator";
 import { cn, formatPrice, getElapsedTime } from "@alina/ui/lib/utils";
 import { Clock, Trash2, Undo2 } from "lucide-react";
 
-import { type ItemStatus, type OrderStatus, StatusBadge } from "./status-badge";
+import { StatusBadge } from "./status-badge";
+import type { ItemStatus, OrderStatus } from "./status-badge";
 
 interface OrderItemData {
   deliveryStatus: string;
@@ -153,7 +154,7 @@ export function OrderCard({
             <span>{tableLabel}</span>
             <StatusBadge status={order.status} variant="order" />
           </CardTitle>
-          <div className="flex items-center gap-1 text-muted-foreground text-xs">
+          <div className="text-muted-foreground flex items-center gap-1 text-xs">
             <Clock aria-hidden="true" className="size-3" />
             <span>{elapsed}</span>
           </div>
@@ -173,7 +174,7 @@ export function OrderCard({
               key={item.id}
             >
               <div className="flex flex-1 items-start gap-2">
-                <span className="font-medium text-muted-foreground">
+                <span className="text-muted-foreground font-medium">
                   {item.quantity}x
                 </span>
                 <div className="flex-1">
@@ -267,7 +268,7 @@ export function OrderCard({
                     >
                       <Trash2
                         aria-hidden="true"
-                        className="size-3 text-destructive"
+                        className="text-destructive size-3"
                       />
                     </Button>
                   )}
@@ -290,7 +291,7 @@ export function OrderCard({
           {actions.map((action) => (
             <Button
               key={action.label}
-              onClick={action.onClick}
+              onClick={() => action.onClick()}
               size="sm"
               variant={action.variant ?? "default"}
             >

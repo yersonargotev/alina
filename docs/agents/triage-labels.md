@@ -10,5 +10,4 @@ Map canonical triage roles to these GitHub label strings.
 | ready-for-human | ready-for-human | Requires human implementation |
 | wontfix | wontfix | Will not be actioned |
 
-When a skill mentions a triage role, use its tracker label.
-Edit the tracker-label column to change this vocabulary.
+When a skill mentions a triage role, use its tracker label. Edit the tracker-label column to change this vocabulary.

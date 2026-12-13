@@ -11,6 +11,7 @@ import {
 } from "@alina/db/schema";
 import { TRPCError } from "@trpc/server";
 import { and, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
+
 import {
   costString,
   Exact,
@@ -19,18 +20,12 @@ import {
   signedQuantityString,
 } from "./decimal";
 import { compatibilityIdentity } from "./demand";
-import {
-  type InventoryTransaction,
-  lockStockItem,
-  priceRemoval,
-} from "./operations";
 import { allocateConversionValue } from "./production-value";
 import { repairCommitments } from "./reservations";
-import {
-  invalid,
-  type PortionConversionInput,
-  type PortionPolicyInput,
-} from "./validation";
+import { lockStockItem, priceRemoval } from "./stock-item";
+import type { InventoryTransaction } from "./stock-item";
+import { invalid } from "./validation";
+import type { PortionConversionInput, PortionPolicyInput } from "./validation";
 
 function conflict(message: string): never {
   throw new TRPCError({ code: "CONFLICT", message });
@@ -106,7 +101,7 @@ async function lockConversionItems(
   itemIds: string[]
 ) {
   const items = new Map<string, typeof stockItem.$inferSelect>();
-  for (const id of [...new Set(itemIds)].sort()) {
+  for (const id of [...new Set(itemIds)].toSorted()) {
     const item = await lockStockItem(tx, id);
     if (item.archived) {
       conflict("Artículo archivado");
@@ -183,8 +178,8 @@ async function sourceIdentity(
   lot: typeof stockLot.$inferSelect | null,
   input: PortionConversionInput
 ) {
-  const modifierIds = [...new Set(input.modifierIds ?? [])].sort(
-    (left, right) => left.localeCompare(right)
+  const modifierIds = [...new Set(input.modifierIds)].toSorted((left, right) =>
+    left.localeCompare(right)
   );
   if (lot?.productionId) {
     const [prepared] = await tx
@@ -603,6 +598,32 @@ async function receivePortions(
   return allocated;
 }
 
+function requireDistinctConversionItems(
+  source: typeof stockItem.$inferSelect,
+  output: typeof stockItem.$inferSelect
+) {
+  if (source.id === output.id) {
+    invalid("El entero y las porciones deben ser artículos distintos");
+  }
+  if (source.lotTracked !== output.lotTracked) {
+    invalid(
+      "El entero y las porciones deben compartir el seguimiento de lotes"
+    );
+  }
+}
+
+function requireSourceLotMatch(
+  source: typeof stockItem.$inferSelect,
+  sourceLotId: PortionConversionInput["sourceLotId"]
+) {
+  if (source.lotTracked && sourceLotId === null) {
+    invalid("Se requiere el lote de origen");
+  }
+  if (!source.lotTracked && sourceLotId !== null) {
+    invalid("El artículo no lleva lotes");
+  }
+}
+
 async function convertInside(
   tx: InventoryTransaction,
   input: PortionConversionInput,
@@ -625,32 +646,20 @@ async function convertInside(
   if (!(source && output)) {
     invalid("Selecciona artículos de inventario activos");
   }
-  if (source.id === output.id) {
-    invalid("El entero y las porciones deben ser artículos distintos");
-  }
-  if (source.lotTracked !== output.lotTracked) {
-    invalid(
-      "El entero y las porciones deben compartir el seguimiento de lotes"
-    );
-  }
+  requireDistinctConversionItems(source, output);
   const sourceQuantity = new Exact(input.sourceQuantity);
   const actualYield = new Exact(input.actualYield);
   const lossQuantity = new Exact(input.lossQuantity ?? "0");
   requirePositiveIncrement(source, sourceQuantity, false);
   requirePositiveIncrement(output, actualYield, true);
   requirePositiveIncrement(output, lossQuantity, true);
-  if (source.lotTracked && input.sourceLotId === null) {
-    invalid("Se requiere el lote de origen");
-  }
-  if (!source.lotTracked && input.sourceLotId !== null) {
-    invalid("El artículo no lleva lotes");
-  }
+  requireSourceLotMatch(source, input.sourceLotId);
   const lot = input.sourceLotId
     ? await lockLot(tx, input.sourceLotId, source.id)
     : null;
   const identity = await sourceIdentity(tx, source, lot, input);
-  const modifierIds = [...new Set(input.modifierIds ?? [])].sort(
-    (left, right) => left.localeCompare(right)
+  const modifierIds = [...new Set(input.modifierIds)].toSorted((left, right) =>
+    left.localeCompare(right)
   );
   const configuredYield = policy
     ? quantityString(new Exact(policy.configuredYield))

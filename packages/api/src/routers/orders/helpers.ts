@@ -7,6 +7,7 @@ import {
 } from "@alina/db/schema";
 import { TRPCError } from "@trpc/server";
 import { and, eq, gte, sql } from "drizzle-orm";
+
 import { usesLegacyProductCounter } from "../../lib/inventory/recipes";
 
 type ModifierGroupWithModifiers = Awaited<
@@ -115,10 +116,10 @@ export function validateGroupConstraints(
  * Returns computed unit prices (product.price + sum of modifier deltas).
  */
 export async function validateModifiersAndComputePrices(
-  items: Array<{
+  items: {
     productId: string;
-    modifiers?: Array<{ modifierId: string }>;
-  }>,
+    modifiers?: { modifierId: string }[];
+  }[],
   productMap: Map<string, typeof product.$inferSelect>,
   reader: Pick<typeof db, "query"> = db
 ) {
@@ -147,10 +148,10 @@ export async function validateModifiersAndComputePrices(
     );
     validateGroupConstraints(selectedIds, productGroups, modifierMap);
 
-    const modifierTotal = selectedIds.reduce((sum, modId) => {
-      const mod = modifierMap.get(modId);
-      return sum + (mod?.priceDelta ?? 0);
-    }, 0);
+    let modifierTotal = 0;
+    for (const modId of selectedIds) {
+      modifierTotal += modifierMap.get(modId)?.priceDelta ?? 0;
+    }
 
     itemPrices.push(p.price + modifierTotal);
   }
@@ -163,24 +164,24 @@ export async function validateModifiersAndComputePrices(
  */
 export async function insertModifiersAndDecrementStock(
   tx: Parameters<Parameters<typeof db.transaction>[0]>[0],
-  inputItems: Array<{
+  inputItems: {
     productId: string;
     quantity: number;
-    modifiers?: Array<{ modifierId: string }>;
-  }>,
-  orderItems: Array<{ id: string }>,
+    modifiers?: { modifierId: string }[];
+  }[],
+  orderItems: { id: string }[],
   modifierMap: Map<string, { id: string; name: string; priceDelta: number }>,
   productMap: Map<string, typeof product.$inferSelect>
 ) {
   // Insert order item modifiers (snapshot name + priceDelta)
-  const modifierInserts: Array<{
+  const modifierInserts: {
     orderItemId: string;
     modifierId: string;
     name: string;
     priceDelta: number;
-  }> = [];
+  }[] = [];
 
-  for (let i = 0; i < inputItems.length; i++) {
+  for (let i = 0; i < inputItems.length; i += 1) {
     const item = inputItems[i];
     const oItem = orderItems[i];
     if (!(item && oItem)) {

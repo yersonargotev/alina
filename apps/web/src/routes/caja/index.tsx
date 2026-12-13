@@ -14,7 +14,8 @@ import { formatPrice } from "@alina/ui/lib/utils";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { Banknote, CreditCard, Send } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { useState } from "react";
+import type { ReactNode } from "react";
 import { toast } from "sonner";
 
 import type { ReceiptSettings } from "@/components/receipt/receipt-ticket";
@@ -25,11 +26,12 @@ import {
 } from "@/utils/optimistic";
 import { useTRPC } from "@/utils/trpc";
 import { useOperationId } from "@/utils/use-operation-id";
+
 import {
-  type CajaOrder as Order,
   optimisticallyDeliverItems,
   optimisticallyUndeliverItems,
 } from "./optimistic-delivery";
+import type { CajaOrder as Order } from "./optimistic-delivery";
 
 export const Route = createFileRoute("/caja/")({
   component: CajaIndex,
@@ -39,11 +41,11 @@ const RECEIPT_SETTINGS_KEY = "receipt_settings";
 
 type PaymentMethod = "efectivo" | "tarjeta" | "transferencia";
 
-const PAYMENT_METHODS: Array<{
+const PAYMENT_METHODS: {
   icon: typeof Banknote;
   label: string;
   value: PaymentMethod;
-}> = [
+}[] = [
   { value: "efectivo", label: "Efectivo", icon: Banknote },
   { value: "tarjeta", label: "Tarjeta", icon: CreditCard },
   { value: "transferencia", label: "Transferencia", icon: Send },
@@ -105,13 +107,14 @@ function CajaIndex() {
   const inProgressOrders = orders.filter((o) => o.status === "in_progress");
   const pendingOrders = orders.filter((o) => o.status === "pending");
 
-  const hasAnyOrders =
-    deliveredOrders.length > 0 ||
-    partiallyDeliveredOrders.length > 0 ||
-    readyOrders.length > 0 ||
-    partiallyReadyOrders.length > 0 ||
-    inProgressOrders.length > 0 ||
-    pendingOrders.length > 0;
+  const hasAnyOrders = [
+    deliveredOrders,
+    partiallyDeliveredOrders,
+    readyOrders,
+    partiallyReadyOrders,
+    inProgressOrders,
+    pendingOrders,
+  ].some((group) => group.length > 0);
 
   if (ordersQuery.isLoading) {
     return <CardGridSkeleton cards={4} />;
@@ -129,10 +132,10 @@ function CajaIndex() {
 
   return (
     <div className="p-3 md:p-4">
-      <h1 className="mb-3 font-bold text-xl md:mb-4">Cobrar</h1>
+      <h1 className="mb-3 text-xl font-bold md:mb-4">Cobrar</h1>
 
       {hasAnyOrders ? null : (
-        <p className="py-8 text-center text-muted-foreground text-sm">
+        <p className="text-muted-foreground py-8 text-center text-sm">
           No hay pedidos para cobrar
         </p>
       )}
@@ -140,7 +143,7 @@ function CajaIndex() {
       {/* Listos para cobrar — delivered */}
       {deliveredOrders.length > 0 ? (
         <section className="mb-6">
-          <h2 className="mb-3 font-semibold text-lg">
+          <h2 className="mb-3 text-lg font-semibold">
             Listos para cobrar ({deliveredOrders.length})
           </h2>
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2 md:gap-4 xl:grid-cols-3">
@@ -159,7 +162,7 @@ function CajaIndex() {
       {/* Entrega parcial — partially_delivered */}
       {partiallyDeliveredOrders.length > 0 ? (
         <section className="mb-6">
-          <h2 className="mb-3 font-semibold text-lg text-muted-foreground">
+          <h2 className="text-muted-foreground mb-3 text-lg font-semibold">
             Entrega parcial ({partiallyDeliveredOrders.length})
           </h2>
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2 md:gap-4 xl:grid-cols-3">
@@ -177,7 +180,7 @@ function CajaIndex() {
       {/* Listos para entregar — ready */}
       {readyOrders.length > 0 ? (
         <section className="mb-6">
-          <h2 className="mb-3 font-semibold text-lg text-muted-foreground">
+          <h2 className="text-muted-foreground mb-3 text-lg font-semibold">
             Listos para entregar ({readyOrders.length})
           </h2>
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2 md:gap-4 xl:grid-cols-3">
@@ -195,7 +198,7 @@ function CajaIndex() {
       {/* Parcialmente listos — partially_ready */}
       {partiallyReadyOrders.length > 0 ? (
         <section className="mb-6">
-          <h2 className="mb-3 font-semibold text-lg text-muted-foreground">
+          <h2 className="text-muted-foreground mb-3 text-lg font-semibold">
             Parcialmente listos ({partiallyReadyOrders.length})
           </h2>
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2 md:gap-4 xl:grid-cols-3">
@@ -213,7 +216,7 @@ function CajaIndex() {
       {/* En preparación — in_progress */}
       {inProgressOrders.length > 0 ? (
         <section className="mb-6">
-          <h2 className="mb-3 font-semibold text-lg text-muted-foreground">
+          <h2 className="text-muted-foreground mb-3 text-lg font-semibold">
             En preparación ({inProgressOrders.length})
           </h2>
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2 md:gap-4 xl:grid-cols-3">
@@ -227,7 +230,7 @@ function CajaIndex() {
       {/* Pendientes — pending */}
       {pendingOrders.length > 0 ? (
         <section className="mb-6">
-          <h2 className="mb-3 font-semibold text-lg text-muted-foreground">
+          <h2 className="text-muted-foreground mb-3 text-lg font-semibold">
             Pendientes ({pendingOrders.length})
           </h2>
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2 md:gap-4 xl:grid-cols-3">
@@ -334,7 +337,7 @@ function PaymentCard({
     return (
       <Card className="border-emerald-500/30 bg-emerald-500/10">
         <CardContent className="flex items-center justify-center py-8">
-          <p className="font-semibold text-emerald-700 text-lg dark:text-emerald-400">
+          <p className="text-lg font-semibold text-emerald-700 dark:text-emerald-400">
             Pago registrado
           </p>
         </CardContent>
@@ -364,7 +367,7 @@ function PaymentCard({
               key={item.id}
             >
               <div className="flex items-start gap-2">
-                <span className="font-medium text-muted-foreground">
+                <span className="text-muted-foreground font-medium">
                   {item.quantity}x
                 </span>
                 <span>{item.product.name}</span>
@@ -378,7 +381,7 @@ function PaymentCard({
 
         <Separator className="my-3" />
 
-        <div className="flex items-center justify-between font-bold text-lg">
+        <div className="flex items-center justify-between text-lg font-bold">
           <span>Total</span>
           <span>${formatPrice(total)}</span>
         </div>
@@ -572,7 +575,7 @@ function PartialDeliveryCard({
               {deliveredCount}/{order.items.length} ítems entregados — $
               {formatPrice(total)}
             </p>
-            <p className="mt-1 text-muted-foreground text-xs italic">
+            <p className="text-muted-foreground mt-1 text-xs italic">
               Pendiente de entrega completa
             </p>
           </>
@@ -679,7 +682,7 @@ function ReadyOrderCard({
             <p className="text-muted-foreground text-sm">
               {order.items.length} ítems — ${formatPrice(total)}
             </p>
-            <p className="mt-1 text-muted-foreground text-xs italic">
+            <p className="text-muted-foreground mt-1 text-xs italic">
               Pendiente de entrega por mesera
             </p>
           </>
@@ -712,7 +715,7 @@ function InfoOrderCard({ order }: { order: Order }) {
         <p className="text-muted-foreground text-sm">
           {order.items.length} ítems — ${formatPrice(total)}
         </p>
-        <p className="mt-1 text-muted-foreground text-xs italic">
+        <p className="text-muted-foreground mt-1 text-xs italic">
           {order.waitress.name}
         </p>
       </CardContent>

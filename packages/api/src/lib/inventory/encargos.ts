@@ -1,6 +1,5 @@
 import { db } from "@alina/db";
 import {
-  type EncargoRevisionSummary,
   encargo,
   encargoAgreementLine,
   encargoAgreementRevision,
@@ -20,18 +19,16 @@ import {
   stockLot,
   stockReservation,
 } from "@alina/db/schema";
+import type { EncargoRevisionSummary } from "@alina/db/schema";
 import { TRPCError } from "@trpc/server";
 import { asc, desc, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
+
 import { validateModifiersAndComputePrices } from "../../routers/orders/helpers";
 import { stockBalances } from "./balance";
 import { Exact, quantityString } from "./decimal";
-import {
-  aggregateDemand,
-  compatibilityIdentity,
-  type RecipeRevisionDemand,
-} from "./demand";
-import { type InventoryTransaction, lockStockItem } from "./operations";
+import { aggregateDemand, compatibilityIdentity } from "./demand";
+import type { RecipeRevisionDemand } from "./demand";
 import {
   beginOrderOperation,
   previousOrderOperation,
@@ -39,7 +36,10 @@ import {
 } from "./order-operation";
 import { currentRecipeDemand, offeringPolicy } from "./recipes";
 import { lockProducts } from "./reservations";
-import { type EncargoConfirmInput, invalid } from "./validation";
+import { lockStockItem } from "./stock-item";
+import type { InventoryTransaction } from "./stock-item";
+import { invalid } from "./validation";
+import type { EncargoConfirmInput } from "./validation";
 
 const optionSnapshot = z.object({
   modifierId: z.string().nullable(),
@@ -325,7 +325,7 @@ export function paymentStatus(totalAmount: number, paidAmount: number) {
 }
 
 export function monetaryTotals(
-  events: Array<{ amount: number; kind: "payment" | "refund" | string }>
+  events: { amount: number; kind: "payment" | "refund" | string }[]
 ) {
   let collectedAmount = 0;
   let refundedAmount = 0;
@@ -427,7 +427,7 @@ function currentRefundAuthorization(
   if (pending) {
     return pending;
   }
-  for (let index = rows.length - 1; index >= 0; index--) {
+  for (let index = rows.length - 1; index >= 0; index -= 1) {
     const row = rows[index];
     if (row?.status === "executed") {
       return row;
@@ -571,7 +571,7 @@ export async function futureDemand(
     }
   }
   return [...totals]
-    .sort(([left], [right]) => left.localeCompare(right))
+    .toSorted(([left], [right]) => left.localeCompare(right))
     .map(([itemId, quantity]) => ({
       itemId,
       quantity: quantityString(quantity.toDecimalPlaces(6)),
@@ -582,12 +582,12 @@ export async function previewRequirements(
   tx: InventoryTransaction,
   fulfillmentDate: string,
   demand: { itemId: string; quantity: string }[],
-  extraAvailable: Map<string, string> = new Map()
+  extraAvailable = new Map<string, string>()
 ) {
   if (!demand.length) {
     return [];
   }
-  const itemIds = demand.map((row) => row.itemId).sort();
+  const itemIds = demand.map((row) => row.itemId).toSorted();
   const items: Awaited<ReturnType<typeof lockStockItem>>[] = [];
   for (const itemId of itemIds) {
     items.push(await lockStockItem(tx, itemId));
@@ -639,7 +639,7 @@ export async function recordRequirements(
 }
 
 export function agreementTotal(
-  lines: Array<{ quantity: number; unitPrice: number }>
+  lines: { quantity: number; unitPrice: number }[]
 ) {
   return lines.reduce((sum, line) => sum + line.unitPrice * line.quantity, 0);
 }
@@ -915,7 +915,7 @@ export async function projectEncargoTx(
   const extraProductionIds = dispositionRows
     .map((entry) => entry.productionId)
     .filter((id): id is string => Boolean(id))
-    .filter((id) => !productions.some((row) => row.id === id));
+    .filter((id) => !productions.some((known) => known.id === id));
   if (extraProductionIds.length) {
     const extra = await tx
       .select()
@@ -923,7 +923,7 @@ export async function projectEncargoTx(
       .where(inArray(production.id, extraProductionIds));
     const mapped = await mapProductionRows(tx, extra);
     for (const entry of mapped) {
-      if (!productions.some((row) => row.id === entry.id)) {
+      if (!productions.some((known) => known.id === entry.id)) {
         productions.push(entry);
       }
     }
@@ -1258,7 +1258,7 @@ async function insertEncargoOrder(
     orderItemId: string;
     priceDelta: number;
   }[] = [];
-  for (let index = 0; index < input.items.length; index++) {
+  for (let index = 0; index < input.items.length; index += 1) {
     const item = input.items[index];
     const created = orderItems[index];
     if (!(item && created)) {
@@ -1279,7 +1279,8 @@ async function insertEncargoOrder(
   if (modifierInserts.length) {
     await tx.insert(orderItemModifier).values(modifierInserts);
   }
-  const totalAmount = input.items.reduce((sum, item, index) => {
+  let totalAmount = 0;
+  for (const [index, item] of input.items.entries()) {
     const unitPrice = item.agreedUnitPrice ?? itemPrices[index];
     if (unitPrice === undefined) {
       throw new TRPCError({
@@ -1287,8 +1288,8 @@ async function insertEncargoOrder(
         message: "Error al calcular precio del ítem",
       });
     }
-    return sum + unitPrice * item.quantity;
-  }, 0);
+    totalAmount += unitPrice * item.quantity;
+  }
   await tx.update(order).set({ totalAmount }).where(eq(order.id, orderRow.id));
   return { orderItems, totalAmount, orderId: orderRow.id };
 }
@@ -1303,7 +1304,7 @@ async function buildAgreementLines(
   modifierMap: ModifierLookup
 ): Promise<AgreementLineInsert[]> {
   const agreementLines: AgreementLineInsert[] = [];
-  for (let index = 0; index < input.items.length; index++) {
+  for (let index = 0; index < input.items.length; index += 1) {
     const item = input.items[index];
     const created = orderItems[index];
     const target = item ? productMap.get(item.productId) : undefined;

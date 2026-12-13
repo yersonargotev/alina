@@ -148,12 +148,12 @@ async function receive(
   itemId: string,
   quantity: string,
   totalCost: string | null,
-  lots: Array<{
+  lots: {
     expiryDate: string | null;
     label: string;
     quantity: string;
     receivedDate: string;
-  }> = []
+  }[] = []
 ) {
   await admin.inventory.receive({
     operationId: crypto.randomUUID(),

@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, mock } from "bun:test";
+
 import { TRPCError } from "@trpc/server";
 import { getTableName } from "drizzle-orm";
 import type { PgTable } from "drizzle-orm/pg-core";
@@ -12,18 +13,24 @@ let mockUpdateValues: unknown[] = [];
 const mockDb = {
   query: {
     product: {
-      findMany: mock(async () => mockQueryResults.productMany ?? []),
-      findFirst: mock(async () => mockQueryResults.productFirst ?? null),
+      findMany: mock(() => Promise.resolve(mockQueryResults.productMany ?? [])),
+      findFirst: mock(() =>
+        Promise.resolve(mockQueryResults.productFirst ?? null)
+      ),
     },
     category: {
-      findFirst: mock(async () => mockQueryResults.categoryFirst ?? null),
+      findFirst: mock(() =>
+        Promise.resolve(mockQueryResults.categoryFirst ?? null)
+      ),
     },
   },
   insert: mock(() => ({
     values: mock((vals: unknown) => {
       mockInsertValues.push(vals);
       return {
-        returning: mock(async () => mockQueryResults.insertReturning ?? []),
+        returning: mock(() =>
+          Promise.resolve(mockQueryResults.insertReturning ?? [])
+        ),
       };
     }),
   })),
@@ -32,7 +39,9 @@ const mockDb = {
       mockUpdateValues.push(vals);
       return {
         where: mock(() => ({
-          returning: mock(async () => mockQueryResults.updateReturning ?? []),
+          returning: mock(() =>
+            Promise.resolve(mockQueryResults.updateReturning ?? [])
+          ),
         })),
       };
     }),
@@ -55,10 +64,10 @@ const transactionalDb = {
               return (
                 resolve: (value: unknown) => unknown,
                 reject?: (reason: unknown) => unknown
-              ) => Promise.resolve(rows).then(resolve, reject);
+              ) => Promise.resolve(rows).then(resolve).catch(reject);
             }
             if (prop === "for") {
-              return async () => rows;
+              return () => Promise.resolve(rows);
             }
             return () => chain;
           },
@@ -78,8 +87,8 @@ mock.module("@alina/db", () => ({
   },
 }));
 mock.module("../lib/inventory/cutover", () => ({
-  cutoverIsFinalized: async () => false,
-  refuseLegacyStockWrite: async () => undefined,
+  cutoverIsFinalized: () => Promise.resolve(false),
+  refuseLegacyStockWrite: async () => {},
 }));
 
 const { productsRouter } = await import("./products");
@@ -90,14 +99,13 @@ const { t } = await import("../index");
 const UUID = "a0000000-0000-1000-a000-000000000001";
 const UUID2 = "a0000000-0000-1000-a000-000000000002";
 
-const createCaller = (role: string) => {
-  return t.createCallerFactory(t.router({ products: productsRouter }))({
+const createCaller = (role: string) =>
+  t.createCallerFactory(t.router({ products: productsRouter }))({
     session: {
       user: { id: "user-1", role },
       session: { id: "sess-1" } as never,
     },
   } as never);
-};
 
 beforeEach(() => {
   mockQueryResults = {};

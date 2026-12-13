@@ -35,7 +35,7 @@ const FULFILLMENT_KIND_LABEL: Record<FulfillmentEvent["kind"], string> = {
 function ItemHistoryLink({ itemId, label }: { itemId: string; label: string }) {
   return (
     <Link
-      className="font-medium text-primary underline-offset-2 hover:underline"
+      className="text-primary font-medium underline-offset-2 hover:underline"
       search={{ itemId }}
       to="/admin/inventario"
     >
@@ -64,10 +64,10 @@ function QuantityCell({
   status: "complete" | "incomplete";
 }) {
   return (
-    <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums">
+    <td className="px-3 py-2 text-right whitespace-nowrap tabular-nums">
       {formatSignedQuantity(quantity)}
       {status === "incomplete" ? (
-        <span className="ml-1 text-amber-700 text-xs dark:text-amber-400">
+        <span className="ml-1 text-xs text-amber-700 dark:text-amber-400">
           Incompleto
         </span>
       ) : null}
@@ -79,7 +79,7 @@ function UsoTableBody({ rows }: { rows: UsageRow[] }) {
   return (
     <tbody>
       {rows.map((row) => (
-        <tr className="border-b hover:bg-muted/30" key={row.itemId}>
+        <tr className="hover:bg-muted/30 border-b" key={row.itemId}>
           <td className="px-3 py-2">
             <ItemHistoryLink itemId={row.itemId} label={row.itemName} />
             <p className="text-muted-foreground text-xs">
@@ -165,7 +165,7 @@ export function UsoTab({
   if (isLoading) {
     return (
       <Card>
-        <CardContent className="py-16 text-center text-muted-foreground text-sm">
+        <CardContent className="text-muted-foreground py-16 text-center text-sm">
           Cargando uso y merma...
         </CardContent>
       </Card>
@@ -175,10 +175,10 @@ export function UsoTab({
     return (
       <Card>
         <CardContent className="py-16 text-center">
-          <p className="font-medium text-sm">
+          <p className="text-sm font-medium">
             No hay movimientos de inventario en el período
           </p>
-          <p className="mt-1 text-muted-foreground text-sm">
+          <p className="text-muted-foreground mt-1 text-sm">
             Prueba con otro rango de fechas o filtros.
           </p>
         </CardContent>
@@ -202,7 +202,7 @@ export function UsoTab({
           <div className="overflow-x-auto">
             <table className="w-full min-w-[72rem] text-sm">
               <thead>
-                <tr className="border-b bg-muted/50">
+                <tr className="bg-muted/50 border-b">
                   <th className="px-3 py-2 text-left font-medium">Artículo</th>
                   <th className="px-3 py-2 text-right font-medium">Apertura</th>
                   <th className="px-3 py-2 text-right font-medium">
@@ -250,7 +250,7 @@ export function UsoTab({
 
 function MarginRow({ row }: { row: HistoricalMargin }) {
   return (
-    <tr className="border-b hover:bg-muted/30">
+    <tr className="hover:bg-muted/30 border-b">
       <td className="px-3 py-2">
         <ItemHistoryLink itemId={row.itemId} label={row.itemName} />
         <p className="text-muted-foreground text-xs">
@@ -259,16 +259,16 @@ function MarginRow({ row }: { row: HistoricalMargin }) {
           {row.modifiersIncludedOnce ? " · modificadores una vez" : ""}
         </p>
       </td>
-      <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums">
+      <td className="px-3 py-2 text-right whitespace-nowrap tabular-nums">
         {formatSignedQuantity(row.quantity)}
       </td>
-      <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums">
+      <td className="px-3 py-2 text-right whitespace-nowrap tabular-nums">
         {formatCurrency(Number(row.agreedSaleAmount))}
       </td>
-      <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums">
+      <td className="px-3 py-2 text-right whitespace-nowrap tabular-nums">
         {formatCostStatus(row.postedMaterialCost, row.status)}
       </td>
-      <td className="whitespace-nowrap px-3 py-2 text-right font-medium tabular-nums">
+      <td className="px-3 py-2 text-right font-medium whitespace-nowrap tabular-nums">
         {formatCostStatus(row.marginOverMaterials, row.status)}
       </td>
     </tr>
@@ -277,23 +277,23 @@ function MarginRow({ row }: { row: HistoricalMargin }) {
 
 function EstimateRow({ row }: { row: CurrentEstimate }) {
   return (
-    <tr className="border-b hover:bg-muted/30">
+    <tr className="hover:bg-muted/30 border-b">
       <td className="px-3 py-2">
         <p className="font-medium">{row.productName}</p>
         <p className="text-muted-foreground text-xs">{row.disclaimer}</p>
       </td>
-      <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums">
+      <td className="px-3 py-2 text-right whitespace-nowrap tabular-nums">
         {row.soldQuantity}
       </td>
-      <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums">
+      <td className="px-3 py-2 text-right whitespace-nowrap tabular-nums">
         {formatCurrency(row.currentSellingAmount)}
       </td>
-      <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums">
+      <td className="px-3 py-2 text-right whitespace-nowrap tabular-nums">
         {row.estimate
           ? formatCostStatus(row.estimate.materialCost, row.estimate.status)
           : "Sin receta"}
       </td>
-      <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums">
+      <td className="px-3 py-2 text-right whitespace-nowrap tabular-nums">
         {row.estimate
           ? formatCostStatus(
               row.estimate.marginOverMaterials,
@@ -307,33 +307,33 @@ function EstimateRow({ row }: { row: CurrentEstimate }) {
 
 function CashEventRow({ row }: { row: MonetaryEvent }) {
   return (
-    <tr className="border-b hover:bg-muted/30">
+    <tr className="hover:bg-muted/30 border-b">
       <td className="px-3 py-2">{CASH_KIND_LABEL[row.kind]}</td>
       <td className="px-3 py-2">
         <EncargoLink encargoId={row.encargoId} />
       </td>
-      <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums">
+      <td className="px-3 py-2 text-right whitespace-nowrap tabular-nums">
         {formatCurrency(row.amount)}
       </td>
-      <td className="px-3 py-2 text-muted-foreground text-xs">
+      <td className="text-muted-foreground px-3 py-2 text-xs">
         {new Date(row.occurredAt).toLocaleString("es-CO")}
       </td>
-      <td className="px-3 py-2 text-muted-foreground text-xs">No es venta</td>
+      <td className="text-muted-foreground px-3 py-2 text-xs">No es venta</td>
     </tr>
   );
 }
 
 function FulfillmentRow({ row }: { row: FulfillmentEvent }) {
   return (
-    <tr className="border-b hover:bg-muted/30">
+    <tr className="hover:bg-muted/30 border-b">
       <td className="px-3 py-2">{FULFILLMENT_KIND_LABEL[row.kind]}</td>
       <td className="px-3 py-2">
         <EncargoLink encargoId={row.encargoId} />
       </td>
-      <td className="px-3 py-2 text-muted-foreground text-xs">
+      <td className="text-muted-foreground px-3 py-2 text-xs">
         {new Date(row.occurredAt).toLocaleString("es-CO")}
       </td>
-      <td className="px-3 py-2 text-muted-foreground text-xs">
+      <td className="text-muted-foreground px-3 py-2 text-xs">
         {row.isProductSale ? "Venta de producto" : "No es venta"}
       </td>
     </tr>
@@ -350,7 +350,7 @@ export function MargenesTab({
   if (isLoading) {
     return (
       <Card>
-        <CardContent className="py-16 text-center text-muted-foreground text-sm">
+        <CardContent className="text-muted-foreground py-16 text-center text-sm">
           Cargando márgenes de materiales...
         </CardContent>
       </Card>
@@ -360,7 +360,7 @@ export function MargenesTab({
     return (
       <Card>
         <CardContent className="py-16 text-center">
-          <p className="font-medium text-sm">
+          <p className="text-sm font-medium">
             No hay márgenes en el período seleccionado
           </p>
         </CardContent>
@@ -382,14 +382,14 @@ export function MargenesTab({
         </CardHeader>
         <CardContent className="p-0">
           {data.historicalMargins.length === 0 ? (
-            <p className="px-4 py-8 text-center text-muted-foreground text-sm">
+            <p className="text-muted-foreground px-4 py-8 text-center text-sm">
               No hay ventas de producto en el período.
             </p>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead>
-                  <tr className="border-b bg-muted/50">
+                  <tr className="bg-muted/50 border-b">
                     <th className="px-3 py-2 text-left font-medium">
                       Artículo
                     </th>
@@ -429,14 +429,14 @@ export function MargenesTab({
         </CardHeader>
         <CardContent className="p-0">
           {data.currentEstimates.length === 0 ? (
-            <p className="px-4 py-8 text-center text-muted-foreground text-sm">
+            <p className="text-muted-foreground px-4 py-8 text-center text-sm">
               No hay estimaciones para las ventas del período.
             </p>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead>
-                  <tr className="border-b bg-muted/50">
+                  <tr className="bg-muted/50 border-b">
                     <th className="px-3 py-2 text-left font-medium">
                       Producto
                     </th>
@@ -472,14 +472,14 @@ export function MargenesTab({
         </CardHeader>
         <CardContent className="p-0">
           {data.monetaryEvents.length === 0 ? (
-            <p className="px-4 py-8 text-center text-muted-foreground text-sm">
+            <p className="text-muted-foreground px-4 py-8 text-center text-sm">
               No hay cobros, devoluciones ni retenciones en el período.
             </p>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead>
-                  <tr className="border-b bg-muted/50">
+                  <tr className="bg-muted/50 border-b">
                     <th className="px-3 py-2 text-left font-medium">Tipo</th>
                     <th className="px-3 py-2 text-left font-medium">
                       Historial
@@ -509,14 +509,14 @@ export function MargenesTab({
         </CardHeader>
         <CardContent className="p-0">
           {data.fulfillmentEvents.length === 0 ? (
-            <p className="px-4 py-8 text-center text-muted-foreground text-sm">
+            <p className="text-muted-foreground px-4 py-8 text-center text-sm">
               No hay despachos ni entregas en el período.
             </p>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead>
-                  <tr className="border-b bg-muted/50">
+                  <tr className="bg-muted/50 border-b">
                     <th className="px-3 py-2 text-left font-medium">Evento</th>
                     <th className="px-3 py-2 text-left font-medium">
                       Historial
@@ -556,13 +556,13 @@ export function InventoryReportFilters({
   dateFrom: string;
   dateTo: string;
   itemId?: string;
-  items: Array<{ id: string; name: string }>;
+  items: { id: string; name: string }[];
   onDateFromChange: (value: string) => void;
   onDateToChange: (value: string) => void;
   onItemIdChange: (value: string | undefined) => void;
   onProductIdChange: (value: string | undefined) => void;
   productId?: string;
-  products: Array<{ id: string; name: string }>;
+  products: { id: string; name: string }[];
 }) {
   return (
     <Card>
@@ -571,11 +571,11 @@ export function InventoryReportFilters({
       </CardHeader>
       <CardContent className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <div className="grid gap-1.5">
-          <label className="font-medium text-sm" htmlFor="inventory-date-from">
+          <label className="text-sm font-medium" htmlFor="inventory-date-from">
             Desde
           </label>
           <input
-            className="h-9 rounded-md border bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="bg-background focus-visible:ring-ring h-9 rounded-md border px-3 text-sm focus-visible:ring-2 focus-visible:outline-none"
             id="inventory-date-from"
             max={dateTo}
             onChange={(event) => onDateFromChange(event.target.value)}
@@ -584,11 +584,11 @@ export function InventoryReportFilters({
           />
         </div>
         <div className="grid gap-1.5">
-          <label className="font-medium text-sm" htmlFor="inventory-date-to">
+          <label className="text-sm font-medium" htmlFor="inventory-date-to">
             Hasta
           </label>
           <input
-            className="h-9 rounded-md border bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="bg-background focus-visible:ring-ring h-9 rounded-md border px-3 text-sm focus-visible:ring-2 focus-visible:outline-none"
             id="inventory-date-to"
             min={dateFrom}
             onChange={(event) => onDateToChange(event.target.value)}
@@ -597,11 +597,11 @@ export function InventoryReportFilters({
           />
         </div>
         <div className="grid gap-1.5">
-          <label className="font-medium text-sm" htmlFor="inventory-item">
+          <label className="text-sm font-medium" htmlFor="inventory-item">
             Artículo
           </label>
           <select
-            className="h-9 rounded-md border bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="bg-background focus-visible:ring-ring h-9 rounded-md border px-3 text-sm focus-visible:ring-2 focus-visible:outline-none"
             id="inventory-item"
             onChange={(event) =>
               onItemIdChange(event.target.value || undefined)
@@ -617,11 +617,11 @@ export function InventoryReportFilters({
           </select>
         </div>
         <div className="grid gap-1.5">
-          <label className="font-medium text-sm" htmlFor="inventory-product">
+          <label className="text-sm font-medium" htmlFor="inventory-product">
             Producto
           </label>
           <select
-            className="h-9 rounded-md border bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="bg-background focus-visible:ring-ring h-9 rounded-md border px-3 text-sm focus-visible:ring-2 focus-visible:outline-none"
             id="inventory-product"
             onChange={(event) =>
               onProductIdChange(event.target.value || undefined)

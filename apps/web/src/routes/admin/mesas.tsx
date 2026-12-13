@@ -108,12 +108,10 @@ function AdminMesas() {
       updateTable.mutate({
         id: editingId,
         label: form.label || undefined,
-        capacity: form.capacity
-          ? Number.parseInt(form.capacity, 10)
-          : undefined,
+        capacity: form.capacity ? Math.trunc(Number(form.capacity)) : undefined,
       });
     } else {
-      const num = Number.parseInt(form.number, 10);
+      const num = Math.trunc(Number(form.number));
 
       if (Number.isNaN(num) || num <= 0) {
         toast.error("Ingrese un numero de mesa valido");
@@ -123,9 +121,7 @@ function AdminMesas() {
       createTable.mutate({
         number: num,
         label: form.label || undefined,
-        capacity: form.capacity
-          ? Number.parseInt(form.capacity, 10)
-          : undefined,
+        capacity: form.capacity ? Math.trunc(Number(form.capacity)) : undefined,
       });
     }
   };
@@ -159,7 +155,7 @@ function AdminMesas() {
   return (
     <div className="p-3 md:p-4">
       <div className="mb-3 flex items-center justify-between md:mb-4">
-        <h1 className="font-bold text-lg md:text-xl">Mesas</h1>
+        <h1 className="text-lg font-bold md:text-xl">Mesas</h1>
 
         <Button onClick={handleOpenCreate} size="sm">
           <Plus aria-hidden="true" className="mr-1 size-4" />
@@ -226,7 +222,7 @@ function AdminMesas() {
       </ResponsiveDialog>
 
       {tables.length === 0 ? (
-        <p className="py-8 text-center text-muted-foreground text-sm">
+        <p className="text-muted-foreground py-8 text-center text-sm">
           No hay mesas registradas
         </p>
       ) : (
@@ -281,7 +277,7 @@ function TableCard({
         </div>
       </CardHeader>
       <CardContent>
-        <p className="mb-3 text-muted-foreground text-xs">
+        <p className="text-muted-foreground mb-3 text-xs">
           {table.capacity
             ? `Capacidad: ${table.capacity} personas`
             : "Sin capacidad definida"}

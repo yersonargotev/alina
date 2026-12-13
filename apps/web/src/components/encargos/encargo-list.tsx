@@ -11,6 +11,7 @@ import { Link } from "@tanstack/react-router";
 import { Plus } from "lucide-react";
 
 import { useTRPC } from "@/utils/trpc";
+
 import {
   CANCELLED_LABEL,
   CONFIRMATION_LABEL,
@@ -111,7 +112,7 @@ export function EncargoList({
   return (
     <div className="mx-auto flex max-w-5xl flex-col gap-4 p-4">
       <div className="flex items-center justify-between gap-3">
-        <h1 className="font-semibold text-lg">Encargos</h1>
+        <h1 className="text-lg font-semibold">Encargos</h1>
         {basePath === "/cocina" ? null : (
           <Button render={<Link to={newTo} />}>
             <Plus aria-hidden="true" className="size-4" />
@@ -125,7 +126,7 @@ export function EncargoList({
             const detailTo = detailPath(basePath);
             return (
               <Link
-                className="block rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="focus-visible:ring-ring block rounded-lg focus-visible:ring-2 focus-visible:outline-none"
                 key={row.id}
                 params={{ encargoId: row.id }}
                 to={detailTo}

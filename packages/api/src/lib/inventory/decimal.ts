@@ -1,5 +1,5 @@
 import { TRPCError } from "@trpc/server";
-import Decimal from "decimal.js";
+import { Decimal } from "decimal.js";
 import { z } from "zod";
 
 // Quantity is NUMERIC(20,6); valuation is minor currency units NUMERIC(28,10).

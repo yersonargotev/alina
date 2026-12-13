@@ -1,14 +1,15 @@
 import { randomUUID } from "node:crypto";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { resolve } from "node:path";
+import path from "node:path";
+
 import { Glob, sleep, spawn, spawnSync } from "bun";
 import { z } from "zod";
 
 const e2e = process.argv.includes("--e2e");
 const serve = process.argv.includes("--serve") || e2e;
 const baseURL = serve ? "http://localhost:3104" : "http://localhost:3001";
-const root = resolve(import.meta.dir, "../../..");
+const root = path.resolve(import.meta.dir, "../../..");
 const name = `alina-procedure-${randomUUID()}`;
 const directory = await mkdtemp(`${tmpdir()}/alina-procedure-`);
 const database = "alina_disposable_test";
@@ -70,7 +71,7 @@ try {
     "127.0.0.1::5432",
     "postgres:17-alpine",
   ]);
-  const inspect = z
+  const [inspect] = z
     .array(
       z.object({
         Config: z.object({ Labels: z.record(z.string(), z.string()) }),
@@ -89,11 +90,11 @@ try {
       })
     )
     .nonempty()
-    .parse(JSON.parse(await command(["docker", "inspect", containerId])))[0];
+    .parse(JSON.parse(await command(["docker", "inspect", containerId])));
   if (!inspect) {
     throw new Error("Disposable container inspection was empty");
   }
-  const binding = inspect.NetworkSettings.Ports["5432/tcp"][0];
+  const [binding] = inspect.NetworkSettings.Ports["5432/tcp"];
   if (
     !binding ||
     inspect.Config.Labels["alina.procedure-test"] !== name ||
@@ -104,7 +105,7 @@ try {
     );
   }
   let ready = false;
-  for (let attempt = 0; attempt < 60; attempt++) {
+  for (let attempt = 0; attempt < 60; attempt += 1) {
     const result = spawnSync([
       "docker",
       "exec",
@@ -142,13 +143,13 @@ try {
     NODE_ENV: "test",
     TZ: "UTC",
     ALINA_BROWSER_MODE: e2e ? "e2e" : "manual",
-    ALINA_E2E_AUTH_DIR: resolve(directory, "auth"),
+    ALINA_E2E_AUTH_DIR: path.resolve(directory, "auth"),
   };
-  const config = resolve(directory, "drizzle.config.ts");
+  const config = path.resolve(directory, "drizzle.config.ts");
   await writeFile(
     config,
     `export default ${JSON.stringify({
-      schema: resolve(root, "packages/db/src/schema/!(*.test).ts"),
+      schema: path.resolve(root, "packages/db/src/schema/!(*.test).ts"),
       dialect: "postgresql",
       dbCredentials: { url: env.DATABASE_URL },
     })};`
@@ -156,7 +157,7 @@ try {
   await command(
     [
       "bun",
-      resolve(root, "packages/db/node_modules/drizzle-kit/bin.cjs"),
+      path.resolve(root, "packages/db/node_modules/drizzle-kit/bin.cjs"),
       "push",
       `--config=${config}`,
       "--force",
@@ -184,7 +185,10 @@ try {
     "0022_inventory_cutover.sql",
   ].map(
     async (file) =>
-      await readFile(resolve(root, "packages/db/src/migrations", file), "utf8")
+      await readFile(
+        path.resolve(root, "packages/db/src/migrations", file),
+        "utf-8"
+      )
   );
   const inventoryMigration = (await Promise.all(inventoryMigrations)).join(
     "\n"
@@ -203,7 +207,7 @@ try {
     "-c",
     "DROP TABLE inventory_cutover_event, encargo_handover_event, encargo_disposition, encargo_payment, encargo_refund_authorization, encargo_requirement, encargo_agreement_line, encargo_agreement_revision, encargo, portion_conversion_output, portion_conversion_policy, portion_conversion, production_output, production_input, production, order_item_recipe, recipe_revision_option_effect, recipe_revision_component, recipe, recipe_revision, stock_movement, stock_correction, stock_reservation, product_stock_mapping, order_operation, stock_removal, stock_lot, stock_receipt, stock_item",
   ]);
-  for (let attempt = 0; attempt < 2; attempt++) {
+  for (let attempt = 0; attempt < 2; attempt += 1) {
     await command([
       "docker",
       "exec",
@@ -221,7 +225,7 @@ try {
   }
   if (serve) {
     await command(
-      ["bun", resolve(import.meta.dir, "browser-fixtures.ts")],
+      ["bun", path.resolve(import.meta.dir, "browser-fixtures.ts")],
       env
     );
     const server = spawn(
@@ -229,7 +233,7 @@ try {
         "bun",
         "run",
         "--cwd",
-        resolve(root, "apps/web"),
+        path.resolve(root, "apps/web"),
         "dev",
         "--port",
         "3104",
@@ -250,7 +254,7 @@ try {
     if (e2e) {
       try {
         let available = false;
-        for (let attempt = 0; attempt < 60; attempt++) {
+        for (let attempt = 0; attempt < 60; attempt += 1) {
           try {
             available = (await fetch(`${baseURL}/login`)).ok;
           } catch {
@@ -264,22 +268,25 @@ try {
         if (!available) {
           throw new Error("Disposable web server did not become ready");
         }
-        const playwrightConfig = resolve(directory, "playwright.config.ts");
+        const playwrightConfig = path.resolve(
+          directory,
+          "playwright.config.ts"
+        );
         await writeFile(
           playwrightConfig,
-          `import base from ${JSON.stringify(resolve(root, "apps/web/playwright.config.ts"))};
-export default { ...base, webServer: undefined, globalSetup: ${JSON.stringify(resolve(root, "apps/web/e2e/global-setup.ts"))}, testDir: ${JSON.stringify(resolve(root, "apps/web/e2e/specs"))}, projects: base.projects.map(p => p.name === 'setup' ? {...p, testDir: ${JSON.stringify(resolve(root, "apps/web/e2e/fixtures"))}} : p), use: {...base.use, baseURL: ${JSON.stringify(baseURL)}}, outputDir: ${JSON.stringify(resolve(directory, "test-results"))}, reporter: [['list']] };`
+          `import base from ${JSON.stringify(path.resolve(root, "apps/web/playwright.config.ts"))};
+export default { ...base, webServer: undefined, globalSetup: ${JSON.stringify(path.resolve(root, "apps/web/e2e/global-setup.ts"))}, testDir: ${JSON.stringify(path.resolve(root, "apps/web/e2e/specs"))}, projects: base.projects.map(p => p.name === 'setup' ? {...p, testDir: ${JSON.stringify(path.resolve(root, "apps/web/e2e/fixtures"))}} : p), use: {...base.use, baseURL: ${JSON.stringify(baseURL)}}, outputDir: ${JSON.stringify(path.resolve(directory, "test-results"))}, reporter: [['list']] };`
         );
         const tests = spawn(
           [
             "bun",
-            resolve(root, "apps/web/node_modules/@playwright/test/cli.js"),
+            path.resolve(root, "apps/web/node_modules/@playwright/test/cli.js"),
             "test",
             "--config",
             playwrightConfig,
           ],
           {
-            cwd: resolve(root, "apps/web"),
+            cwd: path.resolve(root, "apps/web"),
             env,
             stdout: "inherit",
             stderr: "inherit",
@@ -298,12 +305,12 @@ export default { ...base, webServer: undefined, globalSetup: ${JSON.stringify(re
       [
         "bun",
         "test",
-        ...Array.from(
-          new Glob("*.integration.ts").scanSync({
+        ...[
+          ...new Glob("*.integration.ts").scanSync({
             cwd: import.meta.dir,
             absolute: true,
-          })
-        ).sort(),
+          }),
+        ].toSorted(),
       ],
       { cwd: directory, env, stdout: "inherit", stderr: "inherit" }
     );

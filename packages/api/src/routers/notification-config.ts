@@ -25,12 +25,13 @@ const configBooleans = z.object({
 
 export const notificationConfigRouter = router({
   /** All 28 config rows — admin only */
-  listAll: adminProcedure.query(async () => {
-    return await db
-      .select()
-      .from(notificationConfig)
-      .orderBy(notificationConfig.role, notificationConfig.event);
-  }),
+  listAll: adminProcedure.query(
+    async () =>
+      await db
+        .select()
+        .from(notificationConfig)
+        .orderBy(notificationConfig.role, notificationConfig.event)
+  ),
 
   /** Config for a specific role — any authenticated user (non-admin restricted to own role) */
   listByRole: anyRoleProcedure

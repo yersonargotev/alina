@@ -1,14 +1,12 @@
-import {
-  type DeriveInput,
-  deriveOrderStatus,
-} from "@alina/api/lib/order-state-machine";
+import { deriveOrderStatus } from "@alina/api/lib/order-state-machine";
+import type { DeriveInput } from "@alina/api/lib/order-state-machine";
 import type { OrderStatus } from "@alina/ui/components/pos/status-badge";
 
 export interface CajaOrderItem {
   deliveryStatus: string;
   fulfillmentMode: string;
   id: string;
-  modifiers: Array<{ name: string; priceDelta: number }>;
+  modifiers: { name: string; priceDelta: number }[];
   notes: string | null;
   preparationStatus: string;
   product: {

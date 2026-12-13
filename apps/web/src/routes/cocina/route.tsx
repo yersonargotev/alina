@@ -59,25 +59,25 @@ const NAV_LINKS = [
   },
 ] as const;
 
+function handleLogout() {
+  authClient.signOut({
+    fetchOptions: {
+      onSuccess: () => {
+        window.location.href = "/login";
+      },
+    },
+  });
+}
+
 function CocinaLayout() {
   const { session } = Route.useRouteContext();
   const [sheetOpen, setSheetOpen] = useState(false);
 
-  const handleLogout = () => {
-    authClient.signOut({
-      fetchOptions: {
-        onSuccess: () => {
-          window.location.href = "/login";
-        },
-      },
-    });
-  };
-
   return (
-    <div className="flex h-full flex-col bg-background">
+    <div className="bg-background flex h-full flex-col">
       <NotificationProvider userId={session.user.id} userRole="cocina" />
 
-      <nav className="flex items-center justify-between border-b bg-card px-3 py-2 md:px-4 md:py-3">
+      <nav className="bg-card flex items-center justify-between border-b px-3 py-2 md:px-4 md:py-3">
         {/* Mobile nav */}
         <div className="flex items-center gap-2 md:hidden">
           <Sheet onOpenChange={setSheetOpen} open={sheetOpen}>
@@ -97,7 +97,7 @@ function CocinaLayout() {
                     <Link
                       activeOptions={link.exact ? { exact: true } : undefined}
                       activeProps={{ className: "bg-accent" }}
-                      className="inline-flex items-center gap-2 rounded-md px-3 py-2 font-bold text-sm transition-colors hover:bg-accent"
+                      className="hover:bg-accent inline-flex items-center gap-2 rounded-md px-3 py-2 text-sm font-bold transition-colors"
                       key={link.to}
                       onClick={() => setSheetOpen(false)}
                       to={link.to}
@@ -110,7 +110,7 @@ function CocinaLayout() {
               </nav>
             </SheetContent>
           </Sheet>
-          <span className="font-bold text-sm">Pedidos</span>
+          <span className="text-sm font-bold">Pedidos</span>
         </div>
 
         {/* Desktop nav */}
@@ -121,7 +121,7 @@ function CocinaLayout() {
               <Link
                 activeOptions={link.exact ? { exact: true } : undefined}
                 activeProps={{ className: "bg-accent" }}
-                className="inline-flex items-center gap-2 rounded-md px-4 py-2 font-bold text-base transition-colors hover:bg-accent"
+                className="hover:bg-accent inline-flex items-center gap-2 rounded-md px-4 py-2 text-base font-bold transition-colors"
                 key={link.to}
                 to={link.to}
               >
@@ -135,7 +135,7 @@ function CocinaLayout() {
         {/* Right side — always visible */}
         <div className="flex items-center gap-2 md:gap-3">
           <NotificationBell />
-          <span className="hidden text-muted-foreground text-sm sm:inline">
+          <span className="text-muted-foreground hidden text-sm sm:inline">
             {session?.user.name}
           </span>
           <ThemeToggle />

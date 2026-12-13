@@ -89,11 +89,6 @@ For app-specific blocks, run the shadcn CLI from `apps/web`.
 - `bun run db:studio` - open Drizzle Studio
 - `bun run prepare` - initialize Git hooks
 
-Desktop/Tauri commands are run from `apps/web`:
-
-- `bun run desktop:dev`
-- `bun run desktop:build`
-
 ## Project Structure
 
 ```text

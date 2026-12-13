@@ -138,7 +138,7 @@ function AdminCategorias() {
       createCategory.mutate({
         name: form.name,
         color: form.color,
-        sortOrder: Number.parseInt(form.sortOrder, 10) || 0,
+        sortOrder: Math.trunc(Number(form.sortOrder)) || 0,
       });
     }
   };
@@ -201,7 +201,7 @@ function AdminCategorias() {
   return (
     <div className="p-3 md:p-4">
       <div className="mb-3 flex items-center justify-between md:mb-4">
-        <h1 className="font-bold text-lg md:text-xl">Categorias</h1>
+        <h1 className="text-lg font-bold md:text-xl">Categorias</h1>
 
         <Button onClick={handleOpenCreate} size="sm">
           <Plus aria-hidden="true" className="mr-1 size-4" />
@@ -237,7 +237,7 @@ function AdminCategorias() {
             <Label htmlFor="category-color">Color</Label>
             <div className="flex items-center gap-2">
               <input
-                className="h-8 w-10 cursor-pointer border border-input"
+                className="border-input h-8 w-10 cursor-pointer border"
                 id="category-color"
                 onChange={(e) =>
                   setForm((f) => ({ ...f, color: e.target.value }))
@@ -274,7 +274,7 @@ function AdminCategorias() {
       </ResponsiveDialog>
 
       {categories.length === 0 ? (
-        <p className="py-8 text-center text-muted-foreground text-sm">
+        <p className="text-muted-foreground py-8 text-center text-sm">
           No hay categorias registradas
         </p>
       ) : (

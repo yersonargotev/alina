@@ -15,11 +15,12 @@ import {
   stockMovement,
 } from "@alina/db/schema";
 import { and, eq, gte, inArray, lt } from "drizzle-orm";
+
 import { businessDate, stockBalances } from "./balance";
 import { Exact, signedCostString, signedQuantityString } from "./decimal";
 import { aggregateDemand } from "./demand";
-import { estimateMaterials, type MaterialEstimate } from "./estimate";
-import type { InventoryTransaction } from "./operations";
+import { estimateMaterials } from "./estimate";
+import type { MaterialEstimate } from "./estimate";
 import { loadRevisionDemand } from "./recipes";
 import {
   addMovementToBucket,
@@ -27,11 +28,14 @@ import {
   classifyMovementReason,
   emptyBucket,
   historicalMaterialMargin,
-  type InventoryReportInput,
   inventoryReportInput,
-  type MovementBucketName,
-  type ReportBucket,
 } from "./report-math";
+import type {
+  InventoryReportInput,
+  MovementBucketName,
+  ReportBucket,
+} from "./report-math";
+import type { InventoryTransaction } from "./stock-item";
 
 const CURRENT_ESTIMATE_DISCLAIMER =
   "Estimación con la receta y los costos actuales. No es el margen histórico de materiales ni la utilidad total del negocio.";
@@ -226,45 +230,36 @@ function addTheoretical(acc: ItemAccumulator, quantity: string) {
   });
 }
 
+// Buckets that roll forward into the remaining balance, in summation order.
+const REMAINING_BUCKET_KEYS = [
+  "receipts",
+  "productionOutputs",
+  "conversionOutputs",
+  "returnsAndCorrections",
+  "productionInputs",
+  "conversionSources",
+  "sales",
+  "waste",
+  "ownConsumption",
+  "unexplainedVariance",
+] as const;
+
 function finishUsage(acc: ItemAccumulator): UsageRow {
-  const remainingQty = new Exact(acc.opening.quantity)
-    .add(acc.receipts.quantity)
-    .add(acc.productionOutputs.quantity)
-    .add(acc.conversionOutputs.quantity)
-    .add(acc.returnsAndCorrections.quantity)
-    .add(acc.productionInputs.quantity)
-    .add(acc.conversionSources.quantity)
-    .add(acc.sales.quantity)
-    .add(acc.waste.quantity)
-    .add(acc.ownConsumption.quantity)
-    .add(acc.unexplainedVariance.quantity);
-  const remainingIncomplete =
-    acc.opening.status === "incomplete" ||
-    acc.receipts.status === "incomplete" ||
-    acc.productionOutputs.status === "incomplete" ||
-    acc.conversionOutputs.status === "incomplete" ||
-    acc.returnsAndCorrections.status === "incomplete" ||
-    acc.productionInputs.status === "incomplete" ||
-    acc.conversionSources.status === "incomplete" ||
-    acc.sales.status === "incomplete" ||
-    acc.waste.status === "incomplete" ||
-    acc.ownConsumption.status === "incomplete" ||
-    acc.unexplainedVariance.status === "incomplete";
+  const flows = REMAINING_BUCKET_KEYS.map((key) => acc[key]);
+  let remainingQty = new Exact(acc.opening.quantity);
+  for (const bucket of flows) {
+    remainingQty = remainingQty.add(bucket.quantity);
+  }
+  const remainingIncomplete = [acc.opening, ...flows].some(
+    (bucket) => bucket.status === "incomplete"
+  );
   let remainingValue: string | null = null;
   if (!remainingIncomplete) {
-    remainingValue = signedCostString(
-      new Exact(acc.opening.value ?? "0")
-        .add(acc.receipts.value ?? "0")
-        .add(acc.productionOutputs.value ?? "0")
-        .add(acc.conversionOutputs.value ?? "0")
-        .add(acc.returnsAndCorrections.value ?? "0")
-        .add(acc.productionInputs.value ?? "0")
-        .add(acc.conversionSources.value ?? "0")
-        .add(acc.sales.value ?? "0")
-        .add(acc.waste.value ?? "0")
-        .add(acc.ownConsumption.value ?? "0")
-        .add(acc.unexplainedVariance.value ?? "0")
-    );
+    let total = new Exact(acc.opening.value ?? "0");
+    for (const bucket of flows) {
+      total = total.add(bucket.value ?? "0");
+    }
+    remainingValue = signedCostString(total);
   }
   acc.remaining = {
     ...emptyBucket(),
@@ -387,10 +382,10 @@ async function theoreticalFromProductions(
 }
 
 function theoreticalFromDirectSales(
-  saleRows: Array<{
+  saleRows: {
     itemId: string;
     quantity: string;
-  }>,
+  }[],
   accByItem: Map<string, ItemAccumulator>
 ) {
   for (const sale of saleRows) {
@@ -490,31 +485,24 @@ async function buildHistoricalMargins(
   );
 }
 
+interface MarginLookup {
+  agreementByOrderItem: Map<string, typeof encargoAgreementLine.$inferSelect>;
+  encargoByOrderId: Map<string, typeof encargo.$inferSelect>;
+  items: Map<string, typeof stockItem.$inferSelect>;
+  lineById: Map<string, typeof orderItem.$inferSelect>;
+  mappingByProduct: Map<string, typeof productStockMapping.$inferSelect>;
+  orderById: Map<string, typeof order.$inferSelect>;
+}
+
 function historicalMarginLine(
   sale: MovementRow,
-  lookup: {
-    agreementByOrderItem: Map<string, typeof encargoAgreementLine.$inferSelect>;
-    encargoByOrderId: Map<string, typeof encargo.$inferSelect>;
-    items: Map<string, typeof stockItem.$inferSelect>;
-    lineById: Map<string, typeof orderItem.$inferSelect>;
-    mappingByProduct: Map<string, typeof productStockMapping.$inferSelect>;
-    orderById: Map<string, typeof order.$inferSelect>;
-  }
+  lookup: MarginLookup
 ): HistoricalMarginLine {
   const item = lookup.items.get(sale.itemId);
-  const line = sale.orderItemId
-    ? lookup.lineById.get(sale.orderItemId)
-    : undefined;
-  const orderRow = line ? lookup.orderById.get(line.orderId) : undefined;
-  const encargoRow = orderRow
-    ? lookup.encargoByOrderId.get(orderRow.id)
-    : undefined;
-  const agreement = sale.orderItemId
-    ? lookup.agreementByOrderItem.get(sale.orderItemId)
-    : undefined;
-  const mapping = line
-    ? lookup.mappingByProduct.get(line.productId)
-    : undefined;
+  const { agreement, encargoRow, line, mapping, orderRow } = saleContext(
+    sale,
+    lookup
+  );
   const unitPrice = agreement?.unitPrice ?? line?.unitPrice ?? null;
   const posted = absPostedCost(sale.value);
   const agreed = agreedAmountForSale(
@@ -544,6 +532,22 @@ function historicalMarginLine(
     saleMovementId: sale.id,
     status: margin.status,
     unitPrice,
+  };
+}
+
+function saleContext(sale: MovementRow, lookup: MarginLookup) {
+  const line = sale.orderItemId
+    ? lookup.lineById.get(sale.orderItemId)
+    : undefined;
+  const orderRow = line ? lookup.orderById.get(line.orderId) : undefined;
+  return {
+    agreement: sale.orderItemId
+      ? lookup.agreementByOrderItem.get(sale.orderItemId)
+      : undefined,
+    encargoRow: orderRow ? lookup.encargoByOrderId.get(orderRow.id) : undefined,
+    line,
+    mapping: line ? lookup.mappingByProduct.get(line.productId) : undefined,
+    orderRow,
   };
 }
 

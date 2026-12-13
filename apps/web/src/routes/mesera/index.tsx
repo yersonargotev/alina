@@ -60,7 +60,7 @@ function MeseraIndex() {
 
   return (
     <div className="p-3 md:p-4">
-      <h1 className="mb-3 font-bold text-xl md:mb-4">Mesas</h1>
+      <h1 className="mb-3 text-xl font-bold md:mb-4">Mesas</h1>
       <TableGrid onTableSelect={handleTableSelect} tables={tables} />
     </div>
   );

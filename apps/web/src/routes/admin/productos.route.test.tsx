@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, mock } from "bun:test";
+
 import { cleanup, fireEvent, render } from "@testing-library/react";
 import type React from "react";
 
@@ -188,7 +189,9 @@ beforeEach(async () => {
     }: {
       form: { fulfillmentMode: string };
       open: boolean;
-      onSetForm: (updater: (prev: any) => any) => void;
+      onSetForm: (
+        updater: (prev: Record<string, unknown>) => Record<string, unknown>
+      ) => void;
       onSubmit: (e: React.FormEvent) => void;
       onPriceChangeReason: (reason: string) => void;
     }) =>

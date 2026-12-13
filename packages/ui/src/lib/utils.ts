@@ -1,4 +1,5 @@
-import { type ClassValue, clsx } from "clsx";
+import { clsx } from "clsx";
+import type { ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
 
 export function cn(...inputs: ClassValue[]) {
@@ -9,9 +10,7 @@ export function cn(...inputs: ClassValue[]) {
  * Formats a price from cents to a display string with two decimal places.
  * Example: formatPrice(1500) → "15.00"
  */
-export const formatPrice = (cents: number): string => {
-  return (cents / 100).toFixed(2);
-};
+export const formatPrice = (cents: number): string => (cents / 100).toFixed(2);
 
 /**
  * Calculates the elapsed time since the given date and returns a human-readable string.

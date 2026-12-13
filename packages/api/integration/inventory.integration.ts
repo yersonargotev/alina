@@ -572,7 +572,7 @@ test("lot movements reconcile exact receipt value and preserve applied costs and
   });
   const result = await admin.inventory.detail({ id: item.id });
   expect(result.movements).toHaveLength(3);
-  expect(result.movements.map((entry) => entry.value).sort()).toEqual([
+  expect(result.movements.map((entry) => entry.value).toSorted()).toEqual([
     "0.3333333333",
     "0.3333333333",
     "0.3333333334",

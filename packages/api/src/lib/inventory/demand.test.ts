@@ -1,11 +1,12 @@
 import { describe, expect, it } from "bun:test";
+
 import {
   aggregateDemand,
   compatibilityIdentity,
   detectRecipeCycle,
-  type RecipeRevisionDemand,
   resolveLineComponents,
 } from "./demand";
+import type { RecipeRevisionDemand } from "./demand";
 
 const flourRevision = (
   overrides: Partial<RecipeRevisionDemand> = {}

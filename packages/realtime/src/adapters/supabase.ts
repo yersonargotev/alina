@@ -1,8 +1,5 @@
-import {
-  createClient,
-  type RealtimeChannel,
-  type SupabaseClient,
-} from "@supabase/supabase-js";
+import { createClient } from "@supabase/supabase-js";
+import type { RealtimeChannel, SupabaseClient } from "@supabase/supabase-js";
 
 import type {
   ConnectionStatus,
@@ -33,13 +30,13 @@ interface BroadcastChannelEntry {
 
 export class SupabaseRealtimeAdapter implements RealtimeProvider {
   private readonly client: SupabaseClient;
-  private readonly channels: Map<string, RealtimeChannel> = new Map();
-  private readonly tableChannels: Map<string, TableChannelEntry> = new Map();
-  private readonly broadcastChannels: Map<string, BroadcastChannelEntry> =
-    new Map();
-  private readonly subscriptions: Map<string, Subscription> = new Map();
-  private readonly statusListeners: Set<(status: ConnectionStatus) => void> =
-    new Set();
+  private readonly channels = new Map<string, RealtimeChannel>();
+  private readonly tableChannels = new Map<string, TableChannelEntry>();
+  private readonly broadcastChannels = new Map<string, BroadcastChannelEntry>();
+  private readonly subscriptions = new Map<string, Subscription>();
+  private readonly statusListeners = new Set<
+    (status: ConnectionStatus) => void
+  >();
   private currentStatus: ConnectionStatus = "disconnected";
 
   constructor(config: SupabaseRealtimeConfig) {
@@ -250,6 +247,7 @@ export class SupabaseRealtimeAdapter implements RealtimeProvider {
     });
   }
 
+  // oxlint-disable-next-line eslint/class-methods-use-this -- implements the RealtimeProvider instance method contract
   unsubscribe(subscription: Subscription): void {
     subscription.unsubscribe();
   }

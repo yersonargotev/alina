@@ -12,21 +12,23 @@ import {
 } from "@alina/db/schema";
 import { TRPCError } from "@trpc/server";
 import { eq, inArray, sql } from "drizzle-orm";
+
 import { stockBalances } from "./balance";
 import { Exact, quantityString } from "./decimal";
 import {
   aggregateDemand,
   compatibilityIdentity,
   detectRecipeCycle,
-  type RecipeRevisionDemand,
 } from "./demand";
-import { estimateMaterials, type MaterialEstimate } from "./estimate";
-import type { InventoryTransaction } from "./operations";
-import {
-  type InventoryPolicyInput,
-  invalid,
-  type RecipeDemandInput,
-  type RecipePublishInput,
+import type { RecipeRevisionDemand } from "./demand";
+import { estimateMaterials } from "./estimate";
+import type { MaterialEstimate } from "./estimate";
+import type { InventoryTransaction } from "./stock-item";
+import { invalid } from "./validation";
+import type {
+  InventoryPolicyInput,
+  RecipeDemandInput,
+  RecipePublishInput,
 } from "./validation";
 
 export type OfferingInventoryPolicy =
@@ -483,17 +485,15 @@ async function insertRevisionRows(
     .select()
     .from(recipe)
     .where(eq(recipe.productId, input.productId));
-  if (pointer) {
-    await tx
-      .update(recipe)
-      .set({ currentRevisionId: created.id })
-      .where(eq(recipe.productId, input.productId));
-  } else {
-    await tx.insert(recipe).values({
-      productId: input.productId,
-      currentRevisionId: created.id,
-    });
-  }
+  await (pointer
+    ? tx
+        .update(recipe)
+        .set({ currentRevisionId: created.id })
+        .where(eq(recipe.productId, input.productId))
+    : tx.insert(recipe).values({
+        productId: input.productId,
+        currentRevisionId: created.id,
+      }));
   await tx
     .update(product)
     .set({ inventoryPolicy: "recipe" })
