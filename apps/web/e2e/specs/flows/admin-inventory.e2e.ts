@@ -5,6 +5,7 @@ import {
   inventoryRow,
   openInventoryItem,
 } from "../../fixtures/inventory";
+import { clickUntilVisible } from "../../fixtures/sign-in";
 import { authStatePath } from "../../fixtures/test-data";
 
 test.use({ storageState: authStatePath("admin") });
@@ -14,7 +15,10 @@ test("admin receives fractional supplier packs and inspects preserved stock hist
 }) => {
   const name = `E2E Harina ${Date.now()}`;
   await page.goto("/admin/inventario");
-  await page.getByRole("button", { name: "Nuevo artículo" }).click();
+  await clickUntilVisible(
+    page.getByRole("button", { name: "Nuevo artículo" }),
+    page.getByRole("dialog")
+  );
   await page.getByLabel("Nombre", { exact: true }).fill(name);
   await page.getByLabel("Incremento permitido").fill("0.001");
   await page.getByLabel("Stock mínimo").fill("2000");
@@ -51,7 +55,10 @@ test("lot eligibility stays explicit and operational users cannot see purchase c
   tomorrow.setUTCDate(tomorrow.getUTCDate() + 1);
   const expiry = tomorrow.toISOString().slice(0, 10);
   await page.goto("/admin/inventario");
-  await page.getByRole("button", { name: "Nuevo artículo" }).click();
+  await clickUntilVisible(
+    page.getByRole("button", { name: "Nuevo artículo" }),
+    page.getByRole("dialog")
+  );
   await page.getByLabel("Nombre", { exact: true }).fill(name);
   await page.getByLabel("Nombre de unidad de compra 1").fill("Envase");
   await page.getByRole("checkbox", { name: "Controlar vencimientos" }).check();
@@ -155,7 +162,10 @@ test("cocina records waste and admin corrects it through a linked correction", a
 }) => {
   const name = `E2E Merma ${Date.now()}`;
   await page.goto("/admin/inventario");
-  await page.getByRole("button", { name: "Nuevo artículo" }).click();
+  await clickUntilVisible(
+    page.getByRole("button", { name: "Nuevo artículo" }),
+    page.getByRole("dialog")
+  );
   await page.getByLabel("Nombre", { exact: true }).fill(name);
   await page.getByLabel("Nombre de unidad de compra 1").fill("Bolsa");
   await page.getByLabel("Factor de conversión 1").fill("1000");

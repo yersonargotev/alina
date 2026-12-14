@@ -45,7 +45,10 @@ async function createMappedProduct(
 ) {
   const catalog = await loadCatalog();
   await page.goto("/admin/inventario");
-  await page.getByRole("button", { name: "Nuevo artículo" }).click();
+  await clickUntilVisible(
+    page.getByRole("button", { name: "Nuevo artículo" }),
+    page.getByRole("dialog")
+  );
   await page.getByLabel("Nombre", { exact: true }).fill(name);
   await page.getByLabel("Nombre de unidad de compra 1").fill("Unidad");
   await page.getByRole("button", { name: "Crear artículo" }).click();

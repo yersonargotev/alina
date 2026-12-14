@@ -6,6 +6,7 @@ import {
   inventoryRow,
   openInventoryItem,
 } from "../../fixtures/inventory";
+import { clickUntilVisible } from "../../fixtures/sign-in";
 import { authStatePath } from "../../fixtures/test-data";
 
 test.use({ storageState: authStatePath("admin") });
@@ -17,7 +18,10 @@ test("direct stock reserves, hands over once, and refreshes another session", as
   const catalog = await loadCatalog();
   const name = `E2E Reserva ${Date.now()}`;
   await page.goto("/admin/inventario");
-  await page.getByRole("button", { name: "Nuevo artículo" }).click();
+  await clickUntilVisible(
+    page.getByRole("button", { name: "Nuevo artículo" }),
+    page.getByRole("dialog")
+  );
   await page.getByLabel("Nombre", { exact: true }).fill(name);
   await page.getByLabel("Nombre de unidad de compra 1").fill("Unidad");
   await page.getByRole("button", { name: "Crear artículo" }).click();
@@ -29,7 +33,10 @@ test("direct stock reserves, hands over once, and refreshes another session", as
   await expect(await inventoryCell(item, "Físico")).toHaveText("300 g");
 
   await page.goto("/admin/productos");
-  await page.getByRole("button", { name: "Nuevo producto" }).click();
+  await clickUntilVisible(
+    page.getByRole("button", { name: "Nuevo producto" }),
+    page.getByRole("dialog")
+  );
   await page.getByLabel("Nombre", { exact: true }).fill(name);
   await page.getByLabel("Precio (USD)").fill("5");
   await page.getByRole("combobox", { name: "Categoria" }).click();

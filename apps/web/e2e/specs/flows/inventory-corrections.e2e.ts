@@ -5,6 +5,7 @@ import {
   inventoryRow,
   openInventoryItem,
 } from "../../fixtures/inventory";
+import { clickUntilVisible } from "../../fixtures/sign-in";
 import { authStatePath } from "../../fixtures/test-data";
 
 test.use({ storageState: authStatePath("admin") });
@@ -14,7 +15,10 @@ test("admin establishes supported current value without rewriting an unknown rec
 }) => {
   const name = `E2E Valuation ${Date.now()}`;
   await page.goto("/admin/inventario");
-  await page.getByRole("button", { name: "Nuevo artículo" }).click();
+  await clickUntilVisible(
+    page.getByRole("button", { name: "Nuevo artículo" }),
+    page.getByRole("dialog")
+  );
   await page.getByLabel("Nombre", { exact: true }).fill(name);
   await page.getByLabel("Nombre de unidad de compra 1").fill("g");
   await page.getByRole("button", { name: "Crear artículo" }).click();
@@ -53,7 +57,10 @@ test("admin previews a physical count and inspects its explained adjustment", as
 }) => {
   const name = `E2E Count ${Date.now()}`;
   await page.goto("/admin/inventario");
-  await page.getByRole("button", { name: "Nuevo artículo" }).click();
+  await clickUntilVisible(
+    page.getByRole("button", { name: "Nuevo artículo" }),
+    page.getByRole("dialog")
+  );
   await page.getByLabel("Nombre", { exact: true }).fill(name);
   await page.getByLabel("Nombre de unidad de compra 1").fill("g");
   await page.getByRole("button", { name: "Crear artículo" }).click();
@@ -88,7 +95,10 @@ test("admin corrects lot dates with before and after evidence", async ({
 }) => {
   const name = `E2E Dates ${Date.now()}`;
   await page.goto("/admin/inventario");
-  await page.getByRole("button", { name: "Nuevo artículo" }).click();
+  await clickUntilVisible(
+    page.getByRole("button", { name: "Nuevo artículo" }),
+    page.getByRole("dialog")
+  );
   await page.getByLabel("Nombre", { exact: true }).fill(name);
   await page.getByLabel("Nombre de unidad de compra 1").fill("g");
   await page.getByRole("checkbox", { name: "Controlar vencimientos" }).check();
