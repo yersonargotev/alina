@@ -1,5 +1,7 @@
 import { beforeAll, expect, test } from "bun:test";
 
+import { testSession } from "./sessions";
+
 if (!process.env.ALINA_PROCEDURE_TEST?.startsWith("alina-procedure-")) {
   throw new Error("Run this suite through integration/run.ts");
 }
@@ -9,28 +11,8 @@ const { eq } = await import("drizzle-orm");
 const { appRouter } = await import("../src/routers");
 
 const userId = "50000000-0000-4000-8000-000000000050";
-const now = new Date();
 const admin = appRouter.createCaller({
-  session: {
-    user: {
-      id: userId,
-      name: "Store time admin",
-      email: "store-time@example.test",
-      emailVerified: true,
-      role: "admin",
-      banned: false,
-      createdAt: now,
-      updatedAt: now,
-    },
-    session: {
-      id: "store-time",
-      userId,
-      token: "store-time",
-      expiresAt: new Date(Date.now() + 3_600_000),
-      createdAt: now,
-      updatedAt: now,
-    },
-  },
+  session: testSession({ id: userId, role: "admin", name: "Store time admin" }),
 });
 
 // Bogota is UTC-05:00 all year. These dates are reserved for this suite.

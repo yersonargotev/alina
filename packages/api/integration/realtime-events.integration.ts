@@ -1,10 +1,13 @@
 import { afterEach, beforeAll, expect, test } from "bun:test";
 
+import type { UserRole } from "@alina/db/schema/enums";
 import type {
   OrderStatus,
   RealtimeEvent,
   RealtimeTopic,
 } from "@alina/realtime/events";
+
+import { testSession } from "./sessions";
 
 if (!process.env.ALINA_PROCEDURE_TEST?.startsWith("alina-procedure-")) {
   throw new Error("Run this suite through integration/run.ts");
@@ -15,9 +18,7 @@ const { order, user } = await import("@alina/db/schema");
 const { eq, sql } = await import("drizzle-orm");
 const { appRouter } = await import("../src/routers");
 
-type Role = "admin" | "mesera" | "cocina" | "caja";
-
-const ids: Record<Role, string> = {
+const ids: Record<UserRole, string> = {
   admin: "63000000-0000-4000-8000-000000000001",
   mesera: "63000000-0000-4000-8000-000000000002",
   cocina: "63000000-0000-4000-8000-000000000003",
@@ -35,32 +36,11 @@ const publisher = {
   },
 };
 
-const callerFor = (role: Role) => {
-  const now = new Date();
-  return appRouter.createCaller({
+const callerFor = (role: UserRole) =>
+  appRouter.createCaller({
     publisher,
-    session: {
-      user: {
-        id: ids[role],
-        name: `Events ${role}`,
-        email: `events-${role}@example.test`,
-        emailVerified: true,
-        role,
-        banned: false,
-        createdAt: now,
-        updatedAt: now,
-      },
-      session: {
-        id: `events-${role}`,
-        userId: ids[role],
-        token: `events-${role}`,
-        expiresAt: new Date(Date.now() + 3_600_000),
-        createdAt: now,
-        updatedAt: now,
-      },
-    },
+    session: testSession({ id: ids[role], role, name: `Events ${role}` }),
   });
-};
 const admin = callerFor("admin");
 const mesera = callerFor("mesera");
 const cocina = callerFor("cocina");
@@ -82,7 +62,7 @@ let soupId = "";
 
 beforeAll(async () => {
   await db.insert(user).values(
-    (Object.keys(ids) as Role[]).map((role) => ({
+    (Object.keys(ids) as UserRole[]).map((role) => ({
       id: ids[role],
       name: `Events ${role}`,
       email: `events-${role}@example.test`,
