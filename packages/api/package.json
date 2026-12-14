@@ -21,11 +21,11 @@
     "@trpc/server": "catalog:",
     "decimal.js": "^10.6.0",
     "dotenv": "catalog:",
-    "drizzle-orm": "^0.45.1",
+    "drizzle-orm": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {
     "@alina/config": "workspace:*",
-    "typescript": "^5"
+    "typescript": "catalog:"
   }
 }

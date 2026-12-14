@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 
 import {
   formatCostStatus,
+  formatChartTooltip,
   formatCurrency,
   formatHour,
   formatNumber,
@@ -166,5 +167,22 @@ describe("isInventoryReportTab", () => {
     expect(isInventoryReportTab("uso")).toBe(true);
     expect(isInventoryReportTab("margenes")).toBe(true);
     expect(isInventoryReportTab("productos")).toBe(false);
+  });
+});
+
+// ── formatChartTooltip ────────────────────────────────────────────────────
+
+describe("formatChartTooltip", () => {
+  it("formats the Ingresos series as currency", () => {
+    expect(formatChartTooltip(150_000, "Ingresos")).toEqual([
+      formatCurrency(150_000),
+      "Ingresos",
+    ]);
+    expect(formatChartTooltip(150_000, "Ingresos")[0]).toMatch(DOLLAR_RE);
+  });
+
+  it("formats quantity and order series as plain numbers", () => {
+    expect(formatChartTooltip(1234, "Cantidad")).toEqual(["1,234", "Cantidad"]);
+    expect(formatChartTooltip(7, "Órdenes")).toEqual(["7", "Órdenes"]);
   });
 });

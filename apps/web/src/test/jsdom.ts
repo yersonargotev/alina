@@ -45,6 +45,8 @@ export const installJsdom = (
     clearTimeout(id);
   };
   globalThis.MutationObserver = window.MutationObserver;
+  // Router scroll restoration calls the global scrollTo, which jsdom lacks.
+  globalThis.scrollTo = noop;
 
   return dom;
 };

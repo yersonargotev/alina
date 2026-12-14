@@ -2,17 +2,11 @@
   "format_on_save": "on",
   "formatter": "language_server",
   "lsp": {
-    "typescript-language-server": {
+    "typescript-ls": {
       "settings": {
-        "typescript": {
-          "preferences": {
-            "includePackageJsonAutoImports": "on"
-          }
-        }
-      }
-    },
-    "vtsls": {
-      "settings": {
+        // Keep in step with the root catalog's `typescript` (package.json):
+        // bump both together.
+        "package_version": "7.0.2",
         "javascript": {
           "preferences": {
             "includePackageJsonAutoImports": "on"
@@ -52,6 +46,12 @@
   },
   "languages": {
     "JavaScript": {
+      "language_servers": [
+        "typescript-ls",
+        "!vtsls",
+        "!typescript-language-server",
+        "..."
+      ],
       "code_actions_on_format": {
         "source.fixAll.oxc": true
       },
@@ -62,6 +62,12 @@
       }
     },
     "TSX": {
+      "language_servers": [
+        "typescript-ls",
+        "!vtsls",
+        "!typescript-language-server",
+        "..."
+      ],
       "code_actions_on_format": {
         "source.fixAll.oxc": true
       },
@@ -72,6 +78,12 @@
       }
     },
     "TypeScript": {
+      "language_servers": [
+        "typescript-ls",
+        "!vtsls",
+        "!typescript-language-server",
+        "..."
+      ],
       "code_actions_on_format": {
         "source.fixAll.oxc": true
       },

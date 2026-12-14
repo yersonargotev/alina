@@ -1,7 +1,7 @@
 import { redirect } from "@tanstack/react-router";
 
-import { getUser } from "@/functions/get-user";
 import { getRoleHomePath } from "@/lib/role-navigation";
+import { requireSession } from "@/lib/session";
 
 type UserRole = "admin" | "caja" | "cocina" | "mesera";
 
@@ -11,11 +11,7 @@ type UserRole = "admin" | "caja" | "cocina" | "mesera";
  * Returns the session for use in the route context.
  */
 export const createRoleGuard = (allowedRoles: UserRole[]) => async () => {
-  const session = await getUser();
-
-  if (!session) {
-    throw redirect({ to: "/login" });
-  }
+  const session = await requireSession();
 
   const userRole = (session.user as { role?: string }).role as
     | UserRole

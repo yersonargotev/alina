@@ -15,7 +15,7 @@ cp apps/web/.env.example apps/web/.env
 # y completa VITE_SUPABASE_ANON_KEY con la "Publishable key" de `supabase status`
 
 # 3. Aplicar schema + realtime (solo la primera vez o tras `supabase db reset`)
-bun -F @alina/db db:push
+bun run db:push
 DATABASE_URL="postgresql://postgres:postgres@127.0.0.1:54322/postgres" bun -e "
 import { Client } from 'pg';
 import { readFileSync } from 'fs';

@@ -156,9 +156,26 @@ export const formatCostStatus = (
   return formatCurrency(Number(value));
 };
 
-/** Build a custom tooltip label for recharts */
-export const buildRevenueTooltip = (value: number): string =>
-  formatCurrency(value);
+/** Series names shown in chart legends and tooltips */
+export const CHART_SERIES = {
+  quantity: "Cantidad",
+  revenue: "Ingresos",
+  orders: "Órdenes",
+} as const;
+
+/** Recharts tooltip formatter: revenue as currency, everything else as a count */
+export const formatChartTooltip = (
+  value: unknown,
+  seriesName: unknown
+): [string, string] => {
+  const name = String(seriesName ?? "");
+  const amount = Number(value);
+  const formatted =
+    name === CHART_SERIES.revenue
+      ? formatCurrency(amount)
+      : formatNumber(amount);
+  return [formatted, name];
+};
 
 // ── Chart Data Transformers ───────────────────────────────────────────────
 
