@@ -16,7 +16,7 @@ export function ThemeToggle() {
   return (
     <Button
       aria-label="Cambiar tema"
-      className="relative"
+      className="hover:bg-accent dark:hover:bg-accent relative"
       onClick={() => setTheme(resolvedTheme === "dark" ? "light" : "dark")}
       size="icon"
       variant="ghost"

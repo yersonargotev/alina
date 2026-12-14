@@ -11,6 +11,7 @@ import { authStatePath } from "../../fixtures/test-data";
 import type { Role } from "../../fixtures/test-data";
 
 /** About a second for the push, plus the refetch it triggers */
+const PROFILE_MENU_NAME = /^Perfil de /;
 const PUSH_MS = 2000;
 /** Longer than a push takes, so a missing update is not just a slow one */
 const NO_PUSH_MS = 3000;
@@ -91,7 +92,9 @@ test("a store setting changed by the admin reaches the cashier's screen within a
     name: "Caja gestiona entregas",
   });
   const cashier = await openAs(browser, "caja", "/caja");
-  const cashierToggle = cashier.getByRole("switch", {
+  // The cashier's switch lives in the profile menu; keep it open to watch it.
+  await cashier.getByRole("button", { name: PROFILE_MENU_NAME }).click();
+  const cashierToggle = cashier.getByRole("menuitemcheckbox", {
     name: "Gestionar entregas",
   });
   await expect(adminToggle).toBeEnabled();

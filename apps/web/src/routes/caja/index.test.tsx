@@ -176,6 +176,7 @@ beforeEach(async () => {
         },
         getDailySummary: {
           queryKey: () => DAILY_SUMMARY_KEY,
+          queryOptions: () => ({ queryKey: DAILY_SUMMARY_KEY }),
         },
         getHistory: {
           queryKey: () => HISTORY_KEY,

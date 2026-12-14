@@ -58,6 +58,7 @@ function CajaIndex() {
   const cashierName = session?.user.name ?? "";
 
   const ordersQuery = useQuery(trpc.orders.getActive.queryOptions());
+  const summaryQuery = useQuery(trpc.orders.getDailySummary.queryOptions({}));
 
   const settingQuery = useQuery(
     trpc.settings.get.queryOptions({ key: "caja_can_manage_orders" })
@@ -132,7 +133,12 @@ function CajaIndex() {
 
   return (
     <div className="p-3 md:p-4">
-      <h1 className="mb-3 text-xl font-bold md:mb-4">Cobrar</h1>
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-3 md:mb-4">
+        <h1 className="text-xl font-bold">Cobrar</h1>
+        <span className="bg-success-soft text-success rounded-control px-3 py-1 text-sm font-medium whitespace-nowrap tabular-nums">
+          Hoy: ${formatPrice(summaryQuery.data?.totalSales ?? 0)}
+        </span>
+      </div>
 
       {hasAnyOrders ? null : (
         <p className="text-muted-foreground py-8 text-center text-sm">

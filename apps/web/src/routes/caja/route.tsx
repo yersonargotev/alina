@@ -1,38 +1,25 @@
 import { useRealtimeTopic } from "@alina/realtime";
-import { Button } from "@alina/ui/components/button";
-import { Label } from "@alina/ui/components/label";
-import {
-  Sheet,
-  SheetContent,
-  SheetHeader,
-  SheetTitle,
-  SheetTrigger,
-} from "@alina/ui/components/sheet";
-import { Switch } from "@alina/ui/components/switch";
-import { formatPrice } from "@alina/ui/lib/utils";
+import { DropdownMenuCheckboxItem } from "@alina/ui/components/dropdown-menu";
+import { cn } from "@alina/ui/lib/utils";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  createFileRoute,
-  Link,
-  Outlet,
-  useMatches,
-} from "@tanstack/react-router";
+import { createFileRoute, Outlet } from "@tanstack/react-router";
 import {
   CalendarClock,
   History,
-  LogOut,
-  Menu,
   Package,
+  Plus,
   Receipt,
   Scissors,
   Wallet,
 } from "lucide-react";
-import { useState } from "react";
 import { toast } from "sonner";
 
-import { NotificationBell } from "@/components/notification-bell";
-import { ThemeToggle } from "@/components/theme-toggle";
-import { authClient } from "@/lib/auth-client";
+import { AppShell } from "@/components/app-shell/app-shell";
+import {
+  useActiveOrders,
+  useLowStockCount,
+} from "@/components/app-shell/live-counts";
+import type { ShellNav } from "@/components/app-shell/nav";
 import { createRoleGuard } from "@/lib/role-guard";
 import { getPrivatePageHead } from "@/lib/seo";
 import { useTRPC } from "@/utils/trpc";
@@ -44,40 +31,13 @@ export const Route = createFileRoute("/caja")({
   component: CajaLayout,
 });
 
-const NAV_LINKS = [
-  { to: "/caja", label: "Cobrar", icon: Receipt, exact: true },
-  {
-    to: "/caja/encargos",
-    label: "Encargos",
-    icon: CalendarClock,
-    exact: false,
-  },
-  { to: "/caja/inventario", label: "Inventario", icon: Package, exact: false },
-  { to: "/caja/porciones", label: "Porciones", icon: Scissors, exact: false },
-  { to: "/caja/historial", label: "Historial", icon: History, exact: false },
-  { to: "/caja/cierre", label: "Cierre", icon: Wallet, exact: false },
-] as const;
-
-function handleLogout() {
-  void authClient.signOut({
-    fetchOptions: {
-      onSuccess: () => {
-        window.location.href = "/login";
-      },
-    },
-  });
-}
-
 function CajaLayout() {
   const { session } = Route.useRouteContext();
   useLiveSession({ role: "caja", userId: session.user.id });
   const trpc = useTRPC();
   const queryClient = useQueryClient();
-  const [sheetOpen, setSheetOpen] = useState(false);
-  const matches = useMatches();
-
-  const summaryQuery = useQuery(trpc.orders.getDailySummary.queryOptions({}));
-  const dailyTotal = summaryQuery.data?.totalSales ?? 0;
+  const activeOrders = useActiveOrders()?.length;
+  const lowStock = useLowStockCount();
 
   const settingQuery = useQuery(
     trpc.settings.get.queryOptions({ key: "caja_can_manage_orders" })
@@ -125,137 +85,81 @@ function CajaLayout() {
     })
   );
 
-  const currentPageTitle =
-    matches.length > 1
-      ? (NAV_LINKS.find((link) => matches.some((m) => m.fullPath === link.to))
-          ?.label ?? "Caja")
-      : "Caja";
-
-  const navLinkClass =
-    "inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 font-medium text-sm transition-colors hover:bg-accent";
-
-  const handleToggleManageOrders = (checked: boolean) => {
-    updateSetting.mutate({
-      key: "caja_can_manage_orders",
-      value: checked,
-    });
+  const nav: ShellNav = {
+    primary: {
+      icon: Plus,
+      label: "Nuevo encargo",
+      to: "/caja/nuevo-encargo",
+    },
+    groups: [
+      {
+        label: "Turno",
+        tone: "brand",
+        items: [
+          {
+            count: activeOrders,
+            exact: true,
+            icon: Receipt,
+            label: "Cobrar",
+            to: "/caja",
+          },
+          { icon: CalendarClock, label: "Encargos", to: "/caja/encargos" },
+          { icon: History, label: "Historial", to: "/caja/historial" },
+          { icon: Wallet, label: "Cierre", to: "/caja/cierre" },
+        ],
+      },
+      {
+        label: "Inventario",
+        tone: "success",
+        items: [
+          {
+            count: lowStock,
+            icon: Package,
+            label: "Inventario",
+            to: "/caja/inventario",
+          },
+          { icon: Scissors, label: "Porciones", to: "/caja/porciones" },
+        ],
+      },
+    ],
   };
 
   return (
-    <div className="flex h-full flex-col">
-      <nav className="flex items-center justify-between border-b px-3 py-2 md:px-4">
-        {/* Mobile nav */}
-        <div className="flex items-center gap-2 md:hidden">
-          <Sheet onOpenChange={setSheetOpen} open={sheetOpen}>
-            <SheetTrigger
-              render={<Button aria-label="Menú" size="icon" variant="ghost" />}
-            >
-              <Menu className="size-5" />
-            </SheetTrigger>
-            <SheetContent className="w-64" side="left">
-              <SheetHeader>
-                <SheetTitle>Caja</SheetTitle>
-              </SheetHeader>
-              <nav className="mt-4 flex flex-col gap-1">
-                {NAV_LINKS.map((link) => {
-                  const Icon = link.icon;
-                  return (
-                    <Link
-                      activeOptions={link.exact ? { exact: true } : undefined}
-                      activeProps={{ className: "bg-accent" }}
-                      className="hover:bg-accent inline-flex items-center gap-2 rounded-md px-3 py-2 text-sm font-medium transition-colors"
-                      key={link.to}
-                      onClick={() => setSheetOpen(false)}
-                      to={link.to}
-                    >
-                      <Icon aria-hidden="true" className="size-4" />
-                      {link.label}
-                    </Link>
-                  );
-                })}
-                <div className="mt-4 flex items-center justify-between rounded-md border px-3 py-2">
-                  <Label
-                    className="text-sm"
-                    htmlFor="caja-manage-toggle-mobile"
-                  >
-                    Gestionar entregas
-                  </Label>
-                  <Switch
-                    checked={cajaCanManageOrders}
-                    disabled={settingQuery.isLoading || updateSetting.isPending}
-                    id="caja-manage-toggle-mobile"
-                    onCheckedChange={handleToggleManageOrders}
-                  />
-                </div>
-              </nav>
-            </SheetContent>
-          </Sheet>
-          <span className="text-sm font-semibold">{currentPageTitle}</span>
-        </div>
-
-        {/* Desktop nav */}
-        <div className="hidden items-center gap-2 md:flex">
-          {NAV_LINKS.map((link) => {
-            const Icon = link.icon;
-            return (
-              <Link
-                activeOptions={link.exact ? { exact: true } : undefined}
-                activeProps={{ className: "bg-accent" }}
-                className={navLinkClass}
-                key={link.to}
-                to={link.to}
-              >
-                <Icon aria-hidden="true" className="size-4" />
-                {link.label}
-              </Link>
-            );
-          })}
-        </div>
-
-        {/* Right side — always visible, responsive */}
-        <div className="flex items-center gap-2 md:gap-4">
-          <div className="flex items-center gap-2">
-            <Label
-              className="hidden text-xs sm:inline"
-              htmlFor="caja-manage-toggle"
-            >
-              Gestionar entregas
-            </Label>
-            <Switch
-              checked={cajaCanManageOrders}
-              disabled={settingQuery.isLoading || updateSetting.isPending}
-              id="caja-manage-toggle"
-              onCheckedChange={handleToggleManageOrders}
-            />
-          </div>
-
-          <NotificationBell />
-          <div className="bg-success-soft text-success rounded-md px-2 py-1 md:px-3">
-            <span className="text-xs font-medium md:text-sm">
-              Hoy: ${formatPrice(dailyTotal)}
-            </span>
-          </div>
-
-          <span className="text-muted-foreground hidden text-sm sm:inline">
-            {session?.user.name}
-          </span>
-
-          <ThemeToggle />
-
-          <Button
-            aria-label="Cerrar sesión"
-            onClick={handleLogout}
-            size="sm"
-            variant="ghost"
+    <AppShell
+      areaLabel="Caja"
+      nav={nav}
+      profileItems={
+        <DropdownMenuCheckboxItem
+          checked={cajaCanManageOrders}
+          className="pr-3 [&>[data-slot=dropdown-menu-checkbox-item-indicator]]:hidden"
+          disabled={settingQuery.isLoading || updateSetting.isPending}
+          onCheckedChange={(checked) =>
+            updateSetting.mutate({
+              key: "caja_can_manage_orders",
+              value: checked,
+            })
+          }
+        >
+          <span className="flex-1">Gestionar entregas</span>
+          <span
+            aria-hidden="true"
+            className={cn(
+              "flex h-5 w-9 shrink-0 items-center rounded-full p-0.5",
+              cajaCanManageOrders ? "bg-primary" : "bg-input"
+            )}
           >
-            <LogOut aria-hidden="true" className="size-4" />
-          </Button>
-        </div>
-      </nav>
-
-      <div className="flex-1 overflow-auto">
-        <Outlet />
-      </div>
-    </div>
+            <span
+              className={cn(
+                "bg-background size-4 rounded-full shadow-sm transition-transform duration-150 ease-out motion-reduce:transition-none",
+                cajaCanManageOrders && "translate-x-4"
+              )}
+            />
+          </span>
+        </DropdownMenuCheckboxItem>
+      }
+      user={session.user}
+    >
+      <Outlet />
+    </AppShell>
   );
 }

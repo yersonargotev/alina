@@ -107,15 +107,15 @@ export function NotificationBell() {
         render={
           <Button
             aria-label={`Notificaciones${unreadCount > 0 ? ` (${unreadCount} sin leer)` : ""}`}
-            className="relative"
+            className="hover:bg-accent aria-expanded:bg-accent dark:hover:bg-accent relative"
             size="icon"
             variant="ghost"
           />
         }
       >
-        <Bell aria-hidden="true" className="size-5" />
+        <Bell aria-hidden="true" className="size-[18px]" />
         {unreadCount > 0 ? (
-          <span className="bg-destructive text-destructive-foreground absolute -top-0.5 -right-0.5 flex size-5 items-center justify-center rounded-full text-[10px] font-bold">
+          <span className="bg-brand text-brand-foreground ring-muted absolute top-1 right-1 grid h-4 min-w-4 place-items-center rounded-full px-1 text-[10px] font-semibold tabular-nums ring-2">
             {unreadCount > 99 ? "99+" : unreadCount}
           </span>
         ) : null}

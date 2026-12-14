@@ -18,7 +18,8 @@ const noop = () => {
 };
 
 const SETTING_KEY = ["settings", "get", "caja_can_manage_orders"] as const;
-const SUMMARY_KEY = ["orders", "getDailySummary"] as const;
+const ACTIVE_KEY = ["orders", "getActive"] as const;
+const STOCK_KEY = ["inventory", "list"] as const;
 
 const keyToString = (key: readonly unknown[]) => JSON.stringify(key);
 const store = new Map<string, unknown>();
@@ -61,7 +62,8 @@ beforeEach(async () => {
     key: "caja_can_manage_orders",
     value: false,
   });
-  setQueryData(SUMMARY_KEY, { totalSales: 0 });
+  setQueryData(ACTIVE_KEY, []);
+  setQueryData(STOCK_KEY, []);
 
   mock.module("@alina/realtime", () => ({
     useRealtimeTopic: noop,
@@ -103,8 +105,14 @@ beforeEach(async () => {
   mock.module("@/utils/trpc", () => ({
     useTRPC: () => ({
       orders: {
-        getDailySummary: {
-          queryOptions: () => ({ queryKey: SUMMARY_KEY }),
+        getActive: {
+          queryKey: () => ACTIVE_KEY,
+          queryOptions: () => ({ queryKey: ACTIVE_KEY }),
+        },
+      },
+      inventory: {
+        list: {
+          queryOptions: () => ({ queryKey: STOCK_KEY }),
         },
       },
       settings: {
@@ -174,7 +182,7 @@ beforeEach(async () => {
 
   const routeModule = await import("./route");
   routeModule.Route.useRouteContext = (() => ({
-    session: { user: { id: "user-1", name: "Ana" } },
+    session: { user: { email: "ana@alina.com", id: "user-1", name: "Ana" } },
   })) as typeof routeModule.Route.useRouteContext;
   RouteComponent = routeModule.Route.options.component as React.ComponentType;
 });
@@ -207,35 +215,25 @@ const renderWithRouter = () => {
   return render(<RouterProvider router={router} />);
 };
 
-const getToggleState = (element: HTMLElement): boolean => {
-  if (element instanceof HTMLInputElement) {
-    return element.checked;
-  }
-
-  return element.getAttribute("aria-checked") === "true";
-};
-
 describe("caja route toggle", () => {
   it("hace rollback visual del switch cuando falla la mutación", async () => {
     const view = renderWithRouter();
-    const desktopSwitch = await waitFor<HTMLElement>(() => {
-      const element = view.container.querySelector("#caja-manage-toggle");
-      if (!(element instanceof HTMLElement)) {
-        throw new TypeError("switch not ready");
-      }
-      return element;
+
+    fireEvent.click(await view.findByRole("button", { name: "Perfil de Ana" }));
+    const toggle = await view.findByRole("menuitemcheckbox", {
+      name: "Gestionar entregas",
     });
 
-    expect(getToggleState(desktopSwitch)).toBe(false);
+    expect(toggle.getAttribute("aria-checked")).toBe("false");
 
-    fireEvent.click(desktopSwitch);
+    fireEvent.click(toggle);
 
     await waitFor(() => {
-      expect(getToggleState(desktopSwitch)).toBe(true);
+      expect(toggle.getAttribute("aria-checked")).toBe("true");
     });
 
     await waitFor(() => {
-      expect(getToggleState(desktopSwitch)).toBe(false);
+      expect(toggle.getAttribute("aria-checked")).toBe("false");
     });
   });
 });
