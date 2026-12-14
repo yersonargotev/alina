@@ -44,7 +44,6 @@
   },
   "dependencies": {
     "@alina/env": "workspace:*",
-    "dotenv": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {

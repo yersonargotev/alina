@@ -16,7 +16,6 @@
     "@alina/db": "workspace:*",
     "@alina/env": "workspace:*",
     "better-auth": "catalog:",
-    "dotenv": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {
