@@ -116,7 +116,7 @@ export function EncargoHandoverPanel({
         </p>
       ) : null}
       {unpaid && !completed ? (
-        <p className="text-sm text-amber-700 dark:text-amber-400">
+        <p className="text-warning text-sm">
           Saldo pendiente: ${formatPrice(encargo.payment.balance)}. Caja o admin
           debe registrar el cobro antes de completar la entrega.
         </p>

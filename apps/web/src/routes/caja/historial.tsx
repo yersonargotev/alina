@@ -166,7 +166,7 @@ function CajaHistorial() {
           <Card>
             <CardContent className="pt-4">
               <p className="text-muted-foreground text-xs">Ingresos totales</p>
-              <p className="text-2xl font-bold text-emerald-700 dark:text-emerald-400">
+              <p className="text-success text-2xl font-bold">
                 ${formatPrice(summary.totalSales)}
               </p>
             </CardContent>

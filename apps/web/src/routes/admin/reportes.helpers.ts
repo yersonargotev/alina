@@ -70,11 +70,8 @@ export const PAYMENT_METHOD_OPTIONS = [
 ] as const;
 
 export const CHART_COLORS = {
-  primary: "hsl(var(--primary))",
-  secondary: "hsl(var(--secondary-foreground))",
-  muted: "hsl(var(--muted-foreground))",
-  periodA: "#3b82f6", // blue-500
-  periodB: "#f97316", // orange-500
+  periodA: "var(--chart-1)",
+  periodB: "var(--chart-2)",
 } as const;
 
 // ── Date Helpers ──────────────────────────────────────────────────────────

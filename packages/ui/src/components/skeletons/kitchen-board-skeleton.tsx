@@ -42,9 +42,9 @@ function KitchenBoardSkeleton({
   ordersPerColumn = 3,
 }: KitchenBoardSkeletonProps) {
   const columns = [
-    { label: "w-28", bg: "bg-yellow-500/5", headerBg: "bg-yellow-500/15" },
-    { label: "w-36", bg: "bg-blue-500/5", headerBg: "bg-blue-500/15" },
-    { label: "w-20", bg: "bg-green-500/5", headerBg: "bg-green-500/15" },
+    { label: "w-28", bg: "bg-warning-soft/50", headerBg: "bg-warning-soft" },
+    { label: "w-36", bg: "bg-info-soft/50", headerBg: "bg-info-soft" },
+    { label: "w-20", bg: "bg-success-soft/50", headerBg: "bg-success-soft" },
   ];
 
   return (

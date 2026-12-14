@@ -341,7 +341,7 @@ function NuevoPedido() {
                   </span>
                   <span>{product.name}</span>
                   {product.fulfillmentMode === "ready_to_serve" && (
-                    <span className="rounded bg-green-500/15 px-1.5 py-0.5 text-xs font-medium text-green-700 dark:text-green-400">
+                    <span className="bg-success-soft text-success rounded px-1.5 py-0.5 text-xs font-medium">
                       Listo
                     </span>
                   )}
@@ -388,7 +388,7 @@ function NuevoPedido() {
                     </span>
                     <span>{product.name}</span>
                     {product.fulfillmentMode === "ready_to_serve" && (
-                      <span className="rounded bg-green-500/15 px-1.5 py-0.5 text-xs font-medium text-green-700 dark:text-green-400">
+                      <span className="bg-success-soft text-success rounded px-1.5 py-0.5 text-xs font-medium">
                         Listo
                       </span>
                     )}

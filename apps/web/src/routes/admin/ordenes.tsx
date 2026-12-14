@@ -37,21 +37,21 @@ export const Route = createFileRoute("/admin/ordenes")({
 });
 
 const GROUP_STYLES: Record<AdminOrderGroup["status"], string> = {
-  pending: "bg-yellow-500/5 border-yellow-500/20",
-  in_progress: "bg-blue-500/5 border-blue-500/20",
-  partially_ready: "bg-lime-500/5 border-lime-500/20",
-  ready: "bg-green-500/5 border-green-500/20",
-  partially_delivered: "bg-amber-500/5 border-amber-500/20",
-  delivered: "bg-purple-500/5 border-purple-500/20",
+  pending: "bg-warning-soft/50 border-warning-line",
+  in_progress: "bg-info-soft/50 border-info-line",
+  partially_ready: "bg-success-soft/50 border-success-line",
+  ready: "bg-success-soft/50 border-success-line",
+  partially_delivered: "bg-brand-soft/50 border-brand-line",
+  delivered: "bg-brand-soft/50 border-brand-line",
 };
 
 const GROUP_HEADER_STYLES: Record<AdminOrderGroup["status"], string> = {
-  pending: "bg-yellow-500/15 text-yellow-700 dark:text-yellow-400",
-  in_progress: "bg-blue-500/15 text-blue-700 dark:text-blue-400",
-  partially_ready: "bg-lime-500/15 text-lime-700 dark:text-lime-400",
-  ready: "bg-green-500/15 text-green-700 dark:text-green-400",
-  partially_delivered: "bg-amber-500/15 text-amber-700 dark:text-amber-400",
-  delivered: "bg-purple-500/15 text-purple-700 dark:text-purple-400",
+  pending: "bg-warning-soft text-warning",
+  in_progress: "bg-info-soft text-info",
+  partially_ready: "bg-success-soft text-success",
+  ready: "bg-success-soft text-success",
+  partially_delivered: "bg-brand-soft text-brand",
+  delivered: "bg-brand-soft text-brand",
 };
 
 export function useAdminOrdersRealtimeSync(onInvalidate: () => void) {

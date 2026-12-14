@@ -43,10 +43,10 @@ const getElapsedColor = (createdAt: Date | string): string => {
   const diffMin = Math.floor((Date.now() - created.getTime()) / 60_000);
 
   if (diffMin >= 30) {
-    return "text-red-600 dark:text-red-400";
+    return "text-destructive";
   }
   if (diffMin >= 15) {
-    return "text-yellow-600 dark:text-yellow-400";
+    return "text-warning";
   }
   return "text-muted-foreground";
 };
@@ -225,12 +225,12 @@ function CocinaIndex() {
             </TabsTrigger>
           </TabsList>
           <TabsContent className="flex-1 overflow-auto" value="pending">
-            <div className="space-y-3 bg-yellow-500/5 p-3" ref={pendingRef}>
+            <div className="bg-warning-soft/50 space-y-3 p-3" ref={pendingRef}>
               {renderOrderList(pendingOrders, "No hay pedidos pendientes")}
             </div>
           </TabsContent>
           <TabsContent className="flex-1 overflow-auto" value="preparing">
-            <div className="space-y-3 bg-blue-500/5 p-3">
+            <div className="bg-info-soft/50 space-y-3 p-3">
               {renderOrderList(
                 inProgressOrders,
                 "No hay pedidos en preparación"
@@ -238,7 +238,7 @@ function CocinaIndex() {
             </div>
           </TabsContent>
           <TabsContent className="flex-1 overflow-auto" value="ready">
-            <div className="space-y-3 bg-green-500/5 p-3">
+            <div className="bg-success-soft/50 space-y-3 p-3">
               {renderOrderList(readyOrders, "No hay pedidos listos")}
             </div>
           </TabsContent>
@@ -248,9 +248,9 @@ function CocinaIndex() {
       {/* Desktop: 3-column grid */}
       <div className="hidden h-full grid-cols-3 gap-0 lg:grid">
         {/* Pendientes Column */}
-        <div className="flex flex-col border-r bg-yellow-500/5">
-          <div className="sticky top-0 z-10 border-b bg-yellow-500/15 px-4 py-3">
-            <h2 className="text-lg font-bold text-yellow-700 dark:text-yellow-400">
+        <div className="bg-warning-soft/50 flex flex-col border-r">
+          <div className="bg-warning-soft sticky top-0 z-10 border-b px-4 py-3">
+            <h2 className="text-warning text-lg font-bold">
               Pendientes ({pendingOrders.length})
             </h2>
           </div>
@@ -260,9 +260,9 @@ function CocinaIndex() {
         </div>
 
         {/* En Preparación Column */}
-        <div className="flex flex-col border-r bg-blue-500/5">
-          <div className="sticky top-0 z-10 border-b bg-blue-500/15 px-4 py-3">
-            <h2 className="text-lg font-bold text-blue-700 dark:text-blue-400">
+        <div className="bg-info-soft/50 flex flex-col border-r">
+          <div className="bg-info-soft sticky top-0 z-10 border-b px-4 py-3">
+            <h2 className="text-info text-lg font-bold">
               En Preparación ({inProgressOrders.length})
             </h2>
           </div>
@@ -272,9 +272,9 @@ function CocinaIndex() {
         </div>
 
         {/* Listos Column */}
-        <div className="flex flex-col bg-green-500/5">
-          <div className="sticky top-0 z-10 border-b bg-green-500/15 px-4 py-3">
-            <h2 className="text-lg font-bold text-green-700 dark:text-green-400">
+        <div className="bg-success-soft/50 flex flex-col">
+          <div className="bg-success-soft sticky top-0 z-10 border-b px-4 py-3">
+            <h2 className="text-success text-lg font-bold">
               Listos ({readyOrders.length})
             </h2>
           </div>
@@ -417,7 +417,7 @@ function KitchenOrderCard({
 
                 {item.preparationStatus === "preparing" ? (
                   <Button
-                    className="min-h-11 min-w-[100px] bg-green-600 text-sm font-semibold hover:bg-green-700"
+                    className="bg-success text-success-foreground hover:bg-success/90 min-h-11 min-w-[100px] text-sm font-semibold"
                     onClick={() => onReady(item)}
                     size="sm"
                   >

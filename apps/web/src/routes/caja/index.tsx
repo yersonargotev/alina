@@ -335,11 +335,9 @@ function PaymentCard({
 
   if (showConfirmation) {
     return (
-      <Card className="border-emerald-500/30 bg-emerald-500/10">
+      <Card className="border-success-line bg-success-soft">
         <CardContent className="flex items-center justify-center py-8">
-          <p className="text-lg font-semibold text-emerald-700 dark:text-emerald-400">
-            Pago registrado
-          </p>
+          <p className="text-success text-lg font-semibold">Pago registrado</p>
         </CardContent>
       </Card>
     );
@@ -500,7 +498,7 @@ function PartialDeliveryCard({
   );
 
   return (
-    <Card className="w-full border-amber-500/30">
+    <Card className="border-warning-line w-full">
       <CardHeader>
         <div className="flex items-center justify-between gap-2">
           <CardTitle>{tableLabel}</CardTitle>

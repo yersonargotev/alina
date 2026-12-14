@@ -64,12 +64,12 @@ interface HistoryEntry {
 
 const differenceBadgeClass = (kind: DifferenceKind): string => {
   if (kind === "surplus") {
-    return "bg-sky-500/10 text-sky-700 dark:text-sky-400";
+    return "bg-info-soft text-info";
   }
   if (kind === "shortage") {
     return "bg-destructive/10 text-destructive";
   }
-  return "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400";
+  return "bg-success-soft text-success";
 };
 
 function getPreviewKind(diff: number | null): DifferenceKind | null {
@@ -298,7 +298,7 @@ function OpenShiftPanel({
 
   return (
     <div className="space-y-4">
-      <Card className="border-emerald-500/30">
+      <Card className="border-success-line">
         <CardHeader>
           <div className="flex items-center justify-between gap-2">
             <CardTitle className="text-base">
@@ -323,7 +323,7 @@ function OpenShiftPanel({
               </div>
             ))}
           </dl>
-          <div className="mt-3 rounded-md bg-emerald-500/10 px-3 py-2 text-emerald-700 dark:text-emerald-400">
+          <div className="bg-success-soft text-success mt-3 rounded-md px-3 py-2">
             <span className="text-xs">Efectivo esperado en caja</span>
             <p className="text-2xl font-bold">
               ${formatPrice(summary.expectedCash)}
