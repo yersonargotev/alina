@@ -636,7 +636,7 @@ function ReportesPage() {
   const inventoryTab = isInventoryReportTab(activeTab);
 
   const updateSearch = (updates: Partial<ReportSearch>) => {
-    navigate({
+    void navigate({
       search: (prev) => ({ ...prev, ...updates }),
     });
   };

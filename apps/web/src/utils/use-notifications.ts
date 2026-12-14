@@ -19,10 +19,10 @@ export function useNotifications() {
 
   // The server records notifications on order changes
   useRealtimeTopic("order", () => {
-    queryClient.invalidateQueries({
+    void queryClient.invalidateQueries({
       queryKey: trpc.notifications.listMine.queryKey(),
     });
-    queryClient.invalidateQueries({
+    void queryClient.invalidateQueries({
       queryKey: trpc.notifications.getUnreadCount.queryKey(),
     });
   });
@@ -30,10 +30,10 @@ export function useNotifications() {
   const markReadMutation = useMutation(
     trpc.notifications.markRead.mutationOptions({
       onSuccess: () => {
-        queryClient.invalidateQueries({
+        void queryClient.invalidateQueries({
           queryKey: trpc.notifications.listMine.queryKey(),
         });
-        queryClient.invalidateQueries({
+        void queryClient.invalidateQueries({
           queryKey: trpc.notifications.getUnreadCount.queryKey(),
         });
       },
@@ -43,10 +43,10 @@ export function useNotifications() {
   const markAllReadMutation = useMutation(
     trpc.notifications.markAllRead.mutationOptions({
       onSuccess: () => {
-        queryClient.invalidateQueries({
+        void queryClient.invalidateQueries({
           queryKey: trpc.notifications.listMine.queryKey(),
         });
-        queryClient.invalidateQueries({
+        void queryClient.invalidateQueries({
           queryKey: trpc.notifications.getUnreadCount.queryKey(),
         });
       },
@@ -62,10 +62,10 @@ export function useNotifications() {
     markAllRead: () => markAllReadMutation.mutate(),
     /** Invalidate both list and count queries (for external triggers) */
     invalidate: () => {
-      queryClient.invalidateQueries({
+      void queryClient.invalidateQueries({
         queryKey: trpc.notifications.listMine.queryKey(),
       });
-      queryClient.invalidateQueries({
+      void queryClient.invalidateQueries({
         queryKey: trpc.notifications.getUnreadCount.queryKey(),
       });
     },

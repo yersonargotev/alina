@@ -46,7 +46,7 @@ function AdminMesas() {
   const tables = tablesQuery.data ?? [];
 
   const invalidateTables = () => {
-    queryClient.invalidateQueries({
+    void queryClient.invalidateQueries({
       queryKey: trpc.tables.list.queryKey(),
     });
   };

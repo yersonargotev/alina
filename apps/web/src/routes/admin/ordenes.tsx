@@ -285,7 +285,7 @@ function AdminOrdersPage() {
   });
 
   const invalidateActiveOrders = useCallback(() => {
-    queryClient.invalidateQueries({
+    void queryClient.invalidateQueries({
       queryKey: trpc.orders.getActive.queryKey(),
     });
   }, [queryClient, trpc]);
@@ -293,7 +293,7 @@ function AdminOrdersPage() {
   useAdminOrdersRealtimeSync(invalidateActiveOrders);
 
   useRealtimeTopic("store_settings", () => {
-    queryClient.invalidateQueries({
+    void queryClient.invalidateQueries({
       queryKey: settingsQueryKey,
     });
   });
@@ -318,7 +318,7 @@ function AdminOrdersPage() {
         toast.error(`Error al actualizar la configuración: ${error.message}`);
       },
       onSuccess: (data) => {
-        queryClient.invalidateQueries({
+        void queryClient.invalidateQueries({
           queryKey: settingsQueryKey,
         });
         toast.success(

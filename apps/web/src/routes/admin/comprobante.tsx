@@ -55,7 +55,7 @@ function AdminComprobante() {
     trpc.settings.update.mutationOptions({
       onSuccess: () => {
         toast.success("Datos del comprobante guardados");
-        queryClient.invalidateQueries({
+        void queryClient.invalidateQueries({
           queryKey: trpc.settings.get.queryKey({ key: RECEIPT_SETTINGS_KEY }),
         });
       },

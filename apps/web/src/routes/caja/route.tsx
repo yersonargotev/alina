@@ -59,7 +59,7 @@ const NAV_LINKS = [
 ] as const;
 
 function handleLogout() {
-  authClient.signOut({
+  void authClient.signOut({
     fetchOptions: {
       onSuccess: () => {
         window.location.href = "/login";
@@ -88,7 +88,7 @@ function CajaLayout() {
   });
 
   useRealtimeTopic("store_settings", () => {
-    queryClient.invalidateQueries({
+    void queryClient.invalidateQueries({
       queryKey: settingsQueryKey,
     });
   });
@@ -113,7 +113,7 @@ function CajaLayout() {
         toast.error(`Error al actualizar la configuración: ${error.message}`);
       },
       onSuccess: (data) => {
-        queryClient.invalidateQueries({
+        void queryClient.invalidateQueries({
           queryKey: settingsQueryKey,
         });
         toast.success(

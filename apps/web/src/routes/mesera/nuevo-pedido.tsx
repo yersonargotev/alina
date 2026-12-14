@@ -86,7 +86,7 @@ function NuevoPedido() {
 
   // Realtime: refresh products availability
   useRealtimeTopic("product", () => {
-    queryClient.invalidateQueries({
+    void queryClient.invalidateQueries({
       queryKey: trpc.products.list.queryKey(),
     });
   });
@@ -244,16 +244,16 @@ function NuevoPedido() {
       onSuccess: (data) => {
         submission.reset();
         toast.success("Pedido creado exitosamente");
-        queryClient.invalidateQueries({
+        void queryClient.invalidateQueries({
           queryKey: trpc.orders.getByTable.queryKey(),
         });
-        queryClient.invalidateQueries({
+        void queryClient.invalidateQueries({
           queryKey: trpc.tables.getWithActiveOrders.queryKey(),
         });
         if (!data.tableId) {
           return;
         }
-        navigate({
+        void navigate({
           to: "/mesera/mesa/$tableId",
           params: { tableId: data.tableId },
         });

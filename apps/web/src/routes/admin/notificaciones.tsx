@@ -80,12 +80,12 @@ function AdminNotificaciones() {
   const configQuery = useQuery(trpc.notificationConfig.listAll.queryOptions());
 
   const invalidateConfig = () => {
-    queryClient.invalidateQueries({
+    void queryClient.invalidateQueries({
       queryKey: trpc.notificationConfig.listAll.queryKey(),
     });
 
     for (const role of ROLES) {
-      queryClient.invalidateQueries({
+      void queryClient.invalidateQueries({
         queryKey: trpc.notificationConfig.listByRole.queryKey({ role }),
       });
     }

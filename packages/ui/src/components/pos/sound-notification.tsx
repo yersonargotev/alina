@@ -70,7 +70,7 @@ export const useSoundNotification = (): SoundNotificationHook => {
     }
 
     if (audioContextRef.current.state === "suspended") {
-      audioContextRef.current.resume();
+      void audioContextRef.current.resume();
     }
 
     return audioContextRef.current;

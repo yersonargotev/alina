@@ -82,8 +82,10 @@ function AdminProductos() {
   const categoryMap = new Map(categories.map((c) => [c.id, c.name]));
 
   const invalidateProducts = () => {
-    queryClient.invalidateQueries({ queryKey: trpc.products.list.queryKey() });
-    queryClient.invalidateQueries({
+    void queryClient.invalidateQueries({
+      queryKey: trpc.products.list.queryKey(),
+    });
+    void queryClient.invalidateQueries({
       queryKey: trpc.products.priceHistory.queryKey(),
     });
   };

@@ -29,7 +29,7 @@ export default function SignInForm() {
         },
         {
           onSuccess: () => {
-            navigate({
+            void navigate({
               to: "/dashboard",
             });
             toast.success("Inicio de sesión exitoso");
@@ -63,7 +63,7 @@ export default function SignInForm() {
         onSubmit={(e) => {
           e.preventDefault();
           e.stopPropagation();
-          form.handleSubmit();
+          void form.handleSubmit();
         }}
       >
         <div>

@@ -103,7 +103,9 @@ function AdminUsuarios() {
   const closeDialog = () => setDialog({ type: "none" });
 
   const invalidateUsers = () => {
-    queryClient.invalidateQueries({ queryKey: trpc.users.list.queryKey() });
+    void queryClient.invalidateQueries({
+      queryKey: trpc.users.list.queryKey(),
+    });
   };
 
   if (usersQuery.isLoading) {
@@ -501,7 +503,7 @@ function CreateUserDialog({
     if (!canSubmit) {
       return;
     }
-    onSubmit({ name: name.trim(), email: email.trim(), password, role });
+    void onSubmit({ name: name.trim(), email: email.trim(), password, role });
   };
 
   const footer = (
@@ -613,7 +615,7 @@ function EditUserDialog({
     if (!canSubmit) {
       return;
     }
-    onSubmit({ name: name.trim(), email: email.trim() });
+    void onSubmit({ name: name.trim(), email: email.trim() });
   };
 
   const footer = (
@@ -687,7 +689,7 @@ function ResetPasswordDialog({
     if (!canSubmit) {
       return;
     }
-    onSubmit(password);
+    void onSubmit(password);
   };
 
   const footer = (

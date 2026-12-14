@@ -36,7 +36,16 @@ export default defineConfig({
     "typescript/no-base-to-string": "off",
     "typescript/no-confusing-void-expression": "off",
     "typescript/no-deprecated": "off",
-    "typescript/no-floating-promises": "off",
+    // bun:test types mock.module() as `void | Promise<void>`, but it runs
+    // synchronously for the synchronous factories the tests pass it.
+    "typescript/no-floating-promises": [
+      "error",
+      {
+        allowForKnownSafeCalls: [
+          { from: "package", name: "module", package: "bun:test" },
+        ],
+      },
+    ],
     "typescript/no-misused-promises": "off",
     "typescript/no-redundant-type-constituents": "off",
     "typescript/no-unnecessary-boolean-literal-compare": "off",

@@ -95,11 +95,11 @@ function CajaCierre() {
   const historyKey = trpc.cashShifts.getHistory.queryKey({ limit: 20 });
 
   useRealtimeTopic("order", () => {
-    queryClient.invalidateQueries({ queryKey: currentKey });
+    void queryClient.invalidateQueries({ queryKey: currentKey });
   });
   useRealtimeTopic("cash_shift", () => {
-    queryClient.invalidateQueries({ queryKey: currentKey });
-    queryClient.invalidateQueries({ queryKey: historyKey });
+    void queryClient.invalidateQueries({ queryKey: currentKey });
+    void queryClient.invalidateQueries({ queryKey: historyKey });
   });
 
   if (currentQuery.isLoading) {
@@ -138,8 +138,8 @@ function CajaCierre() {
       {current ? (
         <OpenShiftPanel
           onClosed={() => {
-            queryClient.invalidateQueries({ queryKey: currentKey });
-            queryClient.invalidateQueries({ queryKey: historyKey });
+            void queryClient.invalidateQueries({ queryKey: currentKey });
+            void queryClient.invalidateQueries({ queryKey: historyKey });
           }}
           shift={current.shift}
           summary={current.summary}
@@ -147,7 +147,7 @@ function CajaCierre() {
       ) : (
         <OpenShiftForm
           onOpened={() => {
-            queryClient.invalidateQueries({ queryKey: currentKey });
+            void queryClient.invalidateQueries({ queryKey: currentKey });
           }}
         />
       )}

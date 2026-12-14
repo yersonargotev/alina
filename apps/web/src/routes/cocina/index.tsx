@@ -72,13 +72,13 @@ function CocinaIndex() {
 
   // Realtime subscriptions
   useRealtimeTopic("order", () => {
-    queryClient.invalidateQueries({
+    void queryClient.invalidateQueries({
       queryKey: trpc.orders.getActive.queryKey(),
     });
   });
 
   useRealtimeTopic("order_item", () => {
-    queryClient.invalidateQueries({
+    void queryClient.invalidateQueries({
       queryKey: trpc.orders.getActive.queryKey(),
     });
   });

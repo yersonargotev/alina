@@ -58,7 +58,7 @@ const NAV_LINKS = [
 ] as const;
 
 function handleLogout() {
-  authClient.signOut({
+  void authClient.signOut({
     fetchOptions: {
       onSuccess: () => {
         window.location.href = "/login";

@@ -58,7 +58,7 @@ function AdminCategorias() {
   }
 
   const invalidateCategories = () => {
-    queryClient.invalidateQueries({
+    void queryClient.invalidateQueries({
       queryKey: trpc.categories.list.queryKey(),
     });
   };
