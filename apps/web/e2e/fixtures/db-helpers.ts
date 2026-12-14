@@ -22,10 +22,10 @@ import { and, count, eq } from "drizzle-orm";
 /**
  * Removes all orders with every row that depends on them, then cash shifts.
  */
-export async function clearTransactionalTables(): Promise<void> {
+export const clearTransactionalTables = async (): Promise<void> => {
   await clearOrders();
   await db.delete(cashShift);
-}
+};
 
 export interface CatalogHandles {
   categoryId: string;

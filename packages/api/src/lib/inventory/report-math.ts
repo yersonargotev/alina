@@ -41,9 +41,8 @@ export function bogotaPeriodBounds(dateFrom: string, dateTo: string) {
 }
 
 // Bogota has no DST, so the store's clock is UTC shifted by a fixed offset.
-export function bogotaHour(instant: Date): number {
-  return new Date(instant.getTime() + BOGOTA_OFFSET_MS).getUTCHours();
-}
+export const bogotaHour = (instant: Date): number =>
+  new Date(instant.getTime() + BOGOTA_OFFSET_MS).getUTCHours();
 
 export const inventoryReportInput = z
   .object({

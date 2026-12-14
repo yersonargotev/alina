@@ -54,11 +54,11 @@ async function replayOrLock(
   return { snapshot: null, row, locked };
 }
 
-async function cancelOrder(
+const cancelOrder = async (
   tx: InventoryTransaction,
   locked: typeof order.$inferSelect,
   realtime: EventRecorder
-) {
+) => {
   await tx
     .update(order)
     .set({ status: "cancelled", updatedAt: new Date() })
@@ -70,7 +70,7 @@ async function cancelOrder(
     to: "cancelled",
     waitressId: locked.waitressId,
   });
-}
+};
 
 async function loadEvents(tx: InventoryTransaction, encargoId: string) {
   return await tx

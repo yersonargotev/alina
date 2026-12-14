@@ -108,7 +108,7 @@ async function offering() {
 
 // Fractional quantities and a repeating average cost exercise exact decimals
 // at full scale: 6 places for quantities and 10 for money.
-async function preciseOffering() {
+const preciseOffering = async () => {
   const category = required(
     await admin.categories.create({ name: "Precise stock" })
   );
@@ -158,7 +158,7 @@ async function preciseOffering() {
     })
   );
   return { product, item, table };
-}
+};
 
 test("handover consumes the exact lot quantity at full decimal scale", async () => {
   const { product, item, table } = await preciseOffering();
