@@ -1,15 +1,15 @@
-/** Connection status for the realtime provider */
+import type { RealtimeTopic } from "./events";
+
+/**
+ * Connection status of the realtime client. "idle" means not connected on
+ * purpose (no signed-in screen open); "reconnecting" means the connection
+ * dropped or was refused and the client is retrying.
+ */
 export type ConnectionStatus =
+  | "idle"
   | "connecting"
   | "connected"
-  | "disconnected"
-  | "reconnecting"
-  | "error";
-
-/** Configuration for subscribing to changes in a table */
-export interface TableChannelConfig {
-  table: string;
-}
+  | "reconnecting";
 
 /** Provider-agnostic realtime interface */
 export interface RealtimeProvider {
@@ -17,9 +17,9 @@ export interface RealtimeProvider {
   disconnect: () => void;
   onStatusChange: (callback: (status: ConnectionStatus) => void) => () => void;
   status: () => ConnectionStatus;
-  /** Calls onChange whenever the table may have changed; returns the unsubscribe function */
-  subscribeToTable: (
-    config: TableChannelConfig,
-    onChange: () => void
-  ) => () => void;
+  /**
+   * Calls onChange whenever rows of the topic may have changed, and on every
+   * (re)connect; returns the unsubscribe function
+   */
+  subscribe: (topic: RealtimeTopic, onChange: () => void) => () => void;
 }

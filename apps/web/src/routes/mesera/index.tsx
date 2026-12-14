@@ -1,4 +1,4 @@
-import { useRealtimeTable } from "@alina/realtime";
+import { useRealtimeTopic } from "@alina/realtime";
 import { TableGrid } from "@alina/ui/components/pos/table-grid";
 import { CardGridSkeleton } from "@alina/ui/components/skeletons/card-grid-skeleton";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -18,14 +18,14 @@ function MeseraIndex() {
   const tablesQuery = useQuery(trpc.tables.getWithActiveOrders.queryOptions());
 
   // Realtime: refresh tables when orders change
-  useRealtimeTable({ table: "order" }, () => {
+  useRealtimeTopic("order", () => {
     queryClient.invalidateQueries({
       queryKey: trpc.tables.getWithActiveOrders.queryKey(),
     });
   });
 
   // Realtime: refresh when order items change (status updates from cocina)
-  useRealtimeTable({ table: "order_item" }, () => {
+  useRealtimeTopic("order_item", () => {
     queryClient.invalidateQueries({
       queryKey: trpc.tables.getWithActiveOrders.queryKey(),
     });

@@ -1,4 +1,4 @@
-import { useRealtimeTable } from "@alina/realtime";
+import { useRealtimeTopic } from "@alina/realtime";
 import { Button } from "@alina/ui/components/button";
 import { ModifierPickerSheet } from "@alina/ui/components/pos/modifier-picker-sheet";
 import type { ModifierSelection } from "@alina/ui/components/pos/modifier-picker-sheet";
@@ -64,13 +64,13 @@ function MesaView() {
   );
 
   // Realtime: refresh when orders or items change for this table
-  useRealtimeTable({ table: "order" }, () => {
+  useRealtimeTopic("order", () => {
     queryClient.invalidateQueries({
       queryKey: trpc.orders.getByTable.queryKey({ tableId }),
     });
   });
 
-  useRealtimeTable({ table: "order_item" }, () => {
+  useRealtimeTopic("order_item", () => {
     queryClient.invalidateQueries({
       queryKey: trpc.orders.getByTable.queryKey({ tableId }),
     });

@@ -1,4 +1,4 @@
-import { useRealtimeTable } from "@alina/realtime";
+import { useRealtimeTopic } from "@alina/realtime";
 import { Button } from "@alina/ui/components/button";
 import {
   Card,
@@ -71,7 +71,7 @@ function CajaIndex() {
     (receiptSettingsQuery.data?.value as ReceiptSettings | null) ?? null;
 
   // Realtime: refresh when orders change
-  useRealtimeTable({ table: "order" }, () => {
+  useRealtimeTopic("order", () => {
     queryClient.invalidateQueries({
       queryKey: trpc.orders.getActive.queryKey(),
     });
@@ -81,14 +81,14 @@ function CajaIndex() {
   });
 
   // Realtime: refresh when order items change (status updates from cocina)
-  useRealtimeTable({ table: "order_item" }, () => {
+  useRealtimeTopic("order_item", () => {
     queryClient.invalidateQueries({
       queryKey: trpc.orders.getActive.queryKey(),
     });
   });
 
   // Realtime: refresh when settings change
-  useRealtimeTable({ table: "store_settings" }, () => {
+  useRealtimeTopic("store_settings", () => {
     queryClient.invalidateQueries({
       queryKey: trpc.settings.get.queryKey({ key: "caja_can_manage_orders" }),
     });

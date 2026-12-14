@@ -1,4 +1,4 @@
-import { useRealtimeTable } from "@alina/realtime";
+import { useRealtimeConnection, useRealtimeTopic } from "@alina/realtime";
 import { Button } from "@alina/ui/components/button";
 import { Label } from "@alina/ui/components/label";
 import {
@@ -69,6 +69,7 @@ function handleLogout() {
 
 function CajaLayout() {
   const { session } = Route.useRouteContext();
+  useRealtimeConnection();
   const trpc = useTRPC();
   const queryClient = useQueryClient();
   const [sheetOpen, setSheetOpen] = useState(false);
@@ -85,7 +86,7 @@ function CajaLayout() {
     key: "caja_can_manage_orders",
   });
 
-  useRealtimeTable({ table: "store_settings" }, () => {
+  useRealtimeTopic("store_settings", () => {
     queryClient.invalidateQueries({
       queryKey: settingsQueryKey,
     });

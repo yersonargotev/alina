@@ -1,4 +1,4 @@
-import { useRealtimeTable } from "@alina/realtime";
+import { useRealtimeTopic } from "@alina/realtime";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { useTRPC } from "./trpc";
@@ -18,7 +18,7 @@ export function useNotifications() {
   );
 
   // The server records notifications on order changes
-  useRealtimeTable({ table: "order" }, () => {
+  useRealtimeTopic("order", () => {
     queryClient.invalidateQueries({
       queryKey: trpc.notifications.listMine.queryKey(),
     });

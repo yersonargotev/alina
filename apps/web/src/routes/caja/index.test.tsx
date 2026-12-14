@@ -60,7 +60,7 @@ const PARTIAL_DELIVERY_SUMMARY_RE =
 const store = new Map<string, unknown>();
 const listeners = new Map<string, Set<() => void>>();
 const invalidateCalls: string[] = [];
-const realtimeSubscriptions: { callback: () => void; table: string }[] = [];
+const realtimeSubscriptions: { callback: () => void; topic: string }[] = [];
 const mutationBehaviors: Record<MutationKind, "error" | "success"> = {
   markItemsDelivered: "success",
   processPayment: "success",
@@ -149,8 +149,8 @@ beforeEach(async () => {
   setQueryData(HISTORY_KEY, []);
 
   mock.module("@alina/realtime", () => ({
-    useRealtimeTable: (config: { table: string }, callback: () => void) => {
-      realtimeSubscriptions.push({ callback, table: config.table });
+    useRealtimeTopic: (topic: string, callback: () => void) => {
+      realtimeSubscriptions.push({ callback, topic });
     },
   }));
 
@@ -403,13 +403,13 @@ describe("caja index UI", () => {
     render(<RouteComponent />);
 
     const orderSubscription = realtimeSubscriptions.find(
-      (subscription) => subscription.table === "order"
+      (subscription) => subscription.topic === "order"
     );
     const orderItemSubscription = realtimeSubscriptions.find(
-      (subscription) => subscription.table === "order_item"
+      (subscription) => subscription.topic === "order_item"
     );
     const settingsSubscription = realtimeSubscriptions.find(
-      (subscription) => subscription.table === "store_settings"
+      (subscription) => subscription.topic === "store_settings"
     );
 
     orderSubscription?.callback();

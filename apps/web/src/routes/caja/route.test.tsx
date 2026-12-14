@@ -64,7 +64,8 @@ beforeEach(async () => {
   setQueryData(SUMMARY_KEY, { totalSales: 0 });
 
   mock.module("@alina/realtime", () => ({
-    useRealtimeTable: noop,
+    useRealtimeConnection: noop,
+    useRealtimeTopic: noop,
   }));
 
   mock.module("@/components/notification-bell", () => ({

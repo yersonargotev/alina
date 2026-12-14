@@ -1,3 +1,4 @@
+import { useRealtimeConnection } from "@alina/realtime";
 import { Button } from "@alina/ui/components/button";
 import {
   Sheet,
@@ -70,6 +71,7 @@ function handleLogout() {
 
 function CocinaLayout() {
   const { session } = Route.useRouteContext();
+  useRealtimeConnection();
   const [sheetOpen, setSheetOpen] = useState(false);
 
   return (

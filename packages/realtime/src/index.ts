@@ -1,11 +1,11 @@
-export { PollingRealtimeAdapter } from "./adapters/polling";
+export { createRealtimeClient } from "./client";
 export {
   RealtimeProviderComponent,
   useRealtimeProvider,
 } from "./hooks/provider";
-export { useRealtimeStatus, useRealtimeTable } from "./hooks/use-realtime";
-export type {
-  ConnectionStatus,
-  RealtimeProvider,
-  TableChannelConfig,
-} from "./types";
+export {
+  useRealtimeConnection,
+  useRealtimeStatus,
+  useRealtimeTopic,
+} from "./hooks/use-realtime";
+export type { ConnectionStatus, RealtimeProvider } from "./types";

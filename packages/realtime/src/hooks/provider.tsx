@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useMemo } from "react";
+import { createContext, useContext } from "react";
 import type { ReactNode } from "react";
 
 import type { RealtimeProvider } from "../types";
@@ -14,16 +14,7 @@ export function RealtimeProviderComponent({
   provider,
   children,
 }: RealtimeProviderComponentProps) {
-  useEffect(() => {
-    provider.connect();
-    return () => {
-      provider.disconnect();
-    };
-  }, [provider]);
-
-  const value = useMemo(() => provider, [provider]);
-
-  return <RealtimeContext value={value}>{children}</RealtimeContext>;
+  return <RealtimeContext value={provider}>{children}</RealtimeContext>;
 }
 
 export function useRealtimeProvider(): RealtimeProvider {
