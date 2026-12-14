@@ -1,21 +1,9 @@
 import { redirect } from "@tanstack/react-router";
 
-import { getUser } from "@/functions/get-user";
 import { getRoleHomePath } from "@/lib/role-navigation";
+import { requireSession } from "@/lib/session";
 
 type UserRole = "admin" | "caja" | "cocina" | "mesera";
-
-/**
- * Returns the current session, or redirects to /login when the server rejects
- * the caller (no session, or a session it cannot verify).
- */
-export const requireSession = async () => {
-  try {
-    return await getUser();
-  } catch {
-    throw redirect({ to: "/login" });
-  }
-};
 
 /**
  * Creates a beforeLoad guard that checks authentication and role.

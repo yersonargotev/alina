@@ -4,6 +4,8 @@
   "lsp": {
     "typescript-ls": {
       "settings": {
+        // Keep in step with the root catalog's `typescript` (package.json):
+        // bump both together.
         "package_version": "7.0.2",
         "javascript": {
           "preferences": {

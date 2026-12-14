@@ -7,18 +7,17 @@
 import { expect, test } from "@playwright/test";
 import type { Request } from "@playwright/test";
 
+import { clickUntilUrl, LOGIN_URL } from "../../fixtures/sign-in";
 import { authStatePath, ROLE_LANDING, ROLES } from "../../fixtures/test-data";
 
-const LOGIN_URL = /\/login$/;
 const MESERA_URL = /\/mesera$/;
 const GO_TO_ROLE_BUTTON_NAME = /Ir a/;
 const SERVER_FN_PATH = "/_serverFn/";
 const SERIALIZED_ERROR_KEY = '"error"';
 const UNAUTHORIZED_MESSAGE = "Unauthorized";
 const INTERNAL_DETAIL = /stack|node_modules|\/src\/|better-auth|getSession/i;
-const RETRY_STEP_MS = 2000;
 
-const GUARDED_PATHS = ["/dashboard", ...Object.values(ROLE_LANDING)];
+const GUARDED_PATHS = ["/", "/dashboard", ...Object.values(ROLE_LANDING)];
 
 const WRONG_ROLE_VISITS = [
   { role: "mesera", path: "/admin" },
@@ -87,12 +86,8 @@ test.describe("smoke: lost session", () => {
     await page.goto("/dashboard");
     await page.context().clearCookies();
 
-    // The button does nothing until the page hydrates, so retry the click.
     const goToRole = page.getByRole("button", { name: GO_TO_ROLE_BUTTON_NAME });
-    await expect(async () => {
-      await goToRole.click({ timeout: RETRY_STEP_MS });
-      await expect(page).toHaveURL(LOGIN_URL, { timeout: RETRY_STEP_MS });
-    }).toPass();
+    await clickUntilUrl(page, goToRole, LOGIN_URL);
   });
 
   test("server functions pass the CSRF check and reject a lost session generically", async ({
@@ -104,10 +99,7 @@ test.describe("smoke: lost session", () => {
     );
 
     const goToRole = page.getByRole("button", { name: GO_TO_ROLE_BUTTON_NAME });
-    await expect(async () => {
-      await goToRole.click({ timeout: RETRY_STEP_MS });
-      await expect(page).toHaveURL(MESERA_URL, { timeout: RETRY_STEP_MS });
-    }).toPass();
+    await clickUntilUrl(page, goToRole, MESERA_URL);
 
     const authorized = await serverFnResponse;
     expect(authorized.ok(), "same-origin server function call").toBe(true);

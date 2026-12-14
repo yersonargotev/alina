@@ -1,5 +1,8 @@
 import { expect, test } from "bun:test";
 
+import type { AppRole } from "@alina/auth/permissions";
+import { z } from "zod";
+
 if (!process.env.ALINA_PROCEDURE_TEST?.startsWith("alina-procedure-")) {
   throw new Error("Run this suite through integration/run.ts");
 }
@@ -10,6 +13,14 @@ const { account, user } = await import("@alina/db/schema");
 
 const ORIGIN = "http://localhost:3001";
 const PASSWORD = "Alina.312";
+const LEGACY_MESERA_EMAIL = "legacy-mesera@example.test";
+const LEGACY_ADMIN_EMAIL = "legacy-admin@example.test";
+const MANAGED_USER_EMAIL = "managed-user@example.test";
+
+const sessionSchema = z
+  .object({ user: z.object({ email: z.string(), role: z.string() }) })
+  .nullable();
+const createdUserSchema = z.object({ user: z.object({ id: z.string() }) });
 
 // Produced by better-auth 1.5.2 `hashPassword("Alina.312")`: accounts created
 // before the 1.6 scrypt change must keep signing in.
@@ -46,10 +57,10 @@ const signIn = (email: string, password = PASSWORD) =>
 
 const sessionUser = async (cookie: string) => {
   const { json } = await send("/get-session", { cookie });
-  return (json as { user?: { email: string; role: string } } | null)?.user;
+  return sessionSchema.parse(json)?.user;
 };
 
-const insertLegacyUser = async (email: string, role: string) => {
+const insertLegacyUser = async (email: string, role: AppRole) => {
   const id = `legacy-${role}`;
   await db.insert(user).values({ id, name: `Legacy ${role}`, email, role });
   await db.insert(account).values({
@@ -69,12 +80,12 @@ test("the auth schema passes Better Auth's schema validation", async () => {
 });
 
 test("an account hashed before the upgrade signs in, keeps its session and signs out", async () => {
-  await insertLegacyUser("legacy-mesera@example.test", "mesera");
+  await insertLegacyUser(LEGACY_MESERA_EMAIL, "mesera");
 
-  const signedIn = await signIn("legacy-mesera@example.test");
+  const signedIn = await signIn(LEGACY_MESERA_EMAIL);
   expect(signedIn.response.status).toBe(200);
   expect(await sessionUser(signedIn.cookie)).toMatchObject({
-    email: "legacy-mesera@example.test",
+    email: LEGACY_MESERA_EMAIL,
     role: "mesera",
   });
 
@@ -87,27 +98,27 @@ test("an account hashed before the upgrade signs in, keeps its session and signs
 });
 
 test("an admin creates a user, changes its role, bans and unbans it", async () => {
-  await insertLegacyUser("legacy-admin@example.test", "admin");
-  const { cookie } = await signIn("legacy-admin@example.test");
+  await insertLegacyUser(LEGACY_ADMIN_EMAIL, "admin");
+  const { cookie } = await signIn(LEGACY_ADMIN_EMAIL);
 
   const created = await send("/admin/create-user", {
     cookie,
     body: {
-      email: "new-cocina@example.test",
+      email: MANAGED_USER_EMAIL,
       password: PASSWORD,
-      name: "Nueva Cocina",
+      name: "Usuario Gestionado",
       role: "cocina",
     },
   });
   expect(created.response.status).toBe(200);
-  const userId = (created.json as { user: { id: string } }).user.id;
+  const userId = createdUserSchema.parse(created.json).user.id;
 
   const roleChanged = await send("/admin/set-role", {
     cookie,
     body: { userId, role: "caja" },
   });
   expect(roleChanged.response.status).toBe(200);
-  const firstSignIn = await signIn("new-cocina@example.test");
+  const firstSignIn = await signIn(MANAGED_USER_EMAIL);
   expect(await sessionUser(firstSignIn.cookie)).toMatchObject({
     role: "caja",
   });
@@ -118,12 +129,12 @@ test("an admin creates a user, changes its role, bans and unbans it", async () =
   });
   expect(banned.response.status).toBe(200);
   expect(await sessionUser(firstSignIn.cookie)).toBeUndefined();
-  expect((await signIn("new-cocina@example.test")).response.status).toBe(403);
+  expect((await signIn(MANAGED_USER_EMAIL)).response.status).toBe(403);
 
   const unbanned = await send("/admin/unban-user", {
     cookie,
     body: { userId },
   });
   expect(unbanned.response.status).toBe(200);
-  expect((await signIn("new-cocina@example.test")).response.status).toBe(200);
+  expect((await signIn(MANAGED_USER_EMAIL)).response.status).toBe(200);
 });
