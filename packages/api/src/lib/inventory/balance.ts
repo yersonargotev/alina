@@ -31,7 +31,7 @@ export async function stockBalance(
 }
 
 // Groups lots and active reservations by item; rows of other items are ignored.
-const projectBalances = (
+export const projectBalances = (
   items: (typeof stockItem.$inferSelect)[],
   lots: (typeof stockLot.$inferSelect)[],
   reservations: (typeof stockReservation.$inferSelect)[],

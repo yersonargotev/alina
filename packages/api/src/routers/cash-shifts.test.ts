@@ -17,6 +17,7 @@ let mockUpdateValues: unknown[] = [];
 let mockInsertValues: unknown[] = [];
 
 const mockDb = {
+  batch: (queries: unknown[]) => Promise.all(queries),
   query: {
     cashShift: {
       findFirst: mock(() =>
