@@ -3,6 +3,10 @@ import { order, orderItem, product } from "@alina/db/schema";
 import { and, eq, gte, isNull, lt, sql } from "drizzle-orm";
 import { z } from "zod";
 
+import {
+  bogotaHour,
+  bogotaPeriodBounds,
+} from "../../lib/inventory/report-math";
 import { cajaProcedure } from "../../middleware/rbac";
 
 // ── Shared Zod Schemas ────────────────────────────────────────────────────
@@ -111,34 +115,62 @@ export interface ComparativeResponse {
 
 // ── Helper functions ──────────────────────────────────────────────────────
 
+/** Paid orders created within the inclusive store-day range (America/Bogota) */
 const buildPaidOrderConditions = (
   dateFrom: string,
   dateTo: string,
   paymentMethod?: string
 ) => {
-  const dayStart = new Date(`${dateFrom}T00:00:00`);
-  const dayEnd = new Date(`${dateTo}T23:59:59.999`);
+  const { start, endExclusive } = bogotaPeriodBounds(dateFrom, dateTo);
 
   const conditions = [
     eq(order.status, "paid"),
-    gte(order.createdAt, dayStart),
-    lt(order.createdAt, dayEnd),
+    gte(order.createdAt, start),
+    lt(order.createdAt, endExclusive),
   ];
 
   if (paymentMethod) {
     conditions.push(eq(order.paymentMethod, paymentMethod));
   }
 
-  return { dayStart, dayEnd, conditions };
+  return conditions;
+};
+
+interface TimedRevenue {
+  createdAt: Date;
+  orderId: string;
+  revenue: number;
+}
+
+const HOURS_PER_DAY = 24;
+
+/** Buckets revenue by store hour, counting each order once per hour */
+const revenueByStoreHour = (rows: TimedRevenue[]): HourlyRevenue[] => {
+  const buckets = Array.from({ length: HOURS_PER_DAY }, () => ({
+    orderIds: new Set<string>(),
+    totalRevenue: 0,
+  }));
+
+  for (const row of rows) {
+    const bucket = buckets[bogotaHour(row.createdAt)];
+    if (bucket) {
+      bucket.orderIds.add(row.orderId);
+      bucket.totalRevenue += row.revenue;
+    }
+  }
+
+  return buckets.map((bucket, hour) => ({
+    hour,
+    orderCount: bucket.orderIds.size,
+    totalRevenue: bucket.totalRevenue,
+  }));
 };
 
 const getPeriodSummary = async (
   dateFrom: string,
   dateTo: string
 ): Promise<ComparativePeriod> => {
-  const { conditions } = buildPaidOrderConditions(dateFrom, dateTo);
-  const dayStart = new Date(`${dateFrom}T00:00:00`);
-  const dayEnd = new Date(`${dateTo}T23:59:59.999`);
+  const conditions = buildPaidOrderConditions(dateFrom, dateTo);
 
   const paidOrders = await db.query.order.findMany({
     where: and(...conditions),
@@ -175,14 +207,7 @@ const getPeriodSummary = async (
     .from(orderItem)
     .innerJoin(order, eq(orderItem.orderId, order.id))
     .innerJoin(product, eq(orderItem.productId, product.id))
-    .where(
-      and(
-        eq(order.status, "paid"),
-        isNull(orderItem.removedAt),
-        gte(order.createdAt, dayStart),
-        lt(order.createdAt, dayEnd)
-      )
-    )
+    .where(and(...conditions, isNull(orderItem.removedAt)))
     .groupBy(orderItem.productId, product.name)
     .orderBy(sql`sum(${orderItem.quantity}) desc`)
     .limit(1);
@@ -207,18 +232,11 @@ export const reportQueries = {
   getTopProducts: cajaProcedure
     .input(reportFiltersSchema)
     .query(async ({ input }): Promise<TopProduct[]> => {
-      const dayStart = new Date(`${input.dateFrom}T00:00:00`);
-      const dayEnd = new Date(`${input.dateTo}T23:59:59.999`);
-
-      const orderConditions = [
-        eq(order.status, "paid"),
-        gte(order.createdAt, dayStart),
-        lt(order.createdAt, dayEnd),
-      ];
-
-      if (input.paymentMethod) {
-        orderConditions.push(eq(order.paymentMethod, input.paymentMethod));
-      }
+      const orderConditions = buildPaidOrderConditions(
+        input.dateFrom,
+        input.dateTo,
+        input.paymentMethod
+      );
 
       // Build the query with optional category filter
       const rows = await db
@@ -270,68 +288,38 @@ export const reportQueries = {
         })
     )
     .query(async ({ input }): Promise<HourlyRevenue[]> => {
-      const dayStart = new Date(`${input.dateFrom}T00:00:00`);
-      const dayEnd = new Date(`${input.dateTo}T23:59:59.999`);
+      const conditions = buildPaidOrderConditions(input.dateFrom, input.dateTo);
 
-      // When filtering by category, join through orderItem + product
-      const rows: {
-        hour: number;
-        orderCount: number;
-        totalRevenue: number;
-      }[] = input.categoryId
+      // Bucketed in JS: SQL hour extraction differs between databases and
+      // would read UTC rather than the store's clock.
+      // When filtering by category, revenue comes from that category's lines.
+      const rows: TimedRevenue[] = input.categoryId
         ? await db
             .select({
-              hour: sql<number>`cast(extract(hour from ${order.createdAt}) as int)`,
-              orderCount: sql<number>`cast(count(distinct ${order.id}) as int)`,
-              totalRevenue: sql<number>`cast(sum(${orderItem.quantity} * ${orderItem.unitPrice}) as int)`,
+              orderId: order.id,
+              createdAt: order.createdAt,
+              revenue: sql<number>`cast(${orderItem.quantity} * ${orderItem.unitPrice} as int)`,
             })
             .from(order)
             .innerJoin(orderItem, eq(orderItem.orderId, order.id))
             .innerJoin(product, eq(orderItem.productId, product.id))
             .where(
               and(
-                eq(order.status, "paid"),
-                gte(order.createdAt, dayStart),
-                lt(order.createdAt, dayEnd),
+                ...conditions,
                 isNull(orderItem.removedAt),
                 eq(product.categoryId, input.categoryId)
               )
             )
-            .groupBy(sql`extract(hour from ${order.createdAt})`)
-            .orderBy(sql`extract(hour from ${order.createdAt})`)
         : await db
             .select({
-              hour: sql<number>`cast(extract(hour from ${order.createdAt}) as int)`,
-              orderCount: sql<number>`cast(count(${order.id}) as int)`,
-              totalRevenue: sql<number>`cast(coalesce(sum(${order.totalAmount}), 0) as int)`,
+              orderId: order.id,
+              createdAt: order.createdAt,
+              revenue: sql<number>`cast(coalesce(${order.totalAmount}, 0) as int)`,
             })
             .from(order)
-            .where(
-              and(
-                eq(order.status, "paid"),
-                gte(order.createdAt, dayStart),
-                lt(order.createdAt, dayEnd)
-              )
-            )
-            .groupBy(sql`extract(hour from ${order.createdAt})`)
-            .orderBy(sql`extract(hour from ${order.createdAt})`);
+            .where(and(...conditions));
 
-      // Build complete 24-hour array, filling missing hours with 0
-      const byHour = new Map<
-        number,
-        { orderCount: number; totalRevenue: number }
-      >(
-        rows.map((r) => [
-          r.hour,
-          { orderCount: r.orderCount, totalRevenue: r.totalRevenue },
-        ])
-      );
-
-      return Array.from({ length: 24 }, (_, hour) => ({
-        hour,
-        orderCount: byHour.get(hour)?.orderCount ?? 0,
-        totalRevenue: byHour.get(hour)?.totalRevenue ?? 0,
-      }));
+      return revenueByStoreHour(rows);
     }),
 
   /** Compare two non-overlapping periods */
