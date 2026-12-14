@@ -27,7 +27,11 @@ bun run db:migrate
 # 5. Usuarios de prueba (borra los pedidos de la DB local)
 bun -F @alina/db seed:users
 
-# 6. App
+# 6. Configuración de notificaciones por defecto (sin ella no suena ni aparece
+#    ninguna notificación). No borra nada y conserva lo que el admin cambió.
+bun -F @alina/db seed:notification-config
+
+# 7. App
 bun -F web dev
 ```
 
@@ -47,7 +51,7 @@ La app sirve también la API: tRPC en `/trpc` y Better Auth en `/api/auth`. `bun
 `apps/web/.env` es el único archivo de variables en local y decide a qué DB apunta todo:
 
 - `bun -F web dev`: el plugin de Vite de Cloudflare se lo pasa al Worker, que lo lee a través de `cloudflare:workers`.
-- Scripts de Bun (`db:migrate`, `db:studio`, `seed:users`, `test:e2e`): lo leen con dotenv; las variables ya definidas en el entorno ganan.
+- Scripts de Bun (`db:migrate`, `db:studio`, `seed:users`, `seed:notification-config`, `test:e2e`): lo leen con dotenv; las variables ya definidas en el entorno ganan.
 
 No crees `apps/web/.dev.vars`: si existe, Wrangler lo usa en lugar de `.env` y el Worker vería variables distintas de las de los scripts. Desplegado, el Worker toma las variables de sus secrets (ver Producción); `VITE_SITE_URL` se fija al construir.
 
@@ -88,11 +92,17 @@ Para aplicar migraciones a la nube, pasa `TURSO_DATABASE_URL` y `TURSO_AUTH_TOKE
 TURSO_DATABASE_URL=libsql://… TURSO_AUTH_TOKEN=… bun -F @alina/db db:migrate
 ```
 
+Una base nueva no muestra notificaciones hasta cargar su configuración por defecto. Hazlo una vez tras las migraciones, igual que arriba; solo inserta las filas que falten, así que no pisa lo que el admin haya cambiado (también puede restaurarla desde Admin → Notificaciones):
+
+```bash
+TURSO_DATABASE_URL=libsql://… TURSO_AUTH_TOKEN=… bun -F @alina/db seed:notification-config
+```
+
 No corras `seed:users` ni E2E contra la nube: borran pedidos.
 
 ## Apagar y empezar de cero
 
-Ctrl+C en las terminales de la app y de `turso dev`. Los datos quedan en `local.db`; para empezar de cero, con `turso dev` apagado bórralo (`rm local.db*`) y repite los pasos 2, 4 y 5.
+Ctrl+C en las terminales de la app y de `turso dev`. Los datos quedan en `local.db`; para empezar de cero, con `turso dev` apagado bórralo (`rm local.db*`) y repite los pasos 2, 4, 5 y 6.
 
 ## Gotchas
 
