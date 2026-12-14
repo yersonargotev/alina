@@ -3,8 +3,8 @@ import { beforeEach, describe, expect, it, mock } from "bun:test";
 import { TRPCError } from "@trpc/server";
 import { getTableName } from "drizzle-orm";
 import type { SQL } from "drizzle-orm";
-import { PgDialect } from "drizzle-orm/pg-core";
-import type { PgTable } from "drizzle-orm/pg-core";
+import { SQLiteSyncDialect } from "drizzle-orm/sqlite-core";
+import type { SQLiteTable } from "drizzle-orm/sqlite-core";
 
 /**
  * Orders router tests.
@@ -21,7 +21,7 @@ let mockUpdateValues: unknown[] = [];
 
 const createMockTx = () => ({
   select: (fields?: { count?: unknown }) => ({
-    from: (table: PgTable) => {
+    from: (table: SQLiteTable) => {
       const name = getTableName(table);
       let rows: unknown[] = [];
       const firstItem = mockQueryResults.orderItemFirst as
@@ -51,21 +51,17 @@ const createMockTx = () => ({
       if (fields?.count) {
         rows = (mockQueryResults.selectCount ?? [{ count: 2 }]) as unknown[];
       }
-      const result = Object.assign(Promise.resolve(rows), {
-        for: () => Promise.resolve(rows),
-      });
+      const result = Promise.resolve(rows);
       return Object.assign(result, {
         where: (condition: SQL) => {
-          const query = new PgDialect().sqlToQuery(condition);
+          const query = new SQLiteSyncDialect().sqlToQuery(condition);
           const selected =
             name === "order_item" && query.sql.includes('"order_item"."id" in')
               ? rows.filter((row) =>
                   query.params.includes((row as { id: string }).id)
                 )
               : rows;
-          const filtered = Object.assign(Promise.resolve(selected), {
-            for: () => Promise.resolve(selected),
-          });
+          const filtered = Promise.resolve(selected);
           return Object.assign(filtered, {
             orderBy: () => filtered,
             limit: (count: number) => Promise.resolve(selected.slice(0, count)),

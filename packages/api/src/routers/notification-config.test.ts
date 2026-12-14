@@ -36,6 +36,7 @@ const mockDb = {
       return values;
     }),
   })),
+  batch: mock(async (queries: unknown[]) => await Promise.all(queries)),
 };
 
 mock.module("@alina/db", () => ({ db: mockDb }));

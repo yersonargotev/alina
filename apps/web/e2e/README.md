@@ -35,7 +35,7 @@ bun -F web test:e2e:report
 ## What runs
 
 - `fixtures/auth.setup.ts` — logs each role via the real `/login` form once and persists `.auth/{role}.json` storageState.
-- `global-setup.ts` — truncates `order`, `order_item`, `order_item_modifier` **before every run**. DESTRUCTIVE for orders in whatever DB `DATABASE_URL` points to. Do NOT run against a shared/prod DB.
+- `global-setup.ts` — deletes every order (with the rows that depend on it) and every cash shift **before every run**. DESTRUCTIVE for orders in whatever DB `TURSO_DATABASE_URL` points to. Do NOT run against a shared/prod DB.
 - `specs/smoke/login.e2e.ts` — 4 role landings + 2 unauth redirects.
 - `specs/flows/*` — critical journeys (currently skipped pending catalog seed).
 

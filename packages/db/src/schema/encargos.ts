@@ -1,25 +1,28 @@
 import { relations, sql } from "drizzle-orm";
 import {
   check,
-  date,
   index,
   integer,
-  jsonb,
-  numeric,
-  pgTable,
+  sqliteTable,
   text,
-  timestamp,
   uniqueIndex,
-} from "drizzle-orm/pg-core";
+} from "drizzle-orm/sqlite-core";
 
 import { user } from "./auth";
 import { cashShift } from "./cash-shift";
+import {
+  date,
+  exactNumber,
+  json,
+  nowMs,
+  quantity,
+  sequence,
+  timestamp,
+} from "./columns";
 import { stockItem, stockLot, stockRemoval } from "./inventory";
 import { order, orderItem } from "./orders";
 import { priceHistory } from "./price-history";
 import { production } from "./production";
-
-const quantity = (name: string) => numeric(name, { precision: 20, scale: 6 });
 
 export type EncargoFulfillmentChannel = "pickup" | "delivery";
 export type EncargoConfirmationStatus = "confirmed";
@@ -114,7 +117,7 @@ export interface EncargoRevisionSummary {
   }[];
 }
 
-export const encargo = pgTable(
+export const encargo = sqliteTable(
   "encargo",
   {
     id: text("id")
@@ -125,7 +128,7 @@ export const encargo = pgTable(
       .references(() => order.id),
     customerName: text("customer_name").notNull(),
     customerPhone: text("customer_phone").notNull(),
-    fulfillmentDate: date("fulfillment_date", { mode: "string" }).notNull(),
+    fulfillmentDate: date("fulfillment_date").notNull(),
     fulfillmentChannel: text("fulfillment_channel")
       .$type<EncargoFulfillmentChannel>()
       .notNull(),
@@ -154,24 +157,18 @@ export const encargo = pgTable(
     confirmedBy: text("confirmed_by")
       .notNull()
       .references(() => user.id),
-    confirmedAt: timestamp("confirmed_at", { withTimezone: true })
-      .notNull()
-      .default(sql`clock_timestamp()`),
+    confirmedAt: timestamp("confirmed_at").notNull().default(nowMs),
     scheduledBy: text("scheduled_by").references(() => user.id),
-    scheduledAt: timestamp("scheduled_at", { withTimezone: true }),
-    plannedPreparationDate: date("planned_preparation_date", {
-      mode: "string",
-    }),
-    cancelledAt: timestamp("cancelled_at", { withTimezone: true }),
+    scheduledAt: timestamp("scheduled_at"),
+    plannedPreparationDate: date("planned_preparation_date"),
+    cancelledAt: timestamp("cancelled_at"),
     cancelledBy: text("cancelled_by").references(() => user.id),
     cancellationReason: text("cancellation_reason"),
-    dispatchedAt: timestamp("dispatched_at", { withTimezone: true }),
+    dispatchedAt: timestamp("dispatched_at"),
     dispatchedBy: text("dispatched_by").references(() => user.id),
-    completedAt: timestamp("completed_at", { withTimezone: true }),
+    completedAt: timestamp("completed_at"),
     completedBy: text("completed_by").references(() => user.id),
-    createdAt: timestamp("created_at", { withTimezone: true })
-      .notNull()
-      .default(sql`clock_timestamp()`),
+    createdAt: timestamp("created_at").notNull().default(nowMs),
   },
   (table) => [
     uniqueIndex("encargo_order_idx").on(table.orderId),
@@ -198,9 +195,9 @@ export const encargo = pgTable(
       sql`${table.paymentStatus} in ('unpaid', 'partial', 'paid')`
     ),
   ]
-).enableRLS();
+);
 
-export const encargoAgreementRevision = pgTable(
+export const encargoAgreementRevision = sqliteTable(
   "encargo_agreement_revision",
   {
     id: text("id").primaryKey(),
@@ -211,13 +208,11 @@ export const encargoAgreementRevision = pgTable(
     baseRevisionId: text("base_revision_id"),
     payload: text("payload").notNull(),
     totalAmount: integer("total_amount").notNull(),
-    summary: jsonb("summary").$type<EncargoRevisionSummary | null>(),
+    summary: json("summary").$type<EncargoRevisionSummary | null>(),
     actorId: text("actor_id")
       .notNull()
       .references(() => user.id),
-    recordedAt: timestamp("recorded_at", { withTimezone: true })
-      .notNull()
-      .default(sql`clock_timestamp()`),
+    recordedAt: timestamp("recorded_at").notNull().default(nowMs),
   },
   (table) => [
     uniqueIndex("encargo_agreement_revision_number_idx").on(
@@ -226,9 +221,9 @@ export const encargoAgreementRevision = pgTable(
     ),
     index("encargo_agreement_revision_encargo_idx").on(table.encargoId),
   ]
-).enableRLS();
+);
 
-export const encargoAgreementLine = pgTable(
+export const encargoAgreementLine = sqliteTable(
   "encargo_agreement_line",
   {
     id: text("id")
@@ -251,16 +246,16 @@ export const encargoAgreementLine = pgTable(
     ),
     recipeRevisionId: text("recipe_revision_id"),
     compatibilityIdentity: text("compatibility_identity"),
-    options: jsonb("options").$type<EncargoOptionSnapshot[]>().notNull(),
+    options: json("options").$type<EncargoOptionSnapshot[]>().notNull(),
   },
   (table) => [
     index("encargo_agreement_line_revision_idx").on(table.revisionId),
     index("encargo_agreement_line_item_idx").on(table.orderItemId),
     check("encargo_agreement_line_quantity_check", sql`${table.quantity} > 0`),
   ]
-).enableRLS();
+);
 
-export const encargoRequirement = pgTable(
+export const encargoRequirement = sqliteTable(
   "encargo_requirement",
   {
     id: text("id")
@@ -280,20 +275,20 @@ export const encargoRequirement = pgTable(
     index("encargo_requirement_item_idx").on(table.itemId),
     check(
       "encargo_requirement_required_quantity_check",
-      sql`${table.requiredQuantity} > 0`
+      sql`${exactNumber(table.requiredQuantity)} > 0`
     ),
     check(
       "encargo_requirement_shortage_quantity_check",
-      sql`${table.shortageQuantity} >= 0`
+      sql`${exactNumber(table.shortageQuantity)} >= 0`
     ),
     check(
       "encargo_requirement_allocated_quantity_check",
-      sql`${table.allocatedQuantity} >= 0`
+      sql`${exactNumber(table.allocatedQuantity)} >= 0`
     ),
   ]
-).enableRLS();
+);
 
-export const encargoRefundAuthorization = pgTable(
+export const encargoRefundAuthorization = sqliteTable(
   "encargo_refund_authorization",
   {
     id: text("id").primaryKey(),
@@ -310,14 +305,16 @@ export const encargoRefundAuthorization = pgTable(
     authorizedBy: text("authorized_by")
       .notNull()
       .references(() => user.id),
-    authorizedAt: timestamp("authorized_at", { withTimezone: true })
-      .notNull()
-      .default(sql`clock_timestamp()`),
+    authorizedAt: timestamp("authorized_at").notNull().default(nowMs),
     executedBy: text("executed_by").references(() => user.id),
-    executedAt: timestamp("executed_at", { withTimezone: true }),
+    executedAt: timestamp("executed_at"),
     executionOperationId: text("execution_operation_id"),
+    sequence: sequence(),
   },
   (table) => [
+    uniqueIndex("encargo_refund_authorization_sequence_uidx").on(
+      table.sequence
+    ),
     index("encargo_refund_authorization_encargo_idx").on(table.encargoId),
     uniqueIndex("encargo_refund_authorization_pending_idx")
       .on(table.encargoId)
@@ -346,9 +343,9 @@ export const encargoRefundAuthorization = pgTable(
       sql`(${table.status} = 'pending' and ${table.executedBy} is null and ${table.executedAt} is null and ${table.executionOperationId} is null) or (${table.status} = 'executed' and ${table.executedBy} is not null and ${table.executedAt} is not null and (${table.amount} = 0 or ${table.executionOperationId} is not null)) or ${table.status} = 'superseded'`
     ),
   ]
-).enableRLS();
+);
 
-export const encargoHandoverEvent = pgTable(
+export const encargoHandoverEvent = sqliteTable(
   "encargo_handover_event",
   {
     id: text("id").primaryKey(),
@@ -360,12 +357,12 @@ export const encargoHandoverEvent = pgTable(
     actorId: text("actor_id")
       .notNull()
       .references(() => user.id),
-    occurredAt: timestamp("occurred_at", { withTimezone: true })
-      .notNull()
-      .default(sql`clock_timestamp()`),
+    occurredAt: timestamp("occurred_at").notNull().default(nowMs),
     notes: text("notes"),
+    sequence: sequence(),
   },
   (table) => [
+    uniqueIndex("encargo_handover_event_sequence_uidx").on(table.sequence),
     index("encargo_handover_event_encargo_idx").on(table.encargoId),
     uniqueIndex("encargo_handover_event_operation_idx").on(table.operationId),
     uniqueIndex("encargo_handover_event_complete_idx")
@@ -379,9 +376,9 @@ export const encargoHandoverEvent = pgTable(
       sql`${table.kind} in ('dispatch', 'complete')`
     ),
   ]
-).enableRLS();
+);
 
-export const encargoDisposition = pgTable(
+export const encargoDisposition = sqliteTable(
   "encargo_disposition",
   {
     id: text("id")
@@ -410,11 +407,11 @@ export const encargoDisposition = pgTable(
     actorId: text("actor_id")
       .notNull()
       .references(() => user.id),
-    recordedAt: timestamp("recorded_at", { withTimezone: true })
-      .notNull()
-      .default(sql`clock_timestamp()`),
+    recordedAt: timestamp("recorded_at").notNull().default(nowMs),
+    sequence: sequence(),
   },
   (table) => [
+    uniqueIndex("encargo_disposition_sequence_uidx").on(table.sequence),
     index("encargo_disposition_encargo_idx").on(table.encargoId),
     index("encargo_disposition_operation_idx").on(table.operationId),
     index("encargo_disposition_revision_idx").on(table.revisionId),
@@ -422,11 +419,14 @@ export const encargoDisposition = pgTable(
       "encargo_disposition_destination_check",
       sql`${table.destination} in ('another_sale', 'waste', 'own_consumption', 'consumed_loss')`
     ),
-    check("encargo_disposition_quantity_check", sql`${table.quantity} >= 0`),
+    check(
+      "encargo_disposition_quantity_check",
+      sql`${exactNumber(table.quantity)} >= 0`
+    ),
   ]
-).enableRLS();
+);
 
-export const encargoPayment = pgTable(
+export const encargoPayment = sqliteTable(
   "encargo_payment",
   {
     id: text("id").primaryKey(),
@@ -438,10 +438,8 @@ export const encargoPayment = pgTable(
     paymentMethod: text("payment_method")
       .$type<EncargoPaymentMethod>()
       .notNull(),
-    occurredAt: timestamp("occurred_at", { withTimezone: true }).notNull(),
-    recordedAt: timestamp("recorded_at", { withTimezone: true })
-      .notNull()
-      .default(sql`clock_timestamp()`),
+    occurredAt: timestamp("occurred_at").notNull(),
+    recordedAt: timestamp("recorded_at").notNull().default(nowMs),
     actorId: text("actor_id")
       .notNull()
       .references(() => user.id),
@@ -458,8 +456,10 @@ export const encargoPayment = pgTable(
     authorizationId: text("authorization_id").references(
       () => encargoRefundAuthorization.id
     ),
+    sequence: sequence(),
   },
   (table) => [
+    uniqueIndex("encargo_payment_sequence_uidx").on(table.sequence),
     index("encargo_payment_encargo_idx").on(table.encargoId),
     index("encargo_payment_shift_idx").on(table.cashShiftId),
     index("encargo_payment_occurred_idx").on(table.occurredAt),
@@ -492,7 +492,7 @@ export const encargoPayment = pgTable(
       sql`(${table.kind} = 'payment' and ${table.authorizationId} is null) or (${table.kind} = 'refund' and ${table.authorizationId} is not null)`
     ),
   ]
-).enableRLS();
+);
 
 export const encargoRelations = relations(encargo, ({ one, many }) => ({
   order: one(order, {

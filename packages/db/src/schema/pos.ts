@@ -1,17 +1,16 @@
 import { relations, sql } from "drizzle-orm";
 import {
-  boolean,
   check,
   index,
   integer,
-  pgTable,
+  sqliteTable,
   text,
-  timestamp,
-} from "drizzle-orm/pg-core";
+} from "drizzle-orm/sqlite-core";
 
-import { fulfillmentModeEnum } from "./enums";
+import { boolean, enumCheck, nowMs, timestamp } from "./columns";
+import { fulfillmentModes } from "./enums";
 
-export const category = pgTable("category", {
+export const category = sqliteTable("category", {
   id: text("id")
     .primaryKey()
     .$defaultFn(() => crypto.randomUUID()),
@@ -19,14 +18,14 @@ export const category = pgTable("category", {
   color: text("color"),
   sortOrder: integer("sort_order").default(0).notNull(),
   isActive: boolean("is_active").default(true).notNull(),
-  createdAt: timestamp("created_at").defaultNow().notNull(),
+  createdAt: timestamp("created_at").default(nowMs).notNull(),
   updatedAt: timestamp("updated_at")
-    .defaultNow()
+    .default(nowMs)
     .$onUpdate(() => new Date())
     .notNull(),
 });
 
-export const product = pgTable(
+export const product = sqliteTable(
   "product",
   {
     id: text("id")
@@ -40,23 +39,28 @@ export const product = pgTable(
       .references(() => category.id),
     image: text("image"),
     isAvailable: boolean("is_available").default(true).notNull(),
-    fulfillmentMode: fulfillmentModeEnum("fulfillment_mode")
+    fulfillmentMode: text("fulfillment_mode", { enum: fulfillmentModes })
       .default("kitchen_required")
       .notNull(),
     sortOrder: integer("sort_order").default(0).notNull(),
-    createdAt: timestamp("created_at").defaultNow().notNull(),
+    createdAt: timestamp("created_at").default(nowMs).notNull(),
     stockCount: integer("stock_count"),
     lowStockThreshold: integer("low_stock_threshold"),
     inventoryPolicy: text("inventory_policy").$type<
       "untracked" | "direct_stock" | "recipe"
     >(),
     updatedAt: timestamp("updated_at")
-      .defaultNow()
+      .default(nowMs)
       .$onUpdate(() => new Date())
       .notNull(),
   },
   (table) => [
     index("product_categoryId_idx").on(table.categoryId),
+    enumCheck(
+      "product_fulfillment_mode_check",
+      table.fulfillmentMode,
+      fulfillmentModes
+    ),
     check(
       "product_inventory_policy_check",
       sql`${table.inventoryPolicy} is null or ${table.inventoryPolicy} in ('untracked', 'direct_stock', 'recipe')`
@@ -64,7 +68,7 @@ export const product = pgTable(
   ]
 );
 
-export const storeTable = pgTable("store_table", {
+export const storeTable = sqliteTable("store_table", {
   id: text("id")
     .primaryKey()
     .$defaultFn(() => crypto.randomUUID()),
@@ -72,10 +76,10 @@ export const storeTable = pgTable("store_table", {
   label: text("label"),
   capacity: integer("capacity"),
   isActive: boolean("is_active").default(true).notNull(),
-  createdAt: timestamp("created_at").defaultNow().notNull(),
+  createdAt: timestamp("created_at").default(nowMs).notNull(),
 });
 
-export const modifierGroup = pgTable(
+export const modifierGroup = sqliteTable(
   "modifier_group",
   {
     id: text("id")
@@ -89,16 +93,16 @@ export const modifierGroup = pgTable(
     maxSelect: integer("max_select").default(1).notNull(),
     sortOrder: integer("sort_order").default(0).notNull(),
     isActive: boolean("is_active").default(true).notNull(),
-    createdAt: timestamp("created_at").defaultNow().notNull(),
+    createdAt: timestamp("created_at").default(nowMs).notNull(),
     updatedAt: timestamp("updated_at")
-      .defaultNow()
+      .default(nowMs)
       .$onUpdate(() => new Date())
       .notNull(),
   },
   (table) => [index("modifierGroup_productId_idx").on(table.productId)]
 );
 
-export const modifier = pgTable(
+export const modifier = sqliteTable(
   "modifier",
   {
     id: text("id")
@@ -111,7 +115,7 @@ export const modifier = pgTable(
     priceDelta: integer("price_delta").default(0).notNull(),
     isAvailable: boolean("is_available").default(true).notNull(),
     sortOrder: integer("sort_order").default(0).notNull(),
-    createdAt: timestamp("created_at").defaultNow().notNull(),
+    createdAt: timestamp("created_at").default(nowMs).notNull(),
   },
   (table) => [index("modifier_groupId_idx").on(table.groupId)]
 );

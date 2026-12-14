@@ -267,9 +267,9 @@ export const ordersMutations = {
         return { ...newOrder, status: derivedStatus, items: orderItems };
       });
 
-      // Fire-and-forget: notify cocina + admin about new order
+      // A failed notification never fails the order: notify cocina + admin about new order
       if (tableLabel) {
-        emitNotification({
+        await emitNotification({
           event: "order_created",
           orderId: result.id,
           actorUserId: ctx.session.user.id,
@@ -411,14 +411,14 @@ export const ordersMutations = {
         return items;
       });
 
-      // Fire-and-forget: notify cocina + admin about items added
+      // A failed notification never fails the order: notify cocina + admin about items added
       const orderWithTable = await db.query.order.findFirst({
         where: eq(order.id, input.orderId),
         with: { table: true },
       });
 
       if (orderWithTable) {
-        emitNotification({
+        await emitNotification({
           event: "items_added",
           orderId: input.orderId,
           actorUserId: ctx.session.user.id,
@@ -730,7 +730,7 @@ export const ordersMutations = {
           }
 
           if (event) {
-            emitNotification({
+            await emitNotification({
               event,
               orderId,
               actorUserId: ctx.session.user.id,
@@ -852,7 +852,7 @@ export const ordersMutations = {
       });
 
       if (notificationContext) {
-        emitNotification({
+        await emitNotification({
           event: "order_delivered",
           orderId: input.orderId,
           actorUserId: ctx.session.user.id,
@@ -990,7 +990,7 @@ export const ordersMutations = {
           result.derivedStatus === "delivered"
             ? "order_delivered"
             : "order_partially_delivered";
-        emitNotification({
+        await emitNotification({
           event,
           orderId: input.orderId,
           actorUserId: ctx.session.user.id,
@@ -1180,14 +1180,14 @@ export const ordersMutations = {
         return result;
       });
 
-      // Fire-and-forget: notify mesera + admin about payment
+      // A failed notification never fails the order: notify mesera + admin about payment
       const orderWithTable = await db.query.order.findFirst({
         where: eq(order.id, input.orderId),
         with: { table: true },
       });
 
       if (orderWithTable) {
-        emitNotification({
+        await emitNotification({
           event: "order_paid",
           orderId: input.orderId,
           actorUserId: ctx.session.user.id,
@@ -1297,8 +1297,8 @@ export const ordersMutations = {
         return result;
       });
 
-      // Fire-and-forget: notify cocina + admin about cancellation
-      emitNotification({
+      // A failed notification never fails the order: notify cocina + admin about cancellation
+      await emitNotification({
         event: "order_cancelled",
         orderId: input.orderId,
         actorUserId: ctx.session.user.id,

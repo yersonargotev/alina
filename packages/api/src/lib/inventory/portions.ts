@@ -10,7 +10,7 @@ import {
   stockReservation,
 } from "@alina/db/schema";
 import { TRPCError } from "@trpc/server";
-import { and, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, or } from "drizzle-orm";
 
 import {
   costString,
@@ -23,7 +23,7 @@ import { compatibilityIdentity } from "./demand";
 import { allocateConversionValue } from "./production-value";
 import { repairCommitments } from "./reservations";
 import { lockStockItem, priceRemoval } from "./stock-item";
-import type { InventoryTransaction } from "./stock-item";
+import type { InventoryReader, InventoryTransaction } from "./stock-item";
 import { invalid } from "./validation";
 import type { PortionConversionInput, PortionPolicyInput } from "./validation";
 
@@ -85,11 +85,7 @@ async function lockLot(
   lotId: string,
   itemId: string
 ) {
-  const [lot] = await tx
-    .select()
-    .from(stockLot)
-    .where(eq(stockLot.id, lotId))
-    .for("update");
+  const [lot] = await tx.select().from(stockLot).where(eq(stockLot.id, lotId));
   if (!lot || lot.itemId !== itemId) {
     invalid("Lote incompatible con el artículo");
   }
@@ -218,7 +214,7 @@ function withCosts(
 }
 
 async function remainingOutput(
-  tx: InventoryTransaction,
+  tx: InventoryReader,
   outputs: (typeof portionConversionOutput.$inferSelect)[]
 ) {
   let remaining = new Exact(0);
@@ -243,7 +239,7 @@ async function remainingOutput(
 }
 
 async function projectConversion(
-  tx: InventoryTransaction,
+  tx: InventoryReader,
   id: string,
   includeCosts: boolean
 ): Promise<ConversionProjection> {
@@ -336,7 +332,7 @@ export async function itemUsedByPortionPolicy(
 }
 
 async function projectPolicy(
-  tx: InventoryTransaction,
+  tx: InventoryReader,
   policy: typeof portionConversionPolicy.$inferSelect
 ): Promise<PortionPolicyProjection> {
   const namedItems = await tx
@@ -383,8 +379,7 @@ async function writePortionPolicy(
   const [existing] = await tx
     .select()
     .from(portionConversionPolicy)
-    .where(eq(portionConversionPolicy.sourceItemId, source.id))
-    .for("update");
+    .where(eq(portionConversionPolicy.sourceItemId, source.id));
   if (existing) {
     if (existing.payload !== payload) {
       conflict("El artículo ya tiene un rendimiento de porciones");
@@ -415,9 +410,6 @@ export async function setPortionPolicy(
   actorId: string
 ) {
   return await db.transaction(async (tx) => {
-    await tx.execute(
-      sql`SELECT pg_advisory_xact_lock(hashtextextended(${input.operationId}, 0))`
-    );
     const [byOperation] = await tx
       .select()
       .from(portionConversionPolicy)
@@ -436,17 +428,12 @@ export async function setPortionPolicy(
 }
 
 export async function listPortionPolicies() {
-  return await db.transaction(
-    async (tx) => {
-      const rows = await tx.select().from(portionConversionPolicy);
-      const projections: PortionPolicyProjection[] = [];
-      for (const row of rows) {
-        projections.push(await projectPolicy(tx, row));
-      }
-      return projections;
-    },
-    { isolationLevel: "repeatable read", accessMode: "read only" }
-  );
+  const rows = await db.select().from(portionConversionPolicy);
+  const projections: PortionPolicyProjection[] = [];
+  for (const row of rows) {
+    projections.push(await projectPolicy(db, row));
+  }
+  return projections;
 }
 
 async function consumeSource(
@@ -719,9 +706,6 @@ export async function convertToPortions(
   includeCosts: boolean
 ) {
   return await db.transaction(async (tx) => {
-    await tx.execute(
-      sql`SELECT pg_advisory_xact_lock(hashtextextended(${input.operationId}, 0))`
-    );
     const [existing] = await tx
       .select()
       .from(portionConversion)
@@ -738,28 +722,17 @@ export async function convertToPortions(
 }
 
 export async function conversionDetail(id: string, includeCosts: boolean) {
-  return await db.transaction(
-    async (tx) => await projectConversion(tx, id, includeCosts),
-    { isolationLevel: "repeatable read", accessMode: "read only" }
-  );
+  return await projectConversion(db, id, includeCosts);
 }
 
 export async function listConversions(includeCosts: boolean) {
-  return await db.transaction(
-    async (tx) => {
-      const rows = await tx
-        .select({ id: portionConversion.id })
-        .from(portionConversion)
-        .orderBy(
-          desc(portionConversion.recordedAt),
-          desc(portionConversion.id)
-        );
-      const projections: ConversionProjection[] = [];
-      for (const row of rows) {
-        projections.push(await projectConversion(tx, row.id, includeCosts));
-      }
-      return projections;
-    },
-    { isolationLevel: "repeatable read", accessMode: "read only" }
-  );
+  const rows = await db
+    .select({ id: portionConversion.id })
+    .from(portionConversion)
+    .orderBy(desc(portionConversion.recordedAt), desc(portionConversion.id));
+  const projections: ConversionProjection[] = [];
+  for (const row of rows) {
+    projections.push(await projectConversion(db, row.id, includeCosts));
+  }
+  return projections;
 }

@@ -42,6 +42,8 @@ const LATE_PRICE = 700;
 const MIDNIGHT_PRICE = 1100;
 
 let categoryId = "";
+let lateOrderId = "";
+let afterMidnightOrderId = "";
 
 const paidOrderAt = async (
   tableId: string,
@@ -63,6 +65,7 @@ const paidOrderAt = async (
     paymentMethod: "efectivo",
   });
   await db.update(order).set({ createdAt }).where(eq(order.id, created.id));
+  return created.id;
 };
 
 beforeAll(async () => {
@@ -98,8 +101,8 @@ beforeAll(async () => {
   if (!table) {
     throw new Error("Missing table fixture");
   }
-  await paidOrderAt(table.id, late.id, LATE_EVENING);
-  await paidOrderAt(table.id, early.id, AFTER_MIDNIGHT);
+  lateOrderId = await paidOrderAt(table.id, late.id, LATE_EVENING);
+  afterMidnightOrderId = await paidOrderAt(table.id, early.id, AFTER_MIDNIGHT);
 });
 
 const revenueHours = async (date: string, withCategory: boolean) => {
@@ -172,4 +175,14 @@ test("period comparison and daily summary use Bogota days", async () => {
   expect(
     await admin.orders.getDailySummary({ date: AFTER_MIDNIGHT_DAY })
   ).toMatchObject({ orderCount: 1, totalSales: MIDNIGHT_PRICE });
+});
+
+const historyIds = async (date: string) =>
+  (await admin.orders.getHistory({ date, limit: 20 })).items.map(
+    (item) => item.id
+  );
+
+test("order history filters by Bogota day", async () => {
+  expect(await historyIds(LATE_EVENING_DAY)).toEqual([lateOrderId]);
+  expect(await historyIds(AFTER_MIDNIGHT_DAY)).toEqual([afterMidnightOrderId]);
 });

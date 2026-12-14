@@ -25,7 +25,10 @@ const throwInvalidEnv = (issues: readonly StandardSchemaV1.Issue[]): never => {
 export const createServerEnv = (source: EnvSource) =>
   createEnv({
     server: {
-      DATABASE_URL: z.string().min(1),
+      // libsql://… on Turso Cloud; file:… or http://127.0.0.1:… locally.
+      TURSO_DATABASE_URL: z.string().min(1),
+      // Required by Turso Cloud; a local database takes none.
+      TURSO_AUTH_TOKEN: z.string().min(1).optional(),
       BETTER_AUTH_SECRET: z.string().min(32),
       BETTER_AUTH_URL: z.url(),
       BETTER_AUTH_ALLOWED_HOSTS: z.string().optional(),

@@ -285,6 +285,71 @@ test("shared reservations block immediate orders and other encargos", async () =
   ).rejects.toMatchObject({ code: "CONFLICT" });
 });
 
+test("two schedules racing for the last stock serialize to one reservation and one shortage", async () => {
+  const offering = await catalog("Ultima unidad", 2000);
+  const flour = await item("Harina ultima");
+  const output = await item("Salida ultima");
+  await receive(flour.id, "20", "40");
+  await publish(offering.id, output.id, [{ itemId: flour.id, quantity: "20" }]);
+  const confirm = async (customerName: string, customerPhone: string) =>
+    await mesera.encargos.confirm({
+      operationId: crypto.randomUUID(),
+      customerName,
+      customerPhone,
+      fulfillmentDate: "2026-10-14",
+      fulfillmentChannel: "pickup",
+      items: [{ productId: offering.id, quantity: 1 }],
+    });
+  const encargos = [
+    await confirm("Carrera uno", "3100000010"),
+    await confirm("Carrera dos", "3100000011"),
+  ];
+  const scheduled = await Promise.all(
+    encargos.map(
+      async (row) =>
+        await cocina.encargos.schedule({
+          operationId: crypto.randomUUID(),
+          encargoId: row.id,
+        })
+    )
+  );
+  const statuses = scheduled
+    .map((row) =>
+      row.reservations
+        .map((entry) => entry.status)
+        .filter((status) => status !== "released")
+        .join(",")
+    )
+    .toSorted();
+  expect(statuses).toEqual(["active", "shortage"]);
+  expect(scheduled.map((row) => row.preparation.covered).toSorted()).toEqual([
+    false,
+    true,
+  ]);
+  expect(await admin.inventory.detail({ id: flour.id })).toMatchObject({
+    physicalQuantity: "20.000000",
+    reservedQuantity: "20.000000",
+    availableQuantity: "0.000000",
+  });
+});
+
+test("concurrent retries of one schedule operation reserve once", async () => {
+  const { confirmed, flour } = await confirmRecipe(
+    "Reintento agenda",
+    "2026-10-15"
+  );
+  const input = { operationId: crypto.randomUUID(), encargoId: confirmed.id };
+  const [first, retry] = await Promise.all([
+    cocina.encargos.schedule(input),
+    cocina.encargos.schedule(input),
+  ]);
+  expect(retry).toEqual(first);
+  expect(first.reservations).toHaveLength(1);
+  expect(
+    (await admin.inventory.detail({ id: flour.id })).reservedQuantity
+  ).toBe("20.000000");
+});
+
 test("partial supply stays visibly unallocated and blocks production", async () => {
   const offering = await catalog("Faltante");
   const flour = await item("Harina faltante");
@@ -457,11 +522,8 @@ test("failed scheduling rolls back and the same operation can retry", async () =
   const { confirmed, flour } = await confirmRecipe("Rollback", "2026-10-16");
   const operationId = crypto.randomUUID();
   const input = { operationId, encargoId: confirmed.id };
-  await db.execute(
-    sql`CREATE FUNCTION reject_encargo_reservation() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'injected reservation failure'; END $$`
-  );
-  await db.execute(
-    sql`CREATE TRIGGER reject_encargo_reservation BEFORE INSERT ON stock_reservation FOR EACH ROW EXECUTE FUNCTION reject_encargo_reservation()`
+  await db.run(
+    sql`CREATE TRIGGER reject_encargo_reservation BEFORE INSERT ON stock_reservation BEGIN SELECT RAISE(ABORT, 'injected reservation failure'); END`
   );
   try {
     await expect(cocina.encargos.schedule(input)).rejects.toThrow();
@@ -472,10 +534,7 @@ test("failed scheduling rolls back and the same operation can retry", async () =
       (await admin.inventory.detail({ id: flour.id })).reservedQuantity
     ).toBe("0.000000");
   } finally {
-    await db.execute(
-      sql`DROP TRIGGER reject_encargo_reservation ON stock_reservation`
-    );
-    await db.execute(sql`DROP FUNCTION reject_encargo_reservation()`);
+    await db.run(sql`DROP TRIGGER reject_encargo_reservation`);
   }
   const first = await cocina.encargos.schedule(input);
   const retry = await cocina.encargos.schedule(input);

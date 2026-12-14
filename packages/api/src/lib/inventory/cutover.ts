@@ -25,7 +25,6 @@ import {
   isNull,
   notInArray,
   or,
-  sql,
 } from "drizzle-orm";
 import type { SQL } from "drizzle-orm";
 import { z } from "zod";
@@ -40,9 +39,8 @@ import {
 import type { CutoverTracking } from "./cutover-math";
 import type { OfferingInventoryPolicy } from "./recipes";
 import { offeringPolicy } from "./recipes";
-import type { InventoryTransaction } from "./stock-item";
+import type { InventoryReader, InventoryTransaction } from "./stock-item";
 
-export const CUTOVER_CATALOG_LOCK = "inventory-cutover";
 export const cutoverOperationInput = z.object({
   operationId: z.uuid(),
 });
@@ -92,13 +90,7 @@ function conflict(message: string): never {
   throw new TRPCError({ code: "CONFLICT", message });
 }
 
-export async function lockCutoverCatalog(tx: InventoryTransaction) {
-  await tx.execute(
-    sql`select pg_advisory_xact_lock(hashtextextended(${CUTOVER_CATALOG_LOCK}, 0))`
-  );
-}
-
-async function latestCutoverEvent(tx: InventoryTransaction) {
+async function latestCutoverEvent(tx: InventoryReader) {
   const [event] = await tx
     .select()
     .from(inventoryCutoverEvent)
@@ -125,7 +117,7 @@ export async function cutoverIsFinalized(
 }
 
 async function operationalWritesExist(
-  tx: InventoryTransaction,
+  tx: InventoryReader,
   itemIds: string[],
   since?: Date
 ) {
@@ -172,7 +164,7 @@ async function operationalWritesExist(
 }
 
 async function unresolvedOrdersForProducts(
-  tx: InventoryTransaction,
+  tx: InventoryReader,
   productIds: string[]
 ) {
   if (productIds.length === 0) {
@@ -201,7 +193,7 @@ export async function loadUnresolvedOrders(
   return await unresolvedOrdersForProducts(tx, [productId]);
 }
 
-async function ingredientItemIds(tx: InventoryTransaction) {
+async function ingredientItemIds(tx: InventoryReader) {
   const rows = await tx
     .select({ itemId: recipeRevisionComponent.itemId })
     .from(recipe)
@@ -213,7 +205,7 @@ async function ingredientItemIds(tx: InventoryTransaction) {
   return new Set(rows.map((row) => row.itemId));
 }
 
-async function buildReview(tx: InventoryTransaction): Promise<CutoverReview> {
+async function buildReview(tx: InventoryReader): Promise<CutoverReview> {
   const products = await tx.select().from(product);
   const mappings = await tx.select().from(productStockMapping);
   const items = await tx.select().from(stockItem);
@@ -337,13 +329,7 @@ async function buildReview(tx: InventoryTransaction): Promise<CutoverReview> {
 }
 
 export async function cutoverReview() {
-  return await db.transaction(
-    async (tx) => {
-      await lockCutoverCatalog(tx);
-      return await buildReview(tx);
-    },
-    { isolationLevel: "repeatable read" }
-  );
+  return await buildReview(db);
 }
 
 async function replayCutover(
@@ -371,7 +357,6 @@ export async function finalizeCutover(
 ) {
   const payload = JSON.stringify({ kind: "finalize" });
   return await db.transaction(async (tx) => {
-    await lockCutoverCatalog(tx);
     const replayed = await replayCutover(
       tx,
       input.operationId,
@@ -423,7 +408,6 @@ export async function rollbackCutover(
 ) {
   const payload = JSON.stringify({ kind: "rollback" });
   return await db.transaction(async (tx) => {
-    await lockCutoverCatalog(tx);
     const replayed = await replayCutover(
       tx,
       input.operationId,
@@ -469,18 +453,13 @@ export async function rollbackDirectStock(
   input: z.infer<typeof rollbackMappingInput>
 ) {
   return await db.transaction(async (tx) => {
-    await tx.execute(
-      sql`select pg_advisory_xact_lock(hashtextextended(${input.operationId}, 0))`
-    );
-    await lockCutoverCatalog(tx);
     if (await cutoverIsFinalized(tx)) {
       conflict("El corte cerrado no permite deshacer una vinculación");
     }
     const [mapping] = await tx
       .select()
       .from(productStockMapping)
-      .where(eq(productStockMapping.productId, input.productId))
-      .for("update");
+      .where(eq(productStockMapping.productId, input.productId));
     if (!mapping) {
       throw new TRPCError({
         code: "NOT_FOUND",

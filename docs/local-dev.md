@@ -1,30 +1,21 @@
-# Desarrollo local (Supabase local)
+# Desarrollo local (turso dev)
 
 ## Requisitos
 
-Docker en ejecución y Supabase CLI (`supabase --version`).
+Turso CLI (`turso --version`), que incluye el servidor local `sqld`. No hace falta Docker ni iniciar sesión en Turso.
 
 ## Encender
 
 ```bash
-# 1. Levantar la pila local (primera vez descarga imágenes, tarda minutos)
-cd packages/db && supabase start
+# 1. Base de datos local en http://127.0.0.1:8080, guardada en ./local.db (ignorada por git).
+#    Déjala corriendo en su propia terminal.
+turso dev --db-file local.db
 
 # 2. Apuntar la app a local (crea apps/web/.env si no existe)
 cp apps/web/.env.example apps/web/.env
 
-# 3. Aplicar schema (solo la primera vez o tras `supabase db reset`)
-bun run db:push
-DATABASE_URL="postgresql://postgres:postgres@127.0.0.1:54322/postgres" bun -e "
-import { Client } from 'pg';
-import { readFileSync } from 'fs';
-const c = new Client({ connectionString: process.env.DATABASE_URL });
-await c.connect();
-for (const f of ['src/migrations/0001_admin_plugin.sql','src/migrations/0005_cash_shifts.sql','src/migrations/0010_stock_corrections.sql']) {
-  await c.query(readFileSync(f,'utf8').replaceAll('--> statement-breakpoint',';'));
-}
-await c.end();
-"
+# 3. Aplicar las migraciones (primera vez y tras cada migración nueva)
+bun run db:migrate
 
 # 4. Usuarios de prueba
 bun -F @alina/db seed:users
@@ -37,12 +28,12 @@ Listo cuando `GET http://localhost:3001/login` responde 200. Usuarios y password
 
 ## Servicios locales
 
-| Servicio | URL                                                     |
-| -------- | ------------------------------------------------------- |
-| App      | http://localhost:3001                                   |
-| API      | http://127.0.0.1:54321                                  |
-| Studio   | http://127.0.0.1:54323                                  |
-| DB       | postgresql://postgres:postgres@127.0.0.1:54322/postgres |
+| Servicio | URL                   |
+| -------- | --------------------- |
+| App      | http://localhost:3001 |
+| DB       | http://127.0.0.1:8080 |
+
+`bun run db:studio` abre Drizzle Studio sobre la DB de `apps/web/.env`.
 
 ## Cambiar entre nube y local
 
@@ -54,16 +45,28 @@ cp apps/web/.env.cloud.bak apps/web/.env    # volver a nube
 cp apps/web/.env.example apps/web/.env      # volver a local
 ```
 
-## Apagar
+## Producción (Turso Cloud)
+
+La app en Vercel lee `TURSO_DATABASE_URL` (`libsql://…turso.io`) y `TURSO_AUTH_TOKEN` (token de la base de datos); en local el token se deja vacío. Para aplicar migraciones a la nube, pasa ambas variables solo a ese comando (ganan sobre `apps/web/.env`):
 
 ```bash
-supabase stop   # desde packages/db; detiene los contenedores
+TURSO_DATABASE_URL=libsql://… TURSO_AUTH_TOKEN=… bun -F @alina/db db:migrate
 ```
+
+No corras `seed:users` ni E2E contra la nube: borran pedidos.
+
+## Apagar
+
+Ctrl+C en la terminal de `turso dev`. Los datos quedan en `local.db`; bórralo (`rm local.db*`) para empezar de cero y repite los pasos 3 y 4.
+
+## Pruebas
+
+- `bun -F @alina/api test:integration` crea una DB `file:` temporal, aplica las migraciones y la borra al terminar. No usa `apps/web/.env`.
+- `bun packages/api/integration/run.ts --e2e` levanta su propio `turso dev` con una DB temporal y la app en el puerto 3104.
 
 ## Gotchas
 
-- Las pantallas en vivo (cocina, caja, mesera, admin) se refrescan por sondeo cada ~5 s; no dependen de Supabase Realtime.
-- `0010_stock_corrections.sql` instala los triggers de versión del inventario. Aplícalo después de `db:push`: los conteos necesitan estos triggers para detectar operaciones intermedias, aunque la cantidad final vuelva a ser la misma.
-- `0002_add_payment_method.sql` falla si el schema ya trae la columna (`db:push` la crea); por eso el paso 3 no la corre.
+- Las pantallas en vivo (cocina, caja, mesera, admin) se refrescan por sondeo cada ~5 s.
 - Si `bun dev` levanta en otro puerto (3002, 3003…), un servidor viejo sigue ocupando el 3001: mátalo (`lsof -ti:3001 | xargs kill -9`) y reintenta.
+- Si `turso dev` falla con "address already in use", otro proceso ocupa el 8080: usa `--port` y ajusta `TURSO_DATABASE_URL`.
 - `seed:users` y `global-setup.ts` borran pedidos: nunca los apuntes a una DB compartida (ver Safety Notes en `AGENTS.md`).

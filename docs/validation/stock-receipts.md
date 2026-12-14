@@ -1,13 +1,13 @@
 # Stock receipt acceptance
 
-Scope: [issue #5](https://github.com/yersonargotev/alina/issues/5), governed by the [unified inventory specification](../specs/unified-inventory.md). The public validation boundary is the application tRPC procedures against disposable PostgreSQL, plus the operator-facing browser flow.
+Scope: [issue #5](https://github.com/yersonargotev/alina/issues/5), governed by the [unified inventory specification](../specs/unified-inventory.md). The public validation boundary is the application tRPC procedures against a disposable libSQL database, plus the operator-facing browser flow.
 
 | Acceptance | Implementation and observable proof |
 | --- | --- |
 | Physical stock identity, canonical units, increments, purchase packs and alert configuration | Inventory create/update procedures and administrative setup form; independent of sellable product counters. |
 | Preserve receipt facts and decimal quantities | Receipt procedure and history retain entered quantity, selected unit/factor, canonical quantity, costs, source, actor, dates and lot splits. Fractional round-trip assertions use decimal strings. |
 | Exact quantity and valuation contracts | Reject invalid precision, range, increment and conversion before posting. Quantities use `NUMERIC(20,6)` and values use `NUMERIC(28,10)` in currency minor units. |
-| Atomic balances, movements and moving average | Real PostgreSQL procedure tests exercise changing costs, incomplete pools, injected failure and concurrent receipts. |
+| Atomic balances, movements and moving average | Real procedure tests on a disposable libSQL database exercise changing costs, incomplete pools, injected failure and concurrent receipts. |
 | Historical costs and role isolation | Admin history exposes purchase costs; operational queries expose quantities/dates. Permission tests cover each existing operational role. |
 | Availability, low stock and expiry | Separate physical, eligible available, expired and unknown-eligibility quantities; configurable expiry lead time and explicit last-eligible-day convention. |
 | Shared inventory authority | New stock has no legacy product-counter writer. The balance/operation boundary is the future integration point for reservations and removals. |
@@ -16,7 +16,7 @@ Scope: [issue #5](https://github.com/yersonargotev/alina/issues/5), governed by 
 
 ## Repeatable validation
 
-`bun -F @alina/api test:integration` creates and verifies a dedicated disposable PostgreSQL container before schema setup and tests, then removes that container. It does not load the ordinary application database environment.
+`bun -F @alina/api test:integration` creates a temporary libSQL `file:` database, applies the generated migrations, runs the suites, then removes it. It does not load the ordinary application database environment.
 
 `bun packages/api/integration/run.ts --e2e` runs the browser suite against its own disposable database and local web server. For interactive verification use `bun packages/api/integration/run.ts --serve`, then visit `http://localhost:3104`. Stop that process after verification to clean up its owned server and database.
 

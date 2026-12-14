@@ -26,8 +26,10 @@ const closeShiftInput = z.object({
  * paid_at column existed (backfilled by migration 0005).
  * Encargo collections are attributed separately via cash_shift_id.
  */
-async function paidOrdersSince(since: Date) {
-  return await db.query.order.findMany({
+type ShiftReader = Pick<typeof db, "query">;
+
+async function paidOrdersSince(reader: ShiftReader, since: Date) {
+  return await reader.query.order.findMany({
     where: and(
       eq(order.status, "paid"),
       eq(order.kind, "table"),
@@ -40,57 +42,62 @@ async function paidOrdersSince(since: Date) {
   });
 }
 
-async function encargoPaymentsForShift(shiftId: string) {
-  return await db.query.encargoPayment.findMany({
+async function encargoPaymentsForShift(reader: ShiftReader, shiftId: string) {
+  return await reader.query.encargoPayment.findMany({
     where: eq(encargoPayment.cashShiftId, shiftId),
   });
 }
 
-async function shiftSummary(shift: {
-  id: string;
-  openedAt: Date;
-  openingCash: number;
-}) {
-  const [paidOrders, encargoEvents] = await Promise.all([
-    paidOrdersSince(shift.openedAt),
-    encargoPaymentsForShift(shift.id),
-  ]);
+async function shiftSummary(
+  reader: ShiftReader,
+  shift: {
+    id: string;
+    openedAt: Date;
+    openingCash: number;
+  }
+) {
+  const paidOrders = await paidOrdersSince(reader, shift.openedAt);
+  const encargoEvents = await encargoPaymentsForShift(reader, shift.id);
   return summarizeShiftPayments(paidOrders, shift.openingCash, encargoEvents);
 }
 
 export const cashShiftsRouter = router({
   /** Open a new shift. Only one shift may be open at a time. */
-  open: cajaProcedure.input(openShiftInput).mutation(async ({ ctx, input }) => {
-    const existing = await db.query.cashShift.findFirst({
-      where: eq(cashShift.status, "open"),
-    });
+  open: cajaProcedure.input(openShiftInput).mutation(
+    async ({ ctx, input }) =>
+      // The write transaction serializes concurrent opens (ADR 0006).
+      await db.transaction(async (tx) => {
+        const existing = await tx.query.cashShift.findFirst({
+          where: eq(cashShift.status, "open"),
+        });
 
-    if (existing) {
-      throw new TRPCError({
-        code: "BAD_REQUEST",
-        message: "Ya hay un turno de caja abierto",
-      });
-    }
+        if (existing) {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: "Ya hay un turno de caja abierto",
+          });
+        }
 
-    const [created] = await db
-      .insert(cashShift)
-      .values({
-        status: "open",
-        openedById: ctx.session.user.id,
-        openingCash: input.openingCash,
-        notes: input.notes,
+        const [created] = await tx
+          .insert(cashShift)
+          .values({
+            status: "open",
+            openedById: ctx.session.user.id,
+            openingCash: input.openingCash,
+            notes: input.notes,
+          })
+          .returning();
+
+        if (!created) {
+          throw new TRPCError({
+            code: "INTERNAL_SERVER_ERROR",
+            message: "No se pudo abrir el turno",
+          });
+        }
+
+        return created;
       })
-      .returning();
-
-    if (!created) {
-      throw new TRPCError({
-        code: "INTERNAL_SERVER_ERROR",
-        message: "No se pudo abrir el turno",
-      });
-    }
-
-    return created;
-  }),
+  ),
 
   /** Current open shift with a live payment summary, or null. */
   getCurrent: cajaProcedure.query(async () => {
@@ -103,59 +110,61 @@ export const cashShiftsRouter = router({
       return null;
     }
 
-    const summary = await shiftSummary(shift);
+    const summary = await shiftSummary(db, shift);
 
     return { shift, summary };
   }),
 
   /** Close the open shift with the counted cash (conteo). */
-  close: cajaProcedure
-    .input(closeShiftInput)
-    .mutation(async ({ ctx, input }) => {
-      const shift = await db.query.cashShift.findFirst({
-        where: eq(cashShift.status, "open"),
-      });
-
-      if (!shift) {
-        throw new TRPCError({
-          code: "BAD_REQUEST",
-          message: "No hay un turno de caja abierto",
+  close: cajaProcedure.input(closeShiftInput).mutation(
+    async ({ ctx, input }) =>
+      // The write transaction keeps the snapshot and the close atomic.
+      await db.transaction(async (tx) => {
+        const shift = await tx.query.cashShift.findFirst({
+          where: eq(cashShift.status, "open"),
         });
-      }
 
-      const summary = await shiftSummary(shift);
-      const { difference, kind } = describeDifference(
-        input.closingCash,
-        summary.expectedCash
-      );
+        if (!shift) {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: "No hay un turno de caja abierto",
+          });
+        }
 
-      const [closed] = await db
-        .update(cashShift)
-        .set({
-          status: "closed",
-          closedAt: new Date(),
-          closedById: ctx.session.user.id,
-          expectedCash: summary.expectedCash,
-          closingCash: input.closingCash,
-          cashSales: summary.cashSales,
-          cardSales: summary.cardSales,
-          transferSales: summary.transferSales,
-          otherSales: summary.otherSales,
-          orderCount: summary.orderCount,
-          notes: input.notes ?? shift.notes,
-        })
-        .where(eq(cashShift.id, shift.id))
-        .returning();
+        const summary = await shiftSummary(tx, shift);
+        const { difference, kind } = describeDifference(
+          input.closingCash,
+          summary.expectedCash
+        );
 
-      if (!closed) {
-        throw new TRPCError({
-          code: "INTERNAL_SERVER_ERROR",
-          message: "No se pudo cerrar el turno",
-        });
-      }
+        const [closed] = await tx
+          .update(cashShift)
+          .set({
+            status: "closed",
+            closedAt: new Date(),
+            closedById: ctx.session.user.id,
+            expectedCash: summary.expectedCash,
+            closingCash: input.closingCash,
+            cashSales: summary.cashSales,
+            cardSales: summary.cardSales,
+            transferSales: summary.transferSales,
+            otherSales: summary.otherSales,
+            orderCount: summary.orderCount,
+            notes: input.notes ?? shift.notes,
+          })
+          .where(eq(cashShift.id, shift.id))
+          .returning();
 
-      return { shift: closed, summary, difference, kind };
-    }),
+        if (!closed) {
+          throw new TRPCError({
+            code: "INTERNAL_SERVER_ERROR",
+            message: "No se pudo cerrar el turno",
+          });
+        }
+
+        return { shift: closed, summary, difference, kind };
+      })
+  ),
 
   /** Closed shifts, newest first, with their counted difference. */
   getHistory: cajaProcedure

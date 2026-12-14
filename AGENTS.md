@@ -166,15 +166,15 @@ bun -F web test:e2e:report
 
 ### Safety Notes
 
-- `bun -F @alina/db seed:users` is DESTRUCTIVE: it truncates `order_item_modifier`, `order_item`, and `order` before recreating the 4 test users.
+- `bun -F @alina/db seed:users` is DESTRUCTIVE: it deletes every order and every row that depends on one before recreating the 4 test users.
 - `apps/web/e2e/global-setup.ts` is also destructive for transactional order data before each Playwright run.
 - Never point these commands at a shared or production database.
 
 ---
 
-## Local Supabase
+## Local database
 
-Local stack setup, cloud↔local `.env` switch, and shutdown live in `docs/local-dev.md`. Reach for it when starting the local stack, changing which database `.env` points to, or after `supabase db reset`.
+Local stack setup (`turso dev`), cloud↔local `.env` switch, and shutdown live in `docs/local-dev.md`. Reach for it when starting the local stack, changing which database `.env` points to, or resetting the local database.
 
 ## Agent skills
 

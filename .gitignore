@@ -59,5 +59,6 @@ tmp
 temp
 .vercel
 .env.vercel.production
+/local.db*
 packages/db/supabase/.temp
 packages/db/supabase/supabase/.temp

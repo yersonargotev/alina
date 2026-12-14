@@ -16,6 +16,6 @@ Scope: [issue #21](https://github.com/yersonargotev/alina/issues/21), governed b
 
 ## Repeatable validation
 
-`bun -F @alina/api test:integration` creates and verifies a dedicated disposable PostgreSQL container, applies `0022_inventory_cutover.sql` twice from empty inventory tables, then removes the container.
+`bun -F @alina/api test:integration` creates a temporary libSQL `file:` database, applies the generated migrations (the cutover schema is part of the baseline), runs the cutover suites, then removes the database.
 
 `bun packages/api/integration/run.ts --e2e` runs the browser suite against its own disposable database. Apply production cutover only under separate operational authorization.

@@ -2,6 +2,7 @@ import { db } from "@alina/db";
 import * as schema from "@alina/db/schema/auth";
 import { env } from "@alina/env/server";
 import { betterAuth } from "better-auth";
+import type { BetterAuthOptions } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { APIError, createAuthMiddleware } from "better-auth/api";
 import { admin } from "better-auth/plugins";
@@ -18,12 +19,15 @@ const trustedOrigins = getBetterAuthTrustedOrigins(
   env.BETTER_AUTH_TRUSTED_ORIGINS
 );
 
-export const auth = betterAuth({
+export const authOptions = {
   database: drizzleAdapter(db, {
-    provider: "pg",
-
+    provider: "sqlite",
     schema,
   }),
+  rateLimit: {
+    // Counters live in the database so the limit holds across instances.
+    storage: "database",
+  },
   trustedOrigins,
   emailAndPassword: {
     enabled: true,
@@ -82,4 +86,6 @@ export const auth = betterAuth({
       defaultRole: "mesera",
     }),
   ],
-});
+} satisfies BetterAuthOptions;
+
+export const auth = betterAuth(authOptions);

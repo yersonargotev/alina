@@ -230,11 +230,8 @@ test("failed history writes roll back the catalog price and concurrent edits for
     priceDelta: 50,
   });
   // Fault injection only in the disposable database; assertions remain at public procedures.
-  await db.execute(
-    sql`CREATE FUNCTION reject_price_history() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'injected history failure'; END $$`
-  );
-  await db.execute(
-    sql`CREATE TRIGGER reject_history BEFORE INSERT ON price_history FOR EACH ROW EXECUTE FUNCTION reject_price_history()`
+  await db.run(
+    sql`CREATE TRIGGER reject_history BEFORE INSERT ON price_history BEGIN SELECT RAISE(ABORT, 'injected history failure'); END`
   );
   try {
     await expect(
@@ -263,8 +260,7 @@ test("failed history writes roll back the catalog price and concurrent edits for
       await admin.products.priceHistory({ productId: product.id })
     ).toHaveLength(2);
   } finally {
-    await db.execute(sql`DROP TRIGGER reject_history ON price_history`);
-    await db.execute(sql`DROP FUNCTION reject_price_history()`);
+    await db.run(sql`DROP TRIGGER reject_history`);
   }
   await Promise.all([
     admin.products.update({
@@ -426,53 +422,30 @@ test("new catalog entries record their known initial price without inventing an 
   });
 });
 
-test("rollout records only known legacy prices and is safe to apply twice", async () => {
-  const { readFile } = await import("node:fs/promises");
-  const { product, modifierGroup, modifier } = await import("@alina/db/schema");
-  const { sql } = await import("drizzle-orm");
-  const category = required(await admin.categories.create({ name: "Rollout" }));
-  const legacyProduct = required(
-    (
-      await db
-        .insert(product)
-        .values({
-          name: "Legacy offering",
-          categoryId: category.id,
-          price: 425,
-        })
-        .returning()
-    )[0]
+test("rapid price edits list newest first even within one millisecond", async () => {
+  const category = required(
+    await admin.categories.create({ name: "Rapid edits" })
   );
-  const group = required(
-    (
-      await db
-        .insert(modifierGroup)
-        .values({ productId: legacyProduct.id, name: "Legacy options" })
-        .returning()
-    )[0]
+  const product = required(
+    await admin.products.create({
+      name: "Rapid coffee",
+      price: 100,
+      categoryId: category.id,
+    })
   );
+  const prices = [200, 300, 400, 500, 600];
+  for (const price of prices) {
+    await admin.products.update({ id: product.id, price });
+  }
+  // Millisecond timestamps can tie on SQLite; make every entry tie.
+  const { priceHistory } = await import("@alina/db/schema/price-history");
+  const { eq } = await import("drizzle-orm");
   await db
-    .insert(modifier)
-    .values({ groupId: group.id, name: "Legacy extra", priceDelta: 75 });
-  const migration = await readFile(
-    new URL(
-      "../../db/src/migrations/0006_catalog_price_history.sql",
-      import.meta.url
-    ),
-    "utf-8"
-  );
-  await db.execute(sql.raw(migration));
-  await db.execute(sql.raw(migration));
-  const history = await admin.products.priceHistory({
-    productId: legacyProduct.id,
-  });
-  expect(history).toHaveLength(2);
-  expect(
-    history.map((entry) => entry.newAmount).toSorted((a, b) => a - b)
-  ).toEqual([75, 425]);
-  expect(
-    history.every(
-      (entry) => entry.previousAmount === null && entry.actorId === null
-    )
-  ).toBe(true);
+    .update(priceHistory)
+    .set({ recordedAt: new Date("2031-01-01T12:00:00Z") })
+    .where(eq(priceHistory.productId, product.id));
+  const history = await admin.products.priceHistory({ productId: product.id });
+  expect(history.map((entry) => entry.newAmount)).toEqual([
+    600, 500, 400, 300, 200, 100,
+  ]);
 });
