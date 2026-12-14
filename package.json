@@ -18,7 +18,7 @@
       "react-dom": "^19.3.1",
       "react-is": "^19.3.1",
       "sonner": "^2.0.5",
-      "tailwindcss": "^4.1.18",
+      "tailwindcss": "^4.3.5",
       "@trpc/client": "^11.36.15",
       "@trpc/tanstack-react-query": "^11.36.15",
       "@types/react": "^19.3.3",
