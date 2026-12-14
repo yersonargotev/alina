@@ -10,23 +10,20 @@ function KitchenOrderCardSkeleton() {
   return (
     <div
       aria-hidden="true"
-      className="ring-foreground/10 flex flex-col gap-3 p-4 ring-1"
+      className="bg-card ring-border rounded-surface flex flex-col shadow-sm ring-1"
     >
-      <div className="flex items-center justify-between">
-        <Skeleton className="h-5 w-24" />
-        <Skeleton className="h-4 w-16" />
+      <div className="flex items-start justify-between gap-3 p-4 pb-3">
+        <div className="flex flex-col gap-2">
+          <Skeleton className="h-7 w-28" />
+          <Skeleton className="h-4 w-32" />
+        </div>
+        <Skeleton className="h-5 w-16" />
       </div>
-      <Skeleton className="h-3 w-32" />
-      <div className="border-t pt-3">
-        <div className="space-y-2">
-          <div className="flex items-center justify-between">
-            <Skeleton className="h-4 w-40" />
-            <Skeleton className="h-8 w-20" />
-          </div>
-          <div className="flex items-center justify-between">
-            <Skeleton className="h-4 w-36" />
-            <Skeleton className="h-8 w-20" />
-          </div>
+      <div className="border-border flex flex-col gap-3 border-t p-4">
+        <Skeleton className="h-6 w-40" />
+        <div className="flex items-center justify-between">
+          <Skeleton className="rounded-control h-6 w-20" />
+          <Skeleton className="rounded-control h-12 w-32" />
         </div>
       </div>
     </div>
@@ -34,43 +31,46 @@ function KitchenOrderCardSkeleton() {
 }
 
 /**
- * Skeleton composition for the kitchen board.
- * 3 columns on lg+ (pending/preparing/ready), single stacked column on mobile.
+ * Skeleton composition for the kitchen board: three lanes on lg+
+ * (pending/preparing/ready), status pills over a single lane below that.
  */
 function KitchenBoardSkeleton({
   className,
   ordersPerColumn = 3,
 }: KitchenBoardSkeletonProps) {
-  const columns = [
-    { label: "w-28", bg: "bg-warning-soft/50", headerBg: "bg-warning-soft" },
-    { label: "w-36", bg: "bg-info-soft/50", headerBg: "bg-info-soft" },
-    { label: "w-20", bg: "bg-success-soft/50", headerBg: "bg-success-soft" },
-  ];
+  const lanes = ["w-32", "w-32", "w-24"];
 
   return (
-    <div
-      aria-busy="true"
-      className={cn("grid h-full grid-cols-1 gap-0 lg:grid-cols-3", className)}
-    >
-      {columns.map((col, colIndex) => (
-        <div
-          className={cn("flex flex-col border-r", col.bg)}
-          key={`skeleton-col-${String(colIndex)}`}
-        >
+    <div aria-busy="true" className={cn("flex flex-col gap-4", className)}>
+      <div aria-hidden="true" className="flex gap-2 lg:hidden">
+        {lanes.map((width, laneIndex) => (
+          <Skeleton
+            className={cn("rounded-control h-11", width)}
+            key={`skeleton-pill-${String(laneIndex)}`}
+          />
+        ))}
+      </div>
+      <div className="grid gap-6 lg:grid-cols-3 lg:items-start">
+        {lanes.map((width, laneIndex) => (
           <div
-            className={cn("sticky top-0 z-10 border-b px-4 py-3", col.headerBg)}
+            className={cn(
+              "flex-col gap-3",
+              laneIndex === 0 ? "flex" : "hidden lg:flex"
+            )}
+            key={`skeleton-lane-${String(laneIndex)}`}
           >
-            <Skeleton aria-hidden="true" className={cn("h-6", col.label)} />
-          </div>
-          <div className="flex-1 space-y-3 p-3">
+            <Skeleton
+              aria-hidden="true"
+              className={cn("hidden h-7 lg:block", width)}
+            />
             {Array.from({ length: ordersPerColumn }, (_, i) => (
               <KitchenOrderCardSkeleton
-                key={`skeleton-order-${String(colIndex)}-${String(i)}`}
+                key={`skeleton-order-${String(laneIndex)}-${String(i)}`}
               />
             ))}
           </div>
-        </div>
-      ))}
+        ))}
+      </div>
     </div>
   );
 }

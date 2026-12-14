@@ -15,20 +15,23 @@ test.use({ storageState: authStatePath("cocina") });
 
 test("cocina marks a pending item as ready", async ({ page }) => {
   const catalog = await loadCatalog();
+  const notes = `Cocina ${Date.now()}`;
   const { orderId } = await seedOrder({
+    notes,
     preparationStatus: "pending",
     status: "pending",
   });
 
   await page.goto("/cocina");
 
-  const orderCard = page
-    .locator("[data-slot='card']")
-    .filter({ hasText: catalog.productName })
-    .last();
+  // The item note tells this ticket apart; it follows the order across lanes
+  const orderCard = page.getByRole("article").filter({ hasText: notes });
 
   await expect(orderCard).toBeVisible();
-  await expect(orderCard.getByText(catalog.tableLabel)).toBeVisible();
+  await expect(orderCard.getByText(catalog.productName)).toBeVisible();
+  await expect(
+    orderCard.getByRole("heading", { name: catalog.tableLabel })
+  ).toBeVisible();
 
   await orderCard.getByRole("button", { name: "Preparar" }).click();
   await expect.poll(() => countItemsWithStatus(orderId, "preparing")).toBe(1);
