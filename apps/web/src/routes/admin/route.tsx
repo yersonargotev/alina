@@ -36,6 +36,7 @@ import { ThemeToggle } from "@/components/theme-toggle";
 import { authClient } from "@/lib/auth-client";
 import { createRoleGuard } from "@/lib/role-guard";
 import { getPrivatePageHead } from "@/lib/seo";
+import { useOrderNotifications } from "@/utils/use-order-notifications";
 
 export const Route = createFileRoute("/admin")({
   head: () => getPrivatePageHead("Administracion", "/admin"),
@@ -92,6 +93,7 @@ function handleLogout() {
 function AdminLayout() {
   const { session } = Route.useRouteContext();
   useRealtimeConnection();
+  useOrderNotifications({ role: "admin", userId: session.user.id });
   const [sheetOpen, setSheetOpen] = useState(false);
   const matches = useMatches();
 

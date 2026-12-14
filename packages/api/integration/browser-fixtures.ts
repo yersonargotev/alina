@@ -50,6 +50,8 @@ for (const role of ["admin", "mesera", "cocina", "caja"] as const) {
     number: 1,
     label: "Verificación",
   });
+  // The default notification settings a store starts with
+  await caller.notificationConfig.resetDefaults();
   if (process.env.ALINA_BROWSER_MODE === "e2e") {
     continue;
   }

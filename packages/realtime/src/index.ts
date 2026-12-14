@@ -4,6 +4,7 @@ export {
   useRealtimeProvider,
 } from "./hooks/provider";
 export {
+  useOrderEvents,
   useRealtimeConnection,
   useRealtimeStatus,
   useRealtimeTopic,
