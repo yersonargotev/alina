@@ -28,17 +28,23 @@ const openAs = async (browser: Browser, role: Role, path: string) => {
 };
 
 /** The admin's live orders once loaded, whether or not there are any */
+const adminOrdersTable = (page: Page) =>
+  page.getByRole("table", { name: "Órdenes activas" });
+
 const adminOrdersLoaded = (page: Page) =>
   expect(
-    page
-      .getByRole("heading", { name: /^Pendientes/ })
-      .or(page.getByText("No hay órdenes activas en este momento"))
+    adminOrdersTable(page).or(
+      page
+        .getByText("No hay órdenes activas en este momento")
+        .filter({ visible: true })
+    )
   ).toBeVisible();
 
+/** Desktop rows; the Productos column shows at the e2e viewport (xl) */
 const ordersFor = (page: Page, catalog: Catalog) =>
-  page
-    .locator("[data-slot='card']")
-    .filter({ hasText: catalog.productName, visible: true });
+  adminOrdersTable(page)
+    .getByRole("row")
+    .filter({ hasText: catalog.productName });
 
 const createOrderAsMesera = async (browser: Browser, catalog: Catalog) => {
   const page = await openAs(

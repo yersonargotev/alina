@@ -48,22 +48,10 @@ const ORDERS: AdminLiveOrder[] = [
   },
 ];
 
-const noop = () => {
-  // noop for render-only tests
-};
-
 describe("AdminOrdersView", () => {
   it("renders loading state", () => {
     const html = renderToStaticMarkup(
-      <AdminOrdersView
-        isLoading
-        onTableFilterChange={noop}
-        onWaitressFilterChange={noop}
-        orders={[]}
-        showBackLink={false}
-        tableFilter=""
-        waitressFilter=""
-      />
+      <AdminOrdersView isLoading orders={[]} />
     );
 
     expect(html).toContain("animate-pulse");
@@ -71,15 +59,7 @@ describe("AdminOrdersView", () => {
 
   it("renders explicit empty state when there are no active orders", () => {
     const html = renderToStaticMarkup(
-      <AdminOrdersView
-        isLoading={false}
-        onTableFilterChange={noop}
-        onWaitressFilterChange={noop}
-        orders={[]}
-        showBackLink={false}
-        tableFilter=""
-        waitressFilter=""
-      />
+      <AdminOrdersView isLoading={false} orders={[]} />
     );
 
     expect(html).toContain("No hay órdenes activas en este momento");
@@ -87,42 +67,23 @@ describe("AdminOrdersView", () => {
 
   it("renders grouped counts and order details", () => {
     const html = renderToStaticMarkup(
-      <AdminOrdersView
-        isLoading={false}
-        onTableFilterChange={noop}
-        onWaitressFilterChange={noop}
-        orders={ORDERS}
-        showBackLink={false}
-        tableFilter=""
-        waitressFilter=""
-      />
+      <AdminOrdersView isLoading={false} orders={ORDERS} />
     );
 
-    expect(html).toContain("Pendientes (1)");
-    expect(html).toContain("En preparación (0)");
-    expect(html).toContain("Parcialmente listas (0)");
-    expect(html).toContain("Listas (1)");
-    expect(html).toContain("Entrega parcial (0)");
-    expect(html).toContain("Entregadas (0)");
+    for (const [label, count] of [
+      ["Todas", 2],
+      ["Pendientes", 1],
+      ["Listas", 1],
+    ] as const) {
+      expect(html).toMatch(new RegExp(`${label}<span[^>]*>${count}</span>`));
+    }
+    // Statuses without orders get no pill
+    expect(html).not.toContain("En preparación");
     expect(html).toContain("Terraza 7");
     expect(html).toContain("Mesa 3");
-    expect(html).toContain("Mesera: Ana");
-    expect(html).toContain("Mesera: Laura");
-  });
-
-  it("renders filtered empty state when filters exclude all orders", () => {
-    const html = renderToStaticMarkup(
-      <AdminOrdersView
-        isLoading={false}
-        onTableFilterChange={noop}
-        onWaitressFilterChange={noop}
-        orders={ORDERS}
-        showBackLink={false}
-        tableFilter="vip"
-        waitressFilter="sofia"
-      />
-    );
-
-    expect(html).toContain("No hay órdenes que coincidan con los filtros");
+    expect(html).toContain("Ana");
+    expect(html).toContain("Laura");
+    expect(html).toContain("1× Capuccino");
+    expect(html).toContain("2 de 2");
   });
 });
