@@ -15,7 +15,7 @@ import { offeringPolicy } from "./recipes";
 import type { InventoryTransaction } from "./stock-item";
 
 export const mappingInput = z.object({
-  productId: z.string().uuid(),
+  productId: z.uuid(),
   itemId: z.string(),
   quantityPerUnit: quantityInput.refine(
     (value) => new Exact(value).gt(0),

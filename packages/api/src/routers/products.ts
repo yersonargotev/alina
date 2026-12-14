@@ -31,7 +31,7 @@ import { adminProcedure, anyRoleProcedure } from "../middleware/rbac";
 
 export const productsRouter = router({
   priceHistory: adminProcedure
-    .input(z.object({ productId: z.string().uuid() }))
+    .input(z.object({ productId: z.uuid() }))
     .query(
       async ({ input }) =>
         await db
@@ -45,7 +45,7 @@ export const productsRouter = router({
     .input(
       z
         .object({
-          categoryId: z.string().uuid().optional(),
+          categoryId: z.uuid().optional(),
           onlyAvailable: z.boolean().default(true),
         })
         .optional()
@@ -155,8 +155,8 @@ export const productsRouter = router({
         name: z.string().min(1).max(100),
         description: z.string().optional(),
         price: z.number().int().positive(),
-        categoryId: z.string().uuid(),
-        image: z.string().url().optional(),
+        categoryId: z.uuid(),
+        image: z.url().optional(),
         sortOrder: z.number().int().min(0).optional(),
         fulfillmentMode: z
           .enum(["kitchen_required", "ready_to_serve"])
@@ -214,13 +214,13 @@ export const productsRouter = router({
     .meta({ changes: ["product"] })
     .input(
       z.object({
-        id: z.string().uuid(),
+        id: z.uuid(),
         name: z.string().min(1).max(100).optional(),
         description: z.string().optional(),
         price: z.number().int().positive().optional(),
         reason: z.string().trim().min(1).max(500).optional(),
-        categoryId: z.string().uuid().optional(),
-        image: z.string().url().optional(),
+        categoryId: z.uuid().optional(),
+        image: z.url().optional(),
         sortOrder: z.number().int().min(0).optional(),
         fulfillmentMode: z
           .enum(["kitchen_required", "ready_to_serve"])
@@ -278,7 +278,7 @@ export const productsRouter = router({
   /** Toggle product availability (admin only) */
   toggleAvailability: adminProcedure
     .meta({ changes: ["product"] })
-    .input(z.object({ id: z.string().uuid() }))
+    .input(z.object({ id: z.uuid() }))
     .mutation(
       async ({ input }) =>
         // Read and flip in one write transaction so toggles never get lost.
@@ -309,7 +309,7 @@ export const productsRouter = router({
     .meta({ changes: ["product"] })
     .input(
       z.object({
-        id: z.string().uuid(),
+        id: z.uuid(),
         stockCount: z.number().int().min(0),
         lowStockThreshold: z.number().int().min(0).optional(),
       })
@@ -377,7 +377,7 @@ export const productsRouter = router({
     .meta({ changes: ["product"] })
     .input(
       z.object({
-        productId: z.string().uuid(),
+        productId: z.uuid(),
         name: z.string().min(1).max(100),
         minSelect: z.number().int().min(0).default(0),
         maxSelect: z.number().int().min(1).default(1),
@@ -415,7 +415,7 @@ export const productsRouter = router({
     .meta({ changes: ["product"] })
     .input(
       z.object({
-        id: z.string().uuid(),
+        id: z.uuid(),
         name: z.string().min(1).max(100).optional(),
         minSelect: z.number().int().min(0).optional(),
         maxSelect: z.number().int().min(1).optional(),
@@ -449,7 +449,7 @@ export const productsRouter = router({
   /** Delete a modifier group (admin only) — cascades to modifiers */
   deleteModifierGroup: adminProcedure
     .meta({ changes: ["product"] })
-    .input(z.object({ id: z.string().uuid() }))
+    .input(z.object({ id: z.uuid() }))
     .mutation(async ({ input }) => {
       const existing = await db.query.modifierGroup.findFirst({
         where: eq(modifierGroup.id, input.id),
@@ -470,7 +470,7 @@ export const productsRouter = router({
     .meta({ changes: ["product"] })
     .input(
       z.object({
-        groupId: z.string().uuid(),
+        groupId: z.uuid(),
         name: z.string().min(1).max(100),
         priceDelta: z.number().int().default(0),
         sortOrder: z.number().int().min(0).optional(),
@@ -523,7 +523,7 @@ export const productsRouter = router({
     .meta({ changes: ["product"] })
     .input(
       z.object({
-        id: z.string().uuid(),
+        id: z.uuid(),
         name: z.string().min(1).max(100).optional(),
         priceDelta: z.number().int().optional(),
         reason: z.string().trim().min(1).max(500).optional(),
@@ -585,7 +585,7 @@ export const productsRouter = router({
     .input(
       z.array(
         z.object({
-          id: z.string().uuid(),
+          id: z.uuid(),
           sortOrder: z.number().int().min(0),
         })
       )
@@ -607,7 +607,7 @@ export const productsRouter = router({
     .input(
       z.array(
         z.object({
-          id: z.string().uuid(),
+          id: z.uuid(),
           sortOrder: z.number().int().min(0),
         })
       )
@@ -626,7 +626,7 @@ export const productsRouter = router({
   /** Delete a modifier (admin only) */
   deleteModifier: adminProcedure
     .meta({ changes: ["product"] })
-    .input(z.object({ id: z.string().uuid() }))
+    .input(z.object({ id: z.uuid() }))
     .mutation(async ({ input }) => {
       const existing = await db.query.modifier.findFirst({
         where: eq(modifier.id, input.id),

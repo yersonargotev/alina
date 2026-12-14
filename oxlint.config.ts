@@ -35,7 +35,6 @@ export default defineConfig({
     "typescript/consistent-return": "off",
     "typescript/no-base-to-string": "off",
     "typescript/no-confusing-void-expression": "off",
-    "typescript/no-deprecated": "off",
     // bun:test types mock.module() as `void | Promise<void>`, but it runs
     // synchronously for the synchronous factories the tests pass it.
     "typescript/no-floating-promises": [

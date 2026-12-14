@@ -47,7 +47,7 @@ export const categoriesRouter = router({
     .meta({ changes: ["product"] })
     .input(
       z.object({
-        id: z.string().uuid(),
+        id: z.uuid(),
         name: z.string().min(1).max(50).optional(),
         color: z
           .string()
@@ -85,7 +85,7 @@ export const categoriesRouter = router({
     .input(
       z.array(
         z.object({
-          id: z.string().uuid(),
+          id: z.uuid(),
           sortOrder: z.number().int().min(0),
         })
       )

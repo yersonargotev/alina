@@ -17,7 +17,7 @@ export const notificationsRouter = router({
     .input(
       z
         .object({
-          cursor: z.string().uuid().optional(),
+          cursor: z.uuid().optional(),
           limit: z.number().int().min(1).max(50).default(20),
         })
         .optional()
@@ -78,7 +78,7 @@ export const notificationsRouter = router({
 
   /** Mark a single notification as read (ownership check) */
   markRead: anyRoleProcedure
-    .input(z.object({ id: z.string().uuid() }))
+    .input(z.object({ id: z.uuid() }))
     .mutation(async ({ ctx, input }) => {
       const userId = ctx.session.user.id;
 

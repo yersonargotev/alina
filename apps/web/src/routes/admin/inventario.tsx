@@ -4,7 +4,7 @@ import { z } from "zod";
 import { InventoryPage } from "@/components/inventory/inventory-page";
 
 const inventarioSearchSchema = z.object({
-  itemId: z.string().uuid().optional(),
+  itemId: z.uuid().optional(),
 });
 
 export const Route = createFileRoute("/admin/inventario")({

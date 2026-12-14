@@ -70,7 +70,7 @@ export const tablesRouter = router({
   update: adminProcedure
     .input(
       z.object({
-        id: z.string().uuid(),
+        id: z.uuid(),
         label: z.string().max(30).optional(),
         capacity: z.number().int().positive().optional(),
         isActive: z.boolean().optional(),

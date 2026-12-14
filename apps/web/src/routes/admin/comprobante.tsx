@@ -10,7 +10,7 @@ import { Label } from "@alina/ui/components/label";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import type { FormEvent } from "react";
+import type { SubmitEvent } from "react";
 import { toast } from "sonner";
 
 import type { ReceiptSettings } from "@/components/receipt/receipt-ticket";
@@ -67,7 +67,7 @@ function AdminComprobante() {
     })
   );
 
-  const handleSubmit = (e: FormEvent) => {
+  const handleSubmit = (e: SubmitEvent) => {
     e.preventDefault();
     updateMutation.mutate({
       key: RECEIPT_SETTINGS_KEY,

@@ -114,7 +114,7 @@ export const recipeComponentInput = z.object({
 
 export const recipeOptionEffectInput = z
   .object({
-    modifierId: z.string().uuid(),
+    modifierId: z.uuid(),
     kind: z.enum(["extra", "remove", "substitute"]),
     targetItemId: z.string().min(1).nullable(),
     itemId: z.string().min(1).nullable(),
@@ -147,7 +147,7 @@ export const recipeOptionEffectInput = z
 
 export const recipePublishInput = z.object({
   operationId: z.uuid(),
-  productId: z.string().uuid(),
+  productId: z.uuid(),
   yieldQuantity: quantityInput,
   outputItemId: z.string().min(1),
   components: z.array(recipeComponentInput).min(1).max(200),
@@ -156,7 +156,7 @@ export const recipePublishInput = z.object({
 export type RecipePublishInput = z.infer<typeof recipePublishInput>;
 
 export const inventoryPolicyInput = z.object({
-  productId: z.string().uuid(),
+  productId: z.uuid(),
   policy: z.enum(["untracked", "recipe"]),
 });
 export type InventoryPolicyInput = z.infer<typeof inventoryPolicyInput>;
@@ -165,9 +165,9 @@ export const recipeDemandInput = z.object({
   lines: z
     .array(
       z.object({
-        productId: z.string().uuid(),
+        productId: z.uuid(),
         quantity: z.number().int().positive(),
-        modifierIds: z.array(z.string().uuid()),
+        modifierIds: z.array(z.uuid()),
       })
     )
     .min(1)
@@ -189,10 +189,10 @@ export const productionInputLot = z.object({
 
 export const productionStartInput = z.object({
   operationId: z.uuid(),
-  productId: z.string().uuid(),
+  productId: z.uuid(),
   recipeRevisionId: z.uuid().optional(),
   quantity: z.number().int().positive(),
-  modifierIds: z.array(z.string().uuid()),
+  modifierIds: z.array(z.uuid()),
   inputLots: z.array(productionInputLot).max(500).optional(),
   assignedOrderItemId: z.uuid().optional(),
 });
@@ -231,8 +231,8 @@ export const portionPolicyInput = z.object({
   sourceItemId: z.string().min(1),
   outputItemId: z.string().min(1),
   configuredYield: quantityInput,
-  sourceProductId: z.string().uuid().nullable().optional(),
-  outputProductId: z.string().uuid().nullable().optional(),
+  sourceProductId: z.uuid().nullable().optional(),
+  outputProductId: z.uuid().nullable().optional(),
 });
 export type PortionPolicyInput = z.infer<typeof portionPolicyInput>;
 
@@ -244,9 +244,9 @@ export const portionConversionInput = z.object({
   sourceQuantity: quantityInput,
   actualYield: quantityInput,
   lossQuantity: quantityInput.optional(),
-  modifierIds: z.array(z.string().uuid()).optional(),
-  sourceProductId: z.string().uuid().nullable().optional(),
-  outputProductId: z.string().uuid().nullable().optional(),
+  modifierIds: z.array(z.uuid()).optional(),
+  sourceProductId: z.uuid().nullable().optional(),
+  outputProductId: z.uuid().nullable().optional(),
 });
 export type PortionConversionInput = z.infer<typeof portionConversionInput>;
 

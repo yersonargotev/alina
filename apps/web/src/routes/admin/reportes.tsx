@@ -75,14 +75,14 @@ const reportSearchSchema = z.object({
   tab: z
     .enum(["productos", "horas", "comparativas", "uso", "margenes"])
     .optional(),
-  dateFrom: z.string().date().optional(),
-  dateTo: z.string().date().optional(),
-  categoryId: z.string().uuid().optional(),
-  itemId: z.string().uuid().optional(),
+  dateFrom: z.iso.date().optional(),
+  dateTo: z.iso.date().optional(),
+  categoryId: z.uuid().optional(),
+  itemId: z.uuid().optional(),
   paymentMethod: z.enum(["efectivo", "tarjeta", "transferencia"]).optional(),
-  periodBFrom: z.string().date().optional(),
-  periodBTo: z.string().date().optional(),
-  productId: z.string().uuid().optional(),
+  periodBFrom: z.iso.date().optional(),
+  periodBTo: z.iso.date().optional(),
+  productId: z.uuid().optional(),
 });
 
 export const Route = createFileRoute("/admin/reportes")({

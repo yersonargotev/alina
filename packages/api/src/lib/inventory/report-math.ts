@@ -42,10 +42,10 @@ export function bogotaPeriodBounds(dateFrom: string, dateTo: string) {
 
 export const inventoryReportInput = z
   .object({
-    dateFrom: z.string().date(),
-    dateTo: z.string().date(),
-    itemId: z.string().uuid().optional(),
-    productId: z.string().uuid().optional(),
+    dateFrom: z.iso.date(),
+    dateTo: z.iso.date(),
+    itemId: z.uuid().optional(),
+    productId: z.uuid().optional(),
   })
   .superRefine((data, ctx) => {
     const from = storeDayStart(data.dateFrom);

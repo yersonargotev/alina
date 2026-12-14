@@ -270,7 +270,7 @@ function AdminProductos() {
     }
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = (e: React.SubmitEvent) => {
     e.preventDefault();
     const priceInCents = Math.round(Number(form.price) * 100);
     if (Number.isNaN(priceInCents) || priceInCents <= 0) {

@@ -7,12 +7,14 @@ const noop = () => {
 const fallbackMatchMedia = (query: string): MediaQueryList =>
   ({
     addEventListener: noop,
+    // oxlint-disable-next-line typescript/no-deprecated -- next-themes and sonner still call it
     addListener: noop,
     dispatchEvent: () => false,
     matches: false,
     media: query,
     onchange: null,
     removeEventListener: noop,
+    // oxlint-disable-next-line typescript/no-deprecated -- next-themes and sonner still call it
     removeListener: noop,
   }) as MediaQueryList;
 

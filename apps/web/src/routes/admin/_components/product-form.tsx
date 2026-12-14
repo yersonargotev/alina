@@ -36,7 +36,7 @@ interface ProductFormDialogProps {
   onOpenChange: (open: boolean) => void;
   onPriceChangeReason: (reason: string) => void;
   onSetForm: (updater: (prev: ProductFormData) => ProductFormData) => void;
-  onSubmit: (e: React.FormEvent) => void;
+  onSubmit: (e: React.SubmitEvent) => void;
   open: boolean;
   priceChanged: boolean;
   priceChangeReason: string;

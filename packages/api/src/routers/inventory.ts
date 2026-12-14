@@ -100,14 +100,14 @@ export const inventoryRouter = router({
       async ({ input, ctx }) => await correctStock(input, ctx.session.user.id)
     ),
   orderCommitments: anyRoleProcedure
-    .input(z.object({ orderId: z.string().uuid() }))
+    .input(z.object({ orderId: z.uuid() }))
     .query(async ({ input }) => await orderCommitments(input.orderId)),
   substituteReservation: meseraProcedure
     .input(
       z.object({
-        operationId: z.string().uuid(),
-        reservationId: z.string().uuid(),
-        lotId: z.string().uuid(),
+        operationId: z.uuid(),
+        reservationId: z.uuid(),
+        lotId: z.uuid(),
         reason: z.string().trim().min(1).max(500),
       })
     )
@@ -120,7 +120,7 @@ export const inventoryRouter = router({
     .query(async ({ input }) => await activationPreview(input)),
   activateDirectStock: adminProcedure
     .meta({ changes: ["product"] })
-    .input(mappingInput.extend({ operationId: z.string().uuid() }))
+    .input(mappingInput.extend({ operationId: z.uuid() }))
     .mutation(async ({ input }) => await activateDirectStock(input)),
   cutoverReview: adminProcedure.query(async () => await cutoverReview()),
   finalizeCutover: adminProcedure
@@ -152,7 +152,7 @@ export const inventoryRouter = router({
       async ({ input, ctx }) => await publishRecipe(input, ctx.session.user.id)
     ),
   recipe: anyRoleProcedure
-    .input(z.object({ productId: z.string().uuid() }))
+    .input(z.object({ productId: z.uuid() }))
     .query(
       async ({ input, ctx }) =>
         await recipeDetail(input.productId, ctx.userRole === "admin")
@@ -194,7 +194,7 @@ export const inventoryRouter = router({
     async ({ ctx }) => await listProductions(ctx.userRole === "admin")
   ),
   production: cocinaProcedure
-    .input(z.object({ id: z.string().uuid() }))
+    .input(z.object({ id: z.uuid() }))
     .query(
       async ({ input, ctx }) =>
         await productionDetail(input.id, ctx.userRole === "admin")
@@ -222,7 +222,7 @@ export const inventoryRouter = router({
     async ({ ctx }) => await listConversions(ctx.userRole === "admin")
   ),
   conversion: operationsProcedure
-    .input(z.object({ id: z.string().uuid() }))
+    .input(z.object({ id: z.uuid() }))
     .query(
       async ({ input, ctx }) =>
         await conversionDetail(input.id, ctx.userRole === "admin")
