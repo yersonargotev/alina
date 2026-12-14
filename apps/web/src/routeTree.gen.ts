@@ -47,6 +47,7 @@ import { Route as MeseraEncargosRouteImport } from './routes/mesera/encargos'
 import { Route as MeseraInventarioRouteImport } from './routes/mesera/inventario'
 import { Route as MeseraNuevoEncargoRouteImport } from './routes/mesera/nuevo-encargo'
 import { Route as MeseraNuevoPedidoRouteImport } from './routes/mesera/nuevo-pedido'
+import { Route as PrototypeDesignSystemRouteImport } from './routes/prototype/design-system'
 import { Route as TrpcSplatRouteImport } from './routes/trpc/$'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as CajaEncargoEncargoIdRouteImport } from './routes/caja/encargo.$encargoId'
@@ -244,6 +245,11 @@ const MeseraNuevoPedidoRoute = MeseraNuevoPedidoRouteImport.update({
   path: '/nuevo-pedido',
   getParentRoute: () => MeseraRouteRoute,
 } as any)
+const PrototypeDesignSystemRoute = PrototypeDesignSystemRouteImport.update({
+  id: '/prototype/design-system',
+  path: '/prototype/design-system',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const TrpcSplatRoute = TrpcSplatRouteImport.update({
   id: '/trpc/$',
   path: '/trpc/$',
@@ -310,6 +316,7 @@ export interface FileRoutesByFullPath {
   '/mesera/inventario': typeof MeseraInventarioRoute
   '/mesera/nuevo-encargo': typeof MeseraNuevoEncargoRoute
   '/mesera/nuevo-pedido': typeof MeseraNuevoPedidoRoute
+  '/prototype/design-system': typeof PrototypeDesignSystemRoute
   '/trpc/$': typeof TrpcSplatRoute
   '/admin/': typeof AdminIndexRoute
   '/caja/': typeof CajaIndexRoute
@@ -352,6 +359,7 @@ export interface FileRoutesByTo {
   '/mesera/inventario': typeof MeseraInventarioRoute
   '/mesera/nuevo-encargo': typeof MeseraNuevoEncargoRoute
   '/mesera/nuevo-pedido': typeof MeseraNuevoPedidoRoute
+  '/prototype/design-system': typeof PrototypeDesignSystemRoute
   '/trpc/$': typeof TrpcSplatRoute
   '/admin': typeof AdminIndexRoute
   '/caja': typeof CajaIndexRoute
@@ -399,6 +407,7 @@ export interface FileRoutesById {
   '/mesera/inventario': typeof MeseraInventarioRoute
   '/mesera/nuevo-encargo': typeof MeseraNuevoEncargoRoute
   '/mesera/nuevo-pedido': typeof MeseraNuevoPedidoRoute
+  '/prototype/design-system': typeof PrototypeDesignSystemRoute
   '/trpc/$': typeof TrpcSplatRoute
   '/admin/': typeof AdminIndexRoute
   '/caja/': typeof CajaIndexRoute
@@ -447,6 +456,7 @@ export interface FileRouteTypes {
     | '/mesera/inventario'
     | '/mesera/nuevo-encargo'
     | '/mesera/nuevo-pedido'
+    | '/prototype/design-system'
     | '/trpc/$'
     | '/admin/'
     | '/caja/'
@@ -489,6 +499,7 @@ export interface FileRouteTypes {
     | '/mesera/inventario'
     | '/mesera/nuevo-encargo'
     | '/mesera/nuevo-pedido'
+    | '/prototype/design-system'
     | '/trpc/$'
     | '/admin'
     | '/caja'
@@ -535,6 +546,7 @@ export interface FileRouteTypes {
     | '/mesera/inventario'
     | '/mesera/nuevo-encargo'
     | '/mesera/nuevo-pedido'
+    | '/prototype/design-system'
     | '/trpc/$'
     | '/admin/'
     | '/caja/'
@@ -557,6 +569,7 @@ export interface RootRouteChildren {
   LoginRoute: typeof LoginRoute
   RobotsDottxtRoute: typeof RobotsDottxtRoute
   SitemapDotxmlRoute: typeof SitemapDotxmlRoute
+  PrototypeDesignSystemRoute: typeof PrototypeDesignSystemRoute
   TrpcSplatRoute: typeof TrpcSplatRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
 }
@@ -829,6 +842,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof MeseraNuevoPedidoRouteImport
       parentRoute: typeof MeseraRouteRoute
     }
+    '/prototype/design-system': {
+      id: '/prototype/design-system'
+      path: '/prototype/design-system'
+      fullPath: '/prototype/design-system'
+      preLoaderRoute: typeof PrototypeDesignSystemRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/trpc/$': {
       id: '/trpc/$'
       path: '/trpc/$'
@@ -990,6 +1010,7 @@ const rootRouteChildren: RootRouteChildren = {
   LoginRoute: LoginRoute,
   RobotsDottxtRoute: RobotsDottxtRoute,
   SitemapDotxmlRoute: SitemapDotxmlRoute,
+  PrototypeDesignSystemRoute: PrototypeDesignSystemRoute,
   TrpcSplatRoute: TrpcSplatRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
 }
