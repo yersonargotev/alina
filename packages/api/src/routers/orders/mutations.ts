@@ -42,6 +42,7 @@ import {
   productionLotInput,
 } from "../../lib/inventory/validation";
 import { emitNotification } from "../../lib/notification-service";
+import type { EmitNotificationParams } from "../../lib/notification-service";
 import {
   canCancel,
   canEditOrder,
@@ -62,6 +63,17 @@ import {
   insertModifiersAndDecrementStock,
   validateModifiersAndComputePrices,
 } from "./helpers";
+
+/** Stores an order's notifications after its transaction committed; a failure is logged and never fails the order */
+const notifyAfterCommit = async (
+  params: EmitNotificationParams
+): Promise<void> => {
+  try {
+    await emitNotification(params);
+  } catch (error) {
+    console.error("Order notification failed", error);
+  }
+};
 
 /** Shared zod schema for order item input with optional modifiers */
 export const orderItemInput = z.object({
@@ -266,13 +278,7 @@ export const ordersMutations = {
             .update(order)
             .set({ status: derivedStatus })
             .where(eq(order.id, newOrder.id));
-          ctx.events.order({
-            type: "order.status_changed",
-            orderId: newOrder.id,
-            from: newOrder.status,
-            to: derivedStatus,
-            waitressId: newOrder.waitressId,
-          });
+          ctx.events.orderStatusChanged(newOrder.id, newOrder, derivedStatus);
         }
 
         await recordOrderOperation(tx, input.operationId, input, {
@@ -285,7 +291,7 @@ export const ordersMutations = {
 
       // A failed notification never fails the order: notify cocina + admin about new order
       if (tableLabel) {
-        await emitNotification({
+        await notifyAfterCommit({
           event: "order_created",
           orderId: result.id,
           actorUserId: ctx.session.user.id,
@@ -293,7 +299,7 @@ export const ordersMutations = {
             tableLabel,
             waitressId: ctx.session.user.id,
           },
-        }).catch(console.error);
+        });
       }
 
       return result;
@@ -431,14 +437,7 @@ export const ordersMutations = {
           .update(order)
           .set({ status: derivedStatus })
           .where(eq(order.id, input.orderId));
-        ctx.events.changed("order");
-        ctx.events.order({
-          type: "order.status_changed",
-          orderId: input.orderId,
-          from: locked.status,
-          to: derivedStatus,
-          waitressId: locked.waitressId,
-        });
+        ctx.events.orderStatusChanged(input.orderId, locked, derivedStatus);
 
         await recordOrderOperation(tx, input.operationId, input, items);
         return items;
@@ -451,7 +450,7 @@ export const ordersMutations = {
       });
 
       if (orderWithTable) {
-        await emitNotification({
+        await notifyAfterCommit({
           event: "items_added",
           orderId: input.orderId,
           actorUserId: ctx.session.user.id,
@@ -459,7 +458,7 @@ export const ordersMutations = {
             tableLabel: getTableLabel(orderWithTable.table),
             waitressId: orderWithTable.waitressId,
           },
-        }).catch(console.error);
+        });
       }
 
       return newItems;
@@ -642,14 +641,7 @@ export const ordersMutations = {
           .update(order)
           .set({ status: derivedStatus })
           .where(eq(order.id, item.orderId));
-        ctx.events.changed("order");
-        ctx.events.order({
-          type: "order.status_changed",
-          orderId: item.orderId,
-          from: locked.status,
-          to: derivedStatus,
-          waitressId: locked.waitressId,
-        });
+        ctx.events.orderStatusChanged(item.orderId, locked, derivedStatus);
       });
     }),
 
@@ -754,14 +746,7 @@ export const ordersMutations = {
           .update(order)
           .set({ status: derivedStatus })
           .where(eq(order.id, item.orderId));
-        ctx.events.changed("order");
-        ctx.events.order({
-          type: "order.status_changed",
-          orderId: item.orderId,
-          from: locked.status,
-          to: derivedStatus,
-          waitressId: locked.waitressId,
-        });
+        ctx.events.orderStatusChanged(item.orderId, locked, derivedStatus);
 
         return { ...updated, derivedStatus };
       });
@@ -782,7 +767,7 @@ export const ordersMutations = {
           }
 
           if (event) {
-            await emitNotification({
+            await notifyAfterCommit({
               event,
               orderId,
               actorUserId: ctx.session.user.id,
@@ -790,7 +775,7 @@ export const ordersMutations = {
                 tableLabel: getTableLabel(orderWithTable.table),
                 waitressId,
               },
-            }).catch(console.error);
+            });
           }
         }
       }
@@ -900,25 +885,18 @@ export const ordersMutations = {
         if (!result) {
           throw new Error("Updated order missing");
         }
-        ctx.events.changed("order");
-        ctx.events.order({
-          type: "order.status_changed",
-          orderId: input.orderId,
-          from: locked.status,
-          to: derivedStatus,
-          waitressId: locked.waitressId,
-        });
+        ctx.events.orderStatusChanged(input.orderId, locked, derivedStatus);
         await recordOrderOperation(tx, input.operationId, input, result);
         return result;
       });
 
       if (notificationContext) {
-        await emitNotification({
+        await notifyAfterCommit({
           event: "order_delivered",
           orderId: input.orderId,
           actorUserId: ctx.session.user.id,
           orderContext: notificationContext,
-        }).catch(console.error);
+        });
       }
 
       return updated;
@@ -1034,14 +1012,7 @@ export const ordersMutations = {
           .update(order)
           .set({ status: derivedStatus })
           .where(eq(order.id, input.orderId));
-        ctx.events.changed("order");
-        ctx.events.order({
-          type: "order.status_changed",
-          orderId: input.orderId,
-          from: locked.status,
-          to: derivedStatus,
-          waitressId: locked.waitressId,
-        });
+        ctx.events.orderStatusChanged(input.orderId, locked, derivedStatus);
 
         const response = {
           items: allItems.filter((item) => input.itemIds.includes(item.id)),
@@ -1060,12 +1031,12 @@ export const ordersMutations = {
           result.derivedStatus === "delivered"
             ? "order_delivered"
             : "order_partially_delivered";
-        await emitNotification({
+        await notifyAfterCommit({
           event,
           orderId: input.orderId,
           actorUserId: ctx.session.user.id,
           orderContext: notificationContext,
-        }).catch(console.error);
+        });
       }
 
       return result.items.filter((i) => input.itemIds.includes(i.id));
@@ -1173,14 +1144,7 @@ export const ordersMutations = {
           .update(order)
           .set({ status: derivedStatus })
           .where(eq(order.id, input.orderId));
-        ctx.events.changed("order");
-        ctx.events.order({
-          type: "order.status_changed",
-          orderId: input.orderId,
-          from: locked.status,
-          to: derivedStatus,
-          waitressId: locked.waitressId,
-        });
+        ctx.events.orderStatusChanged(input.orderId, locked, derivedStatus);
 
         return allItems;
       });
@@ -1255,14 +1219,7 @@ export const ordersMutations = {
           })
           .where(eq(order.id, input.orderId))
           .returning();
-        ctx.events.changed("order");
-        ctx.events.order({
-          type: "order.status_changed",
-          orderId: input.orderId,
-          from: locked.status,
-          to: "paid",
-          waitressId: locked.waitressId,
-        });
+        ctx.events.orderStatusChanged(input.orderId, locked, "paid");
 
         return result;
       });
@@ -1274,7 +1231,7 @@ export const ordersMutations = {
       });
 
       if (orderWithTable) {
-        await emitNotification({
+        await notifyAfterCommit({
           event: "order_paid",
           orderId: input.orderId,
           actorUserId: ctx.session.user.id,
@@ -1282,7 +1239,7 @@ export const ordersMutations = {
             tableLabel: getTableLabel(orderWithTable.table),
             waitressId: orderWithTable.waitressId,
           },
-        }).catch(console.error);
+        });
       }
 
       return updated;
@@ -1381,19 +1338,12 @@ export const ordersMutations = {
           .set({ status: "cancelled" })
           .where(eq(order.id, input.orderId))
           .returning();
-        ctx.events.changed("order");
-        ctx.events.order({
-          type: "order.status_changed",
-          orderId: input.orderId,
-          from: locked.status,
-          to: "cancelled",
-          waitressId: locked.waitressId,
-        });
+        ctx.events.orderStatusChanged(input.orderId, locked, "cancelled");
         return result;
       });
 
       // A failed notification never fails the order: notify cocina + admin about cancellation
-      await emitNotification({
+      await notifyAfterCommit({
         event: "order_cancelled",
         orderId: input.orderId,
         actorUserId: ctx.session.user.id,
@@ -1401,7 +1351,7 @@ export const ordersMutations = {
           tableLabel: getTableLabel(existingOrder.table),
           waitressId: existingOrder.waitressId,
         },
-      }).catch(console.error);
+      });
 
       return updated;
     }),

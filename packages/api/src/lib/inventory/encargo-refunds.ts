@@ -63,13 +63,7 @@ const cancelOrder = async (
     .update(order)
     .set({ status: "cancelled", updatedAt: new Date() })
     .where(eq(order.id, locked.id));
-  realtime.order({
-    type: "order.status_changed",
-    orderId: locked.id,
-    from: locked.status,
-    to: "cancelled",
-    waitressId: locked.waitressId,
-  });
+  realtime.orderStatusChanged(locked.id, locked, "cancelled");
 };
 
 async function loadEvents(tx: InventoryTransaction, encargoId: string) {

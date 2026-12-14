@@ -19,7 +19,7 @@ interface OrderContext {
   waitressId: string;
 }
 
-interface EmitNotificationParams {
+export interface EmitNotificationParams {
   actorUserId: string;
   event: NotificationEvent;
   orderContext: OrderContext;
