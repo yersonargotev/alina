@@ -1,7 +1,7 @@
 import { redirect } from "@tanstack/react-router";
 
 import { getUser } from "@/functions/get-user";
-import { UNAUTHORIZED_MESSAGE } from "@/middleware/auth";
+import { UNAUTHORIZED_MESSAGE } from "@/lib/unauthorized";
 
 const isUnauthorized = (error: unknown) =>
   error instanceof Error && error.message === UNAUTHORIZED_MESSAGE;
