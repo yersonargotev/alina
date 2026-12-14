@@ -178,14 +178,12 @@ export function useOrderNotifications({
 
   const handleOrderUpdate = useCallback(
     (oldOrder: RealtimeOrderPayload, newOrder: RealtimeOrderPayload) => {
-      if (
-        !(
-          oldOrder?.status &&
-          newOrder?.id &&
-          newOrder.status &&
-          newOrder.waitress_id
-        )
-      ) {
+      if (!(
+        oldOrder?.status &&
+        newOrder?.id &&
+        newOrder.status &&
+        newOrder.waitress_id
+      )) {
         return;
       }
 
