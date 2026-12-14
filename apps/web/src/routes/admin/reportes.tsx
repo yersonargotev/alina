@@ -8,7 +8,6 @@ import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { BarChart3, Clock, Package, TrendingUp, Wallet } from "lucide-react";
 import { lazy, Suspense } from "react";
-import type { BarProps } from "recharts";
 import { z } from "zod";
 
 import { useTRPC } from "@/utils/trpc";
@@ -20,6 +19,8 @@ import {
 } from "./reportes-inventario";
 import {
   CHART_COLORS,
+  CHART_SERIES,
+  formatChartTooltip,
   formatCurrency,
   formatDateLabel,
   formatNumber,
@@ -44,12 +45,7 @@ import type {
 const BarChart = lazy(() =>
   import("recharts").then((m) => ({ default: m.BarChart }))
 );
-const Bar = lazy(() =>
-  import("recharts").then((m) => ({
-    // recharts Bar export is not a standard ComponentType
-    default: m.Bar as unknown as React.ComponentType<BarProps>,
-  }))
-);
+const Bar = lazy(() => import("recharts").then((m) => ({ default: m.Bar })));
 const LineChart = lazy(() =>
   import("recharts").then((m) => ({ default: m.LineChart }))
 );
@@ -247,18 +243,11 @@ function TopProductosTab({
                   type="category"
                   width={120}
                 />
-                <Tooltip
-                  formatter={(value, name) => [
-                    name === "quantity"
-                      ? formatNumber(Number(value))
-                      : formatCurrency(Number(value)),
-                    name === "quantity" ? "Cantidad" : "Ingresos",
-                  ]}
-                />
+                <Tooltip formatter={formatChartTooltip} />
                 <Bar
                   dataKey="quantity"
                   fill={CHART_COLORS.periodA}
-                  name="Cantidad"
+                  name={CHART_SERIES.quantity}
                   radius={[0, 4, 4, 0]}
                 />
               </BarChart>
@@ -368,16 +357,13 @@ function IngresosHoraTab({
                 }
               />
               <Tooltip
-                formatter={(value) => [
-                  formatCurrency(Number(value)),
-                  "Ingresos",
-                ]}
-                labelFormatter={(label: string) => `Hora: ${label}`}
+                formatter={formatChartTooltip}
+                labelFormatter={(label) => `Hora: ${label}`}
               />
               <Bar
                 dataKey="totalRevenue"
                 fill={CHART_COLORS.periodA}
-                name="Ingresos"
+                name={CHART_SERIES.revenue}
                 radius={[4, 4, 0, 0]}
               />
             </BarChart>
@@ -579,19 +565,12 @@ function ComparativasTab({
                         v >= 1000 ? `$${Math.round(v / 1000)}k` : `$${v}`
                       }
                     />
-                    <Tooltip
-                      formatter={(value, name) => [
-                        name === "revenue"
-                          ? formatCurrency(Number(value))
-                          : formatNumber(Number(value)),
-                        name === "revenue" ? "Ingresos" : "Órdenes",
-                      ]}
-                    />
+                    <Tooltip formatter={formatChartTooltip} />
                     <Legend />
                     <Line
                       dataKey="revenue"
                       dot={{ r: 6 }}
-                      name="Ingresos"
+                      name={CHART_SERIES.revenue}
                       stroke={CHART_COLORS.periodA}
                       strokeWidth={2}
                       type="monotone"
@@ -599,7 +578,7 @@ function ComparativasTab({
                     <Line
                       dataKey="orders"
                       dot={{ r: 6 }}
-                      name="Órdenes"
+                      name={CHART_SERIES.orders}
                       stroke={CHART_COLORS.periodB}
                       strokeWidth={2}
                       type="monotone"
