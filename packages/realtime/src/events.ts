@@ -57,8 +57,3 @@ export type RealtimeEvent = TopicChangedEvent | OrderEvent;
 export interface RealtimePublisher {
   publish: (events: RealtimeEvent[]) => Promise<void>;
 }
-
-/** Publishes nowhere; used until a realtime transport is wired in */
-export const noopPublisher: RealtimePublisher = {
-  publish: () => Promise.resolve(),
-};
