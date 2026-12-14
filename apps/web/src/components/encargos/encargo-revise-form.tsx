@@ -149,7 +149,7 @@ export function EncargoReviseForm({
 
   const quoteQuery = useMutation({
     mutationFn: async () =>
-      await queryClient.fetchQuery(
+      await queryClient.query(
         trpc.encargos.quoteRevision.queryOptions({
           encargoId,
           expectedRevisionId,
