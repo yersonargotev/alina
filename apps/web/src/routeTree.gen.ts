@@ -38,10 +38,10 @@ import { Route as CajaInventarioRouteImport } from './routes/caja/inventario'
 import { Route as CajaNuevoEncargoRouteImport } from './routes/caja/nuevo-encargo'
 import { Route as CajaPorcionesRouteImport } from './routes/caja/porciones'
 import { Route as CocinaIndexRouteImport } from './routes/cocina/index'
+import { Route as CocinaEncargosRouteImport } from './routes/cocina/encargos'
 import { Route as CocinaInventarioRouteImport } from './routes/cocina/inventario'
 import { Route as CocinaPorcionesRouteImport } from './routes/cocina/porciones'
 import { Route as CocinaProduccionRouteImport } from './routes/cocina/produccion'
-import { Route as CocinaEncargosRouteImport } from './routes/cocina/encargos'
 import { Route as MeseraIndexRouteImport } from './routes/mesera/index'
 import { Route as MeseraEncargosRouteImport } from './routes/mesera/encargos'
 import { Route as MeseraInventarioRouteImport } from './routes/mesera/inventario'
@@ -199,6 +199,11 @@ const CocinaIndexRoute = CocinaIndexRouteImport.update({
   path: '/',
   getParentRoute: () => CocinaRouteRoute,
 } as any)
+const CocinaEncargosRoute = CocinaEncargosRouteImport.update({
+  id: '/encargos',
+  path: '/encargos',
+  getParentRoute: () => CocinaRouteRoute,
+} as any)
 const CocinaInventarioRoute = CocinaInventarioRouteImport.update({
   id: '/inventario',
   path: '/inventario',
@@ -212,11 +217,6 @@ const CocinaPorcionesRoute = CocinaPorcionesRouteImport.update({
 const CocinaProduccionRoute = CocinaProduccionRouteImport.update({
   id: '/produccion',
   path: '/produccion',
-  getParentRoute: () => CocinaRouteRoute,
-} as any)
-const CocinaEncargosRoute = CocinaEncargosRouteImport.update({
-  id: '/encargos',
-  path: '/encargos',
   getParentRoute: () => CocinaRouteRoute,
 } as any)
 const MeseraIndexRoute = MeseraIndexRouteImport.update({
@@ -996,3 +996,12 @@ const rootRouteChildren: RootRouteChildren = {
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
   ._addFileTypes<FileRouteTypes>()
+
+import type { getRouter } from './router.tsx'
+import type { createStart } from '@tanstack/react-start'
+declare module '@tanstack/react-start' {
+  interface Register {
+    ssr: true
+    router: Awaited<ReturnType<typeof getRouter>>
+  }
+}
