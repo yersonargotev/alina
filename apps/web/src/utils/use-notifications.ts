@@ -1,3 +1,4 @@
+import { useRealtimeTable } from "@alina/realtime";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { useTRPC } from "./trpc";
@@ -15,6 +16,16 @@ export function useNotifications() {
   const unreadCountQuery = useQuery(
     trpc.notifications.getUnreadCount.queryOptions()
   );
+
+  // The server records notifications on order changes
+  useRealtimeTable({ table: "order" }, () => {
+    queryClient.invalidateQueries({
+      queryKey: trpc.notifications.listMine.queryKey(),
+    });
+    queryClient.invalidateQueries({
+      queryKey: trpc.notifications.getUnreadCount.queryKey(),
+    });
+  });
 
   const markReadMutation = useMutation(
     trpc.notifications.markRead.mutationOptions({

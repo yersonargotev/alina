@@ -1,57 +1,44 @@
 import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
 
-import type {
-  ConnectionStatus,
-  DbChangePayload,
-  TableChannelConfig,
-} from "../types";
+import type { ConnectionStatus, TableChannelConfig } from "../types";
 import { useRealtimeProvider } from "./provider";
 
 /**
- * Subscribe to table changes via the realtime provider.
- * Designed to trigger TanStack Query invalidations.
+ * Calls onChange whenever the table may have changed, to trigger
+ * TanStack Query invalidations.
  *
  * @example
  * ```ts
- * const orders = useQuery(trpc.orders.getActive.queryOptions());
- * useRealtimeTable(
- *   { table: 'order', event: 'UPDATE' },
- *   () => orders.refetch()
- * );
+ * useRealtimeTable({ table: "order" }, () => {
+ *   queryClient.invalidateQueries({ queryKey: trpc.orders.getActive.queryKey() });
+ * });
  * ```
  */
-export function useRealtimeTable<T = Record<string, unknown>>(
+export function useRealtimeTable(
   config: TableChannelConfig,
-  onEvent: (payload: DbChangePayload<T>) => void,
+  onChange: () => void,
   options?: { enabled?: boolean }
 ): void {
   const provider = useRealtimeProvider();
-  const callbackRef = useRef(onEvent);
+  const callbackRef = useRef(onChange);
   const enabled = options?.enabled ?? true;
 
   // Keep callback ref stable to avoid re-subscriptions
   useEffect(() => {
-    callbackRef.current = onEvent;
-  }, [onEvent]);
+    callbackRef.current = onChange;
+  }, [onChange]);
 
   // Subscribe only on config property changes, not the config object reference
-  const { event, filter, schema, table } = config;
+  const { table } = config;
   useEffect(() => {
     if (!enabled) {
       return;
     }
 
-    const subscription = provider.subscribeToTable<T>(
-      { event, filter, schema, table },
-      (payload) => {
-        callbackRef.current(payload);
-      }
-    );
-
-    return () => {
-      provider.unsubscribe(subscription);
-    };
-  }, [provider, table, schema, event, filter, enabled]);
+    return provider.subscribeToTable({ table }, () => {
+      callbackRef.current();
+    });
+  }, [provider, table, enabled]);
 }
 
 /**

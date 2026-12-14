@@ -20,8 +20,6 @@ jobs:
       - name: Run unit tests with isolated module mocks
         env:
           VITE_SITE_URL: http://127.0.0.1:3104
-          VITE_SUPABASE_URL: http://127.0.0.1:54321
-          VITE_SUPABASE_ANON_KEY: unit-test-placeholder
         run: |
           while IFS= read -r -d '' test_file; do
             bun test --no-env-file "./$test_file"

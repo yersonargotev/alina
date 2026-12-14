@@ -138,8 +138,6 @@ try {
     BETTER_AUTH_URL: baseURL,
     CORS_ORIGIN: baseURL,
     VITE_SITE_URL: baseURL,
-    VITE_SUPABASE_URL: "http://127.0.0.1:54321",
-    VITE_SUPABASE_ANON_KEY: "disposable-verification",
     NODE_ENV: "test",
     TZ: "UTC",
     ALINA_BROWSER_MODE: e2e ? "e2e" : "manual",

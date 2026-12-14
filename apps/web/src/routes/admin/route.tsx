@@ -31,7 +31,6 @@ import {
 import { useState } from "react";
 
 import { NotificationBell } from "@/components/notification-bell";
-import { NotificationProvider } from "@/components/notification-provider";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { authClient } from "@/lib/auth-client";
 import { createRoleGuard } from "@/lib/role-guard";
@@ -105,7 +104,6 @@ function AdminLayout() {
 
   return (
     <div className="flex h-full flex-col">
-      <NotificationProvider userId={session.user.id} userRole="admin" />
       <nav className="flex items-center justify-between border-b px-3 py-2 md:px-4">
         {/* Mobile nav */}
         <div className="flex items-center gap-2 md:hidden">

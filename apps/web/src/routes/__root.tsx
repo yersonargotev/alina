@@ -1,8 +1,7 @@
 import type { AppRouter } from "@alina/api/routers/index";
-import { env } from "@alina/env/web";
 import {
+  PollingRealtimeAdapter,
   RealtimeProviderComponent,
-  SupabaseRealtimeAdapter,
 } from "@alina/realtime";
 import { ConnectionBanner } from "@alina/ui/components/pos/connection-banner";
 import { Toaster } from "@alina/ui/components/sonner";
@@ -72,14 +71,7 @@ function RootDocument() {
     });
   }, []);
 
-  const realtimeProvider = useMemo(
-    () =>
-      new SupabaseRealtimeAdapter({
-        anonKey: env.VITE_SUPABASE_ANON_KEY,
-        url: env.VITE_SUPABASE_URL,
-      }),
-    []
-  );
+  const realtimeProvider = useMemo(() => new PollingRealtimeAdapter(), []);
 
   return (
     <html lang="es" suppressHydrationWarning>

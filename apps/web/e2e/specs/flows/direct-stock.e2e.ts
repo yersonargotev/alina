@@ -79,6 +79,12 @@ test("direct stock reserves, hands over once, and refreshes another session", as
   await expect(
     observed.getByText("Disponible: 200 g", { exact: true })
   ).toBeVisible();
+  // Hold the table's live refresh so the retry still sees the pending item
+  const tableRefresh = Promise.withResolvers<boolean>();
+  await waitressPage.route("**/trpc/**getByTable**", async (route) => {
+    await tableRefresh.promise;
+    await route.continue();
+  });
   let responseLost = false;
   await waitressPage.route(
     "**/trpc/orders.markItemsDelivered*",
@@ -115,6 +121,7 @@ test("direct stock reserves, hands over once, and refreshes another session", as
   await order
     .getByRole("button", { name: `Entregar ${name}`, exact: true })
     .click();
+  tableRefresh.resolve(true);
   await expect(order.getByText("Entregado", { exact: true })).toBeVisible();
   await observed.getByRole("button", { name: "Ver detalle" }).click();
   await expect(

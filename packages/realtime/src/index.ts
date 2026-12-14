@@ -1,4 +1,4 @@
-export { SupabaseRealtimeAdapter } from "./adapters/supabase";
+export { PollingRealtimeAdapter } from "./adapters/polling";
 export {
   RealtimeProviderComponent,
   useRealtimeProvider,
@@ -6,9 +6,6 @@ export {
 export { useRealtimeStatus, useRealtimeTable } from "./hooks/use-realtime";
 export type {
   ConnectionStatus,
-  DbChangePayload,
-  DbEventType,
   RealtimeProvider,
-  Subscription,
   TableChannelConfig,
 } from "./types";
