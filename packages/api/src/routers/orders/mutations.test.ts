@@ -3,8 +3,8 @@ import { beforeEach, describe, expect, it, mock } from "bun:test";
 import { TRPCError } from "@trpc/server";
 import { getTableName } from "drizzle-orm";
 import type { SQL } from "drizzle-orm";
-import { PgDialect } from "drizzle-orm/pg-core";
-import type { PgTable } from "drizzle-orm/pg-core";
+import { SQLiteSyncDialect } from "drizzle-orm/sqlite-core";
+import type { SQLiteTable } from "drizzle-orm/sqlite-core";
 
 /**
  * Legacy behavior unit tests for addItems and removeItem mutations.
@@ -23,7 +23,7 @@ let mockDeleteCalled = false;
 
 const createMockTx = () => ({
   select: (fields?: { count?: unknown }) => ({
-    from: (table: PgTable) => {
+    from: (table: SQLiteTable) => {
       const name = getTableName(table);
       let rows: unknown[] = [];
       const firstItem = mockQueryResults.orderItemFirst as
@@ -58,7 +58,7 @@ const createMockTx = () => ({
       });
       return Object.assign(result, {
         where: (condition: SQL) => {
-          const query = new PgDialect().sqlToQuery(condition);
+          const query = new SQLiteSyncDialect().sqlToQuery(condition);
           const selected =
             name === "order_item" && query.sql.includes('"order_item"."id" in')
               ? rows.filter((row) =>

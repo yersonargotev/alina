@@ -1,17 +1,15 @@
 import { db } from "@alina/db";
 import { notification } from "@alina/db/schema";
 import { TRPCError } from "@trpc/server";
-import { and, desc, eq, gt, isNull, or, sql } from "drizzle-orm";
+import { and, desc, eq, gt, isNull, lt, or, sql } from "drizzle-orm";
 import { z } from "zod";
 
 import { router } from "../index";
 import { anyRoleProcedure } from "../middleware/rbac";
 
-/** Filter: not expired (expires_at IS NULL OR expires_at > now()) */
-const notExpiredCondition = or(
-  isNull(notification.expiresAt),
-  gt(notification.expiresAt, sql`now()`)
-);
+/** Filter: not expired at the request time (expires_at IS NULL OR expires_at > now) */
+const notExpiredCondition = () =>
+  or(isNull(notification.expiresAt), gt(notification.expiresAt, new Date()));
 
 export const notificationsRouter = router({
   /** User's notifications — paginated, filtered by expiry */
@@ -28,7 +26,10 @@ export const notificationsRouter = router({
       const userId = ctx.session.user.id;
       const limit = input?.limit ?? 20;
 
-      const conditions = [eq(notification.userId, userId), notExpiredCondition];
+      const conditions = [
+        eq(notification.userId, userId),
+        notExpiredCondition(),
+      ];
 
       if (input?.cursor) {
         const cursorRow = await db.query.notification.findFirst({
@@ -37,9 +38,7 @@ export const notificationsRouter = router({
         });
 
         if (cursorRow) {
-          conditions.push(
-            sql`${notification.createdAt} < ${cursorRow.createdAt}`
-          );
+          conditions.push(lt(notification.createdAt, cursorRow.createdAt));
         }
       }
 
@@ -70,7 +69,7 @@ export const notificationsRouter = router({
         and(
           eq(notification.userId, userId),
           eq(notification.isRead, false),
-          notExpiredCondition
+          notExpiredCondition()
         )
       );
 

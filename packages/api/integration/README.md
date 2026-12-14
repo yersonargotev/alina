@@ -10,7 +10,7 @@ For browser verification, run `bun packages/api/integration/run.ts --serve` (req
 
 Selling prices are USD integer cents. Price history starts from each entry's recorded initial value; there is no legacy backfill.
 
-New entries record their initial value and actor. Actual price changes append history in the same transaction as the catalog write, locking the edited row. Option and actor IDs remain in history even if those entities are later removed. Existing API callers may omit the newly optional reason; the UI reports missing reasons explicitly, and requires a reason for price changes submitted by the new admin editors. Renames and unchanged-price edits do not fabricate price events.
+New entries record their initial value and actor. Actual price changes append history in the same write transaction as the catalog write, which serializes concurrent edits on SQLite's single writer (ADR 0006). Option and actor IDs remain in history even if those entities are later removed. Existing API callers may omit the newly optional reason; the UI reports missing reasons explicitly, and requires a reason for price changes submitted by the new admin editors. Renames and unchanged-price edits do not fabricate price events.
 
 Order reads preserve the nested product response shape but project its name, description and base amount from the recorded agreement. A legacy missing name is shown as `Descripción histórica no registrada`. Stored order totals and option snapshots are never recalculated from today's catalog.
 
