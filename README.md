@@ -10,34 +10,20 @@ Alina is a TypeScript monorepo for point-of-sale operations, combining a web app
 - Hono + tRPC for the backend/API layer
 - Better Auth for authentication
 - Drizzle + libSQL (Turso) for persistence
+- Cloudflare Workers for hosting (the web app serves the API too)
 - Turborepo for monorepo orchestration
 - Bun as package manager and runtime
 
 ## Getting Started
 
-Install dependencies:
-
-```bash
-bun install
-```
-
-Set up the local database (`turso dev`), environment, migrations and test users as described in [docs/local-dev.md](docs/local-dev.md).
-
-Start the app locally:
-
-```bash
-bun run dev
-```
-
-- Web app: `http://localhost:3001`
-- API: `http://localhost:3000`
+Follow [docs/local-dev.md](docs/local-dev.md) from a fresh clone: install dependencies, start the local database (`turso dev`), copy the environment, run migrations, seed test users, and start the app at `http://localhost:3001`. The same guide covers the test suites and Wrangler deploys.
 
 ## Web SEO and Deployment
 
 The web app requires `VITE_SITE_URL` for SSR/runtime validation and to generate canonical URLs, `robots.txt`, and `sitemap.xml` correctly.
 
 - Local/dev example: set `VITE_SITE_URL` in `apps/web/.env`
-- Vercel: `VITE_SITE_URL` must be defined in project environment variables, for example `https://alinareposteria.vercel.app`
+- Cloudflare Workers: `VITE_SITE_URL` is read at build time, so pass it to the deploy command, for example `VITE_SITE_URL=https://alina.<subdomain>.workers.dev bun run deploy` from `apps/web` (see [docs/local-dev.md](docs/local-dev.md))
 - The value must be a full public URL
 
 Current SEO behavior:
@@ -74,6 +60,7 @@ For app-specific blocks, run the shadcn CLI from `apps/web`.
 - `bun run dev` - start all apps in development
 - `bun run build` - build all apps
 - `bun run dev:web` - start only the web app
+- `bun -F web deploy` - build and deploy the Worker with Wrangler
 - `bun run check-types` - run TypeScript checks across the monorepo
 - `bun run db:push` - push schema changes
 - `bun run db:generate` - generate database artifacts
@@ -86,11 +73,13 @@ For app-specific blocks, run the shadcn CLI from `apps/web`.
 ```text
 alina/
 |- apps/
-|  |- web/      # Alina web application
-|  `- server/   # Hono + tRPC backend
+|  `- web/       # Alina web application and Worker entry (serves the API)
 `- packages/
-   |- ui/       # Shared shadcn/ui components and styles
-   |- api/      # API layer and business logic
-   |- auth/     # Authentication configuration
-   `- db/       # Database schema and queries
+   |- api/       # tRPC routers and business logic
+   |- auth/      # Authentication configuration
+   |- config/    # Shared TypeScript configuration
+   |- db/        # Database schema, migrations and queries
+   |- env/       # Validated environment variables
+   |- realtime/  # Live updates for the operational screens
+   `- ui/        # Shared shadcn/ui components and styles
 ```
