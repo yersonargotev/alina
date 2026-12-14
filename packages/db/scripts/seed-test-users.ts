@@ -47,7 +47,7 @@ async function main() {
 
   // Delete existing test users (cascade clears session + account).
   const deleted = await db.delete(user).where(inArray(user.email, emails));
-  console.log(`✓ Removed ${deleted.rowCount ?? 0} existing test users`);
+  console.log(`✓ Removed ${deleted.rowsAffected} existing test users`);
 
   for (const testUser of TEST_USERS) {
     await auth.api.createUser({

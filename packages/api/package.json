@@ -25,6 +25,7 @@
   },
   "devDependencies": {
     "@alina/config": "workspace:*",
+    "better-auth": "catalog:",
     "typescript": "catalog:"
   }
 }

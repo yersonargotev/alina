@@ -166,7 +166,7 @@ bun -F web test:e2e:report
 
 ### Safety Notes
 
-- `bun -F @alina/db seed:users` is DESTRUCTIVE: it truncates `order_item_modifier`, `order_item`, and `order` before recreating the 4 test users.
+- `bun -F @alina/db seed:users` is DESTRUCTIVE: it deletes every order and every row that depends on one before recreating the 4 test users.
 - `apps/web/e2e/global-setup.ts` is also destructive for transactional order data before each Playwright run.
 - Never point these commands at a shared or production database.
 

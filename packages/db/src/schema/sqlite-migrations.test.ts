@@ -138,7 +138,7 @@ describe("SQLite migrations", () => {
     );
 
     expect(rows.map((row) => row.name)).toContain("stock_item");
-    expect(rows).toHaveLength(46);
+    expect(rows).toHaveLength(47);
   });
 });
 
