@@ -6,7 +6,6 @@
       "name": "alina",
       "dependencies": {
         "@alina/env": "workspace:*",
-        "dotenv": "catalog:",
         "zod": "catalog:",
       },
       "devDependencies": {
@@ -39,7 +38,6 @@
         "@trpc/server": "catalog:",
         "@trpc/tanstack-react-query": "catalog:",
         "better-auth": "catalog:",
-        "dotenv": "catalog:",
         "drizzle-orm": "catalog:",
         "lucide-react": "catalog:",
         "next-themes": "catalog:",
@@ -79,7 +77,6 @@
         "@trpc/client": "catalog:",
         "@trpc/server": "catalog:",
         "decimal.js": "^10.6.0",
-        "dotenv": "catalog:",
         "drizzle-orm": "catalog:",
         "zod": "catalog:",
       },
@@ -94,7 +91,6 @@
         "@alina/db": "workspace:*",
         "@alina/env": "workspace:*",
         "better-auth": "catalog:",
-        "dotenv": "catalog:",
         "zod": "catalog:",
       },
       "devDependencies": {
@@ -127,7 +123,6 @@
       "version": "0.0.0",
       "dependencies": {
         "@t3-oss/env-core": "^0.13.11",
-        "dotenv": "catalog:",
         "zod": "catalog:",
       },
       "devDependencies": {
