@@ -25,6 +25,10 @@ jobs:
             bun test --no-env-file "./$test_file"
           done < <(git ls-files -z '*.test.ts' '*.test.tsx')
       - run: bun -F @alina/api test:integration
+      - name: Install turso dev for the e2e database
+        run: |
+          curl -sSfL https://get.tur.so/install.sh | bash
+          echo "$HOME/.turso" >> "$GITHUB_PATH"
       - run: bun x playwright install --with-deps chromium
         working-directory: apps/web
       - run: bun packages/api/integration/run.ts --e2e
