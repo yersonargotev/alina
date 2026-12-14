@@ -30,6 +30,9 @@ export default defineConfig({
         "**/test/**",
       ],
       rules: {
+        // bun:test types `expect(promise).rejects` matchers as returning
+        // void, but they return promises the tests must await.
+        "typescript/await-thenable": "off",
         "typescript/no-unsafe-argument": "off",
         "typescript/no-unsafe-assignment": "off",
       },
@@ -48,7 +51,6 @@ export default defineConfig({
     "promise/prefer-await-to-callbacks": "off",
     // Type-aware rules that fail on the current code base. Each one is
     // enabled with its fixes, or explained, in a later commit.
-    "typescript/await-thenable": "off",
     "typescript/no-confusing-void-expression": "off",
     // bun:test types mock.module() as `void | Promise<void>`, but it runs
     // synchronously for the synchronous factories the tests pass it.
