@@ -22,14 +22,13 @@
   },
   "dependencies": {
     "@alina/env": "workspace:*",
+    "@libsql/client": "^0.18.0",
     "dotenv": "catalog:",
     "drizzle-orm": "catalog:",
-    "pg": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {
     "@alina/config": "workspace:*",
-    "@types/pg": "^8.16.0",
     "drizzle-kit": "^0.31.11",
     "typescript": "catalog:"
   }

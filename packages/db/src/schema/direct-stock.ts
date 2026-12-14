@@ -1,17 +1,11 @@
 import { sql } from "drizzle-orm";
-import {
-  check,
-  jsonb,
-  numeric,
-  pgTable,
-  text,
-  timestamp,
-} from "drizzle-orm/pg-core";
+import { check, sqliteTable, text } from "drizzle-orm/sqlite-core";
 
+import { exactNumber, json, nowMs, quantity, timestamp } from "./columns";
 import { stockItem } from "./inventory";
 import { product } from "./pos";
 
-export const productStockMapping = pgTable(
+export const productStockMapping = sqliteTable(
   "product_stock_mapping",
   {
     productId: text("product_id")
@@ -20,24 +14,19 @@ export const productStockMapping = pgTable(
     itemId: text("item_id")
       .notNull()
       .references(() => stockItem.id),
-    quantityPerUnit: numeric("quantity_per_unit", {
-      precision: 20,
-      scale: 6,
-    }).notNull(),
-    activatedAt: timestamp("activated_at", { withTimezone: true })
-      .notNull()
-      .defaultNow(),
+    quantityPerUnit: quantity("quantity_per_unit").notNull(),
+    activatedAt: timestamp("activated_at").notNull().default(nowMs),
     operationId: text("operation_id").notNull().unique(),
   },
   (table) => [
     check(
       "product_stock_mapping_quantity_per_unit_check",
-      sql`${table.quantityPerUnit} > 0`
+      sql`${exactNumber(table.quantityPerUnit)} > 0`
     ),
   ]
-).enableRLS();
-export const orderOperation = pgTable("order_operation", {
+);
+export const orderOperation = sqliteTable("order_operation", {
   id: text("id").primaryKey(),
   payload: text("payload").notNull(),
-  result: jsonb("result").$type<unknown>().notNull(),
-}).enableRLS();
+  result: json("result").$type<unknown>().notNull(),
+});

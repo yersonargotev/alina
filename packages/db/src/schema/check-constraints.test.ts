@@ -1,13 +1,20 @@
 import { describe, expect, it } from "bun:test";
+import { readFile } from "node:fs/promises";
 
 import { is } from "drizzle-orm";
-import { PgDialect, PgTable, getTableConfig } from "drizzle-orm/pg-core";
+import {
+  SQLiteSyncDialect,
+  SQLiteTable,
+  getTableConfig,
+} from "drizzle-orm/sqlite-core";
 
 import * as schema from "./index";
 
-// Every CHECK the hand-written SQL migrations create, by the name Postgres
-// gives it (explicit names, or <table>_<column>_check for column CHECKs).
-const MIGRATION_CHECKS: Record<string, string[]> = {
+// Every CHECK the schema declares: the names the Postgres migrations used
+// (explicit names, or <table>_<column>_check for column CHECKs), plus one
+// <table>_<column>_check per former Postgres enum column.
+const SCHEMA_CHECKS: Record<string, string[]> = {
+  cash_shift: ["cash_shift_status_check"],
   encargo: [
     "encargo_confirmation_status_check",
     "encargo_fulfillment_channel_check",
@@ -43,7 +50,17 @@ const MIGRATION_CHECKS: Record<string, string[]> = {
     "encargo_requirement_shortage_quantity_check",
   ],
   inventory_cutover_event: ["inventory_cutover_event_kind_check"],
-  order: ["order_kind_check", "order_kind_table_check"],
+  notification: ["notification_event_check", "notification_role_check"],
+  notification_config: [
+    "notification_config_event_check",
+    "notification_config_role_check",
+  ],
+  order: ["order_kind_check", "order_kind_table_check", "order_status_check"],
+  order_item: [
+    "order_item_delivery_status_check",
+    "order_item_fulfillment_mode_check",
+    "order_item_preparation_status_check",
+  ],
   portion_conversion: [
     "portion_conversion_actual_yield_check",
     "portion_conversion_loss_quantity_check",
@@ -54,7 +71,7 @@ const MIGRATION_CHECKS: Record<string, string[]> = {
   portion_conversion_policy: [
     "portion_conversion_policy_configured_yield_check",
   ],
-  product: ["product_inventory_policy_check"],
+  product: ["product_fulfillment_mode_check", "product_inventory_policy_check"],
   product_stock_mapping: ["product_stock_mapping_quantity_per_unit_check"],
   production: [
     "production_quantity_check",
@@ -89,13 +106,13 @@ const MIGRATION_CHECKS: Record<string, string[]> = {
 
 const POSTGRES_ONLY = /num_nonnulls|btrim|::/i;
 
-const dialect = new PgDialect();
+const dialect = new SQLiteSyncDialect();
 const tableConfigs = Object.values(schema).flatMap((value) =>
-  is(value, PgTable) ? [getTableConfig(value)] : []
+  is(value, SQLiteTable) ? [getTableConfig(value)] : []
 );
 
 describe("schema CHECK constraints", () => {
-  it("declares every CHECK from the SQL migrations under its existing name", () => {
+  it("declares every CHECK under its existing name", () => {
     const declared: Record<string, string[]> = {};
     for (const { name, checks } of tableConfigs) {
       if (checks.length > 0) {
@@ -103,7 +120,7 @@ describe("schema CHECK constraints", () => {
       }
     }
 
-    expect(declared).toEqual(MIGRATION_CHECKS);
+    expect(declared).toEqual(SCHEMA_CHECKS);
   });
 
   it("writes every CHECK with portable SQL", () => {
@@ -117,6 +134,20 @@ describe("schema CHECK constraints", () => {
     expect(expressions.length).toBeGreaterThan(0);
     expect(
       expressions.filter((expression) => POSTGRES_ONLY.test(expression.sql))
+    ).toEqual([]);
+  });
+
+  it("emits every CHECK in the baseline migration", async () => {
+    const baseline = await readFile(
+      new URL("../migrations/0000_baseline.sql", import.meta.url),
+      "utf-8"
+    );
+    const names = tableConfigs.flatMap(({ checks }) =>
+      checks.map((check) => check.name)
+    );
+
+    expect(
+      names.filter((name) => !baseline.includes(`CONSTRAINT "${name}" CHECK`))
     ).toEqual([]);
   });
 });

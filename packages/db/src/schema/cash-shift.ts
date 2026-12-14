@@ -1,8 +1,9 @@
 import { relations } from "drizzle-orm";
-import { index, integer, pgTable, text, timestamp } from "drizzle-orm/pg-core";
+import { index, integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
 
 import { user } from "./auth";
-import { cashShiftStatusEnum } from "./enums";
+import { enumCheck, nowMs, timestamp } from "./columns";
+import { cashShiftStatuses } from "./enums";
 
 /**
  * Cash register shift (turno de caja / arqueo).
@@ -14,18 +15,20 @@ import { cashShiftStatusEnum } from "./enums";
  *
  * All money columns are integer cents.
  */
-export const cashShift = pgTable(
+export const cashShift = sqliteTable(
   "cash_shift",
   {
     id: text("id")
       .primaryKey()
       .$defaultFn(() => crypto.randomUUID()),
-    status: cashShiftStatusEnum("status").default("open").notNull(),
+    status: text("status", { enum: cashShiftStatuses })
+      .default("open")
+      .notNull(),
     openedById: text("opened_by_id")
       .notNull()
       .references(() => user.id),
     closedById: text("closed_by_id").references(() => user.id),
-    openedAt: timestamp("opened_at").defaultNow().notNull(),
+    openedAt: timestamp("opened_at").default(nowMs).notNull(),
     closedAt: timestamp("closed_at"),
     openingCash: integer("opening_cash").default(0).notNull(),
     expectedCash: integer("expected_cash"),
@@ -40,6 +43,7 @@ export const cashShift = pgTable(
   (table) => [
     index("cashShift_status_idx").on(table.status),
     index("cashShift_openedAt_idx").on(table.openedAt),
+    enumCheck("cash_shift_status_check", table.status, cashShiftStatuses),
   ]
 );
 

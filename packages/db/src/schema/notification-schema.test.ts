@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 
 import { NOTIFICATION_CONFIG_DEFAULTS } from "../notification-config-defaults";
-import { notificationEventEnum } from "./enums";
+import { notificationEvents } from "./enums";
 import { notificationConfig } from "./notification-config";
 import { notification } from "./notifications";
 
@@ -19,17 +19,17 @@ const EXPECTED_EVENTS = [
 
 describe("S1: notification event enum values match business events", () => {
   it("has exactly 8 event values", () => {
-    expect(notificationEventEnum.enumValues).toHaveLength(8);
+    expect(notificationEvents).toHaveLength(8);
   });
 
   it("contains all required event values", () => {
     for (const event of EXPECTED_EVENTS) {
-      expect(notificationEventEnum.enumValues).toContain(event);
+      expect(notificationEvents).toContain(event);
     }
   });
 
   it("contains no extra or unexpected values", () => {
-    const actualValues = [...notificationEventEnum.enumValues].toSorted();
+    const actualValues = [...notificationEvents].toSorted();
     const expectedValues = [...EXPECTED_EVENTS].toSorted();
     expect(actualValues).toEqual(expectedValues);
   });

@@ -2,17 +2,21 @@ import { sql } from "drizzle-orm";
 import {
   check,
   index,
-  jsonb,
-  numeric,
-  pgTable,
+  sqliteTable,
   text,
-  timestamp,
-} from "drizzle-orm/pg-core";
+  uniqueIndex,
+} from "drizzle-orm/sqlite-core";
 
+import {
+  exactNumber,
+  json,
+  nowMs,
+  quantity,
+  sequence,
+  timestamp,
+} from "./columns";
 import { stockItem } from "./inventory";
 import { product } from "./pos";
-
-const quantity = (name: string) => numeric(name, { precision: 20, scale: 6 });
 
 export type RecipeRole = "ingredient" | "packaging" | "prepared_component";
 export type RecipeOptionKind = "extra" | "remove" | "substitute";
@@ -23,7 +27,7 @@ export interface RecipeUnitFactor {
   purchaseUnits: { name: string; factor: string }[];
 }
 
-export const recipeRevision = pgTable(
+export const recipeRevision = sqliteTable(
   "recipe_revision",
   {
     id: text("id").primaryKey(),
@@ -36,34 +40,34 @@ export const recipeRevision = pgTable(
       .notNull()
       .references(() => stockItem.id),
     compatibilityIdentity: text("compatibility_identity").notNull(),
-    unitFactors: jsonb("unit_factors")
+    unitFactors: json("unit_factors")
       .$type<Record<string, RecipeUnitFactor>>()
       .notNull(),
     actorId: text("actor_id").notNull(),
-    recordedAt: timestamp("recorded_at", { withTimezone: true })
-      .notNull()
-      .default(sql`clock_timestamp()`),
+    recordedAt: timestamp("recorded_at").notNull().default(nowMs),
+    sequence: sequence(),
   },
   (table) => [
+    uniqueIndex("recipe_revision_sequence_uidx").on(table.sequence),
     index("recipe_revision_product_idx").on(table.productId),
     index("recipe_revision_output_idx").on(table.outputItemId),
     check(
       "recipe_revision_yield_quantity_check",
-      sql`${table.yieldQuantity} > 0`
+      sql`${exactNumber(table.yieldQuantity)} > 0`
     ),
   ]
-).enableRLS();
+);
 
-export const recipe = pgTable("recipe", {
+export const recipe = sqliteTable("recipe", {
   productId: text("product_id")
     .primaryKey()
     .references(() => product.id),
   currentRevisionId: text("current_revision_id")
     .notNull()
     .references(() => recipeRevision.id),
-}).enableRLS();
+});
 
-export const recipeRevisionComponent = pgTable(
+export const recipeRevisionComponent = sqliteTable(
   "recipe_revision_component",
   {
     id: text("id")
@@ -83,16 +87,16 @@ export const recipeRevisionComponent = pgTable(
     index("recipe_revision_component_item_idx").on(table.itemId),
     check(
       "recipe_revision_component_quantity_check",
-      sql`${table.quantity} > 0`
+      sql`${exactNumber(table.quantity)} > 0`
     ),
     check(
       "recipe_revision_component_role_check",
       sql`${table.role} in ('ingredient', 'packaging', 'prepared_component')`
     ),
   ]
-).enableRLS();
+);
 
-export const recipeRevisionOptionEffect = pgTable(
+export const recipeRevisionOptionEffect = sqliteTable(
   "recipe_revision_option_effect",
   {
     id: text("id")
@@ -117,11 +121,11 @@ export const recipeRevisionOptionEffect = pgTable(
     ),
     check(
       "recipe_revision_option_effect_quantity_check",
-      sql`${table.quantity} is null or ${table.quantity} > 0`
+      sql`${table.quantity} is null or ${exactNumber(table.quantity)} > 0`
     ),
     check(
       "recipe_revision_option_effect_role_check",
       sql`${table.role} is null or ${table.role} in ('ingredient', 'packaging', 'prepared_component')`
     ),
   ]
-).enableRLS();
+);
