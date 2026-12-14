@@ -7,9 +7,11 @@ if (!process.env.ALINA_PROCEDURE_TEST?.startsWith("alina-procedure-")) {
   throw new Error("Run this suite through integration/run.ts");
 }
 
-const { auth } = await import("@alina/auth");
+const { auth, authOptions } = await import("@alina/auth");
+const { betterAuth } = await import("better-auth");
 const { db } = await import("@alina/db");
-const { account, user } = await import("@alina/db/schema");
+const { account, rateLimit, user } = await import("@alina/db/schema");
+const { count } = await import("drizzle-orm");
 
 const ORIGIN = "http://localhost:3001";
 const PASSWORD = "Alina.312";
@@ -137,4 +139,37 @@ test("an admin creates a user, changes its role, bans and unbans it", async () =
   });
   expect(unbanned.response.status).toBe(200);
   expect((await signIn(MANAGED_USER_EMAIL)).response.status).toBe(200);
+});
+
+test("repeated failed sign-ins from one address are rate-limited with counters in the database", async () => {
+  // Better Auth enables rate limiting only in production; turn it on here
+  // with otherwise the app's configuration.
+  const limitedAuth = betterAuth({
+    ...authOptions,
+    rateLimit: { ...authOptions.rateLimit, enabled: true },
+  });
+  const failedSignIn = () =>
+    limitedAuth.handler(
+      new Request(`${ORIGIN}/api/auth/sign-in/email`, {
+        method: "POST",
+        headers: {
+          origin: ORIGIN,
+          "content-type": "application/json",
+          "x-forwarded-for": "203.0.113.7",
+        },
+        body: JSON.stringify({
+          email: "nobody@example.test",
+          password: "wrong-password",
+        }),
+      })
+    );
+
+  const statuses: number[] = [];
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    statuses.push((await failedSignIn()).status);
+  }
+
+  expect(statuses).toEqual([401, 401, 401, 429]);
+  const [stored] = await db.select({ value: count() }).from(rateLimit);
+  expect(stored?.value).toBeGreaterThan(0);
 });
