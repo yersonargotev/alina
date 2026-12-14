@@ -49,9 +49,7 @@ export default defineConfig({
     "eslint/require-unicode-regexp": "off",
     "eslint/no-inline-comments": "off",
     "promise/prefer-await-to-callbacks": "off",
-    // Type-aware rules that fail on the current code base. Each one is
-    // enabled with its fixes, or explained, in a later commit.
-    "typescript/no-confusing-void-expression": "off",
+    // Type-aware rules, adjusted to this code base.
     // bun:test types mock.module() as `void | Promise<void>`, but it runs
     // synchronously for the synchronous factories the tests pass it.
     "typescript/no-floating-promises": [
@@ -62,10 +60,6 @@ export default defineConfig({
         ],
       },
     ],
-    // Off: it reports async and value-returning JSX handlers
-    // (`onClick={() => navigate(...)}`), which no-misused-promises allows on
-    // purpose, and catches nothing that rule doesn't.
-    "typescript/strict-void-return": "off",
     // Async JSX handlers are fine when they catch their own rejections.
     "typescript/no-misused-promises": [
       "error",
@@ -84,12 +78,23 @@ export default defineConfig({
         ],
       },
     ],
-    // Off: a useEffect returns a cleanup on some paths and nothing on others.
+    // Type-aware rules that stay off.
+    // A useEffect returns a cleanup on some paths and nothing on others.
     "typescript/consistent-return": "off",
+    // Reports the `onClick={() => setOpen(false)}` arrow shorthand used for
+    // every React handler (450 findings) without catching bugs.
+    "typescript/no-confusing-void-expression": "off",
+    // The remaining assertions narrow API data, select values, session roles
+    // and enum keys. Replacing them takes runtime validation, not a lint fix.
     "typescript/no-unsafe-type-assertion": "off",
-    // Off: marking promise-returning functions async conflicts with Ultracite's
+    // Marking promise-returning functions async conflicts with Ultracite's
     // require-await (its autofix leaves 428 new findings).
     "typescript/promise-function-async": "off",
+    // Truthiness checks on optional strings and numbers are the house style
+    // (347 findings).
     "typescript/strict-boolean-expressions": "off",
+    // Reports async and value-returning JSX handlers, which
+    // no-misused-promises allows on purpose.
+    "typescript/strict-void-return": "off",
   },
 });
