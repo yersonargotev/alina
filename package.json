@@ -60,7 +60,7 @@
   },
   "lint-staged": {
     "*.{js,jsx,mjs,cjs,ts,tsx,mts,cts,json,jsonc,css,scss,less,vue,svelte,astro,html,md,mdx,yaml,yml,graphql,gql}": [
-      "bunx ultracite fix"
+      "bunx ultracite fix --no-error-on-unmatched-pattern"
     ]
   },
   "packageManager": "bun@1.4.5"
