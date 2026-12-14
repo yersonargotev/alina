@@ -151,6 +151,13 @@ export async function deleteProductByName(name: string): Promise<void> {
 }
 
 /**
+ * Deletes a user by email (cascade clears its sessions and accounts).
+ */
+export async function deleteUserByEmail(email: string): Promise<void> {
+  await db.delete(user).where(eq(user.email, email));
+}
+
+/**
  * Finds a product by name. Returns null if not found.
  */
 export async function findProductByName(
