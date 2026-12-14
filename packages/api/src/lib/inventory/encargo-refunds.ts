@@ -64,8 +64,7 @@ async function lockAuthorizations(tx: InventoryTransaction, encargoId: string) {
   return await tx
     .select()
     .from(encargoRefundAuthorization)
-    .where(eq(encargoRefundAuthorization.encargoId, encargoId))
-    .for("update");
+    .where(eq(encargoRefundAuthorization.encargoId, encargoId));
 }
 
 export async function supersedePendingAuthorizations(
@@ -457,8 +456,7 @@ async function executeRefundTx(
   const [authorization] = await tx
     .select()
     .from(encargoRefundAuthorization)
-    .where(eq(encargoRefundAuthorization.id, input.authorizationId))
-    .for("update");
+    .where(eq(encargoRefundAuthorization.id, input.authorizationId));
   if (!authorization) {
     throw new TRPCError({
       code: "NOT_FOUND",

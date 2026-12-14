@@ -36,11 +36,7 @@ function conflict(message: string): never {
 }
 
 export async function lockOrder(tx: InventoryTransaction, id: string) {
-  const [found] = await tx
-    .select()
-    .from(order)
-    .where(eq(order.id, id))
-    .for("update");
+  const [found] = await tx.select().from(order).where(eq(order.id, id));
   if (!found) {
     throw new TRPCError({ code: "NOT_FOUND", message: "Orden no encontrada" });
   }
@@ -52,8 +48,7 @@ export async function lockProducts(tx: InventoryTransaction, ids: string[]) {
     .select()
     .from(product)
     .where(inArray(product.id, [...new Set(ids)].toSorted()))
-    .orderBy(asc(product.id))
-    .for("update");
+    .orderBy(asc(product.id));
 }
 
 export interface ReservableOrderLine {

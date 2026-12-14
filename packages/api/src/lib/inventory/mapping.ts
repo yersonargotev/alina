@@ -1,7 +1,7 @@
 import { db } from "@alina/db";
 import { product, productStockMapping, stockItem } from "@alina/db/schema";
 import { TRPCError } from "@trpc/server";
-import { eq, sql } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { z } from "zod";
 
 import { loadUnresolvedOrders } from "./cutover";
@@ -29,8 +29,7 @@ async function preview(
   const [target] = await tx
     .select()
     .from(product)
-    .where(eq(product.id, input.productId))
-    .for("update");
+    .where(eq(product.id, input.productId));
   if (!target) {
     throw new TRPCError({
       code: "NOT_FOUND",
@@ -40,8 +39,7 @@ async function preview(
   const [item] = await tx
     .select()
     .from(stockItem)
-    .where(eq(stockItem.id, input.itemId))
-    .for("update");
+    .where(eq(stockItem.id, input.itemId));
   const [mapping] = await tx
     .select()
     .from(productStockMapping)
@@ -101,9 +99,6 @@ export async function activateDirectStock(
   input: z.infer<typeof mappingInput> & { operationId: string }
 ) {
   return await db.transaction(async (tx) => {
-    await tx.execute(
-      sql`select pg_advisory_xact_lock(hashtextextended(${input.operationId}, 0))`
-    );
     const [previous] = await tx
       .select()
       .from(productStockMapping)

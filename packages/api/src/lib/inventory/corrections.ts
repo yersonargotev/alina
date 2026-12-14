@@ -141,7 +141,9 @@ async function snapshot(
     )
     .orderBy(
       asc(stockReservation.orderItemId),
-      asc(stockReservation.lotId),
+      // SQLite sorts NULL first by default; unassigned lots stay last in the
+      // stored snapshot.
+      sql`${stockReservation.lotId} asc nulls last`,
       asc(stockReservation.status)
     );
   const commitments = sumCommitments(reservations);
@@ -312,7 +314,7 @@ async function applyCorrection(
   await repairCommitments(tx, item.id, actorId);
 }
 
-// Run the posting and commitment repair under the same item lock, then discard all
+// Run the posting and commitment repair in one write transaction, then discard all
 // simulated writes. The confirmation repeats them only if the original cutoff is current.
 export async function previewCorrection(
   input: CorrectionInput,
@@ -321,10 +323,10 @@ export async function previewCorrection(
   return await db.transaction(async (tx) => {
     const item = await correctionTarget(tx, input);
     const before = await snapshot(tx, item.id);
-    await tx.execute(sql`SAVEPOINT correction_preview`);
+    await tx.run(sql`SAVEPOINT correction_preview`);
     await applyCorrection(tx, item, input, actorId);
     const after = await snapshot(tx, item.id);
-    await tx.execute(sql`ROLLBACK TO SAVEPOINT correction_preview`);
+    await tx.run(sql`ROLLBACK TO SAVEPOINT correction_preview`);
     return { version: input.version, before, after };
   });
 }
@@ -334,9 +336,6 @@ export async function correctStock(
   actorId: string
 ) {
   await db.transaction(async (tx) => {
-    await tx.execute(
-      sql`SELECT pg_advisory_xact_lock(hashtextextended(${input.operationId}, 0))`
-    );
     const [existing] = await tx
       .select()
       .from(stockCorrection)

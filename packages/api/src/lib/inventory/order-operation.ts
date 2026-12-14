@@ -1,7 +1,7 @@
 import { db } from "@alina/db";
 import { orderOperation, product, productStockMapping } from "@alina/db/schema";
 import { TRPCError } from "@trpc/server";
-import { eq, inArray, sql } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 
 import type { InventoryTransaction } from "./stock-item";
@@ -78,17 +78,13 @@ export const deliveredItemsSnapshot = z.object({
   derivedStatus: createdSnapshot.shape.status,
 });
 
+// Looks up a retried operation inside the caller's write transaction, so no other
+// writer can record the same id between this lookup and recordOrderOperation.
 export async function beginOrderOperation(
   tx: InventoryTransaction,
   id: string | undefined,
   input: unknown
 ) {
-  if (!id) {
-    return null;
-  }
-  await tx.execute(
-    sql`SELECT pg_advisory_xact_lock(hashtextextended(${id},0))`
-  );
   return await previousOrderOperation(id, input, tx);
 }
 
