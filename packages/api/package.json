@@ -17,6 +17,7 @@
     "@alina/auth": "workspace:*",
     "@alina/db": "workspace:*",
     "@alina/env": "workspace:*",
+    "@alina/realtime": "workspace:*",
     "@trpc/client": "catalog:",
     "@trpc/server": "catalog:",
     "decimal.js": "^10.6.0",

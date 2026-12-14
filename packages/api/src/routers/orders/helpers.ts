@@ -161,6 +161,7 @@ export async function validateModifiersAndComputePrices(
 
 /**
  * Insert orderItemModifier snapshot rows and decrement stock within a transaction.
+ * Returns whether any product's legacy stock counter changed.
  */
 export async function insertModifiersAndDecrementStock(
   tx: Parameters<Parameters<typeof db.transaction>[0]>[0],
@@ -172,7 +173,7 @@ export async function insertModifiersAndDecrementStock(
   orderItems: { id: string }[],
   modifierMap: Map<string, { id: string; name: string; priceDelta: number }>,
   productMap: Map<string, typeof product.$inferSelect>
-) {
+): Promise<boolean> {
   // Insert order item modifiers (snapshot name + priceDelta)
   const modifierInserts: {
     orderItemId: string;
@@ -205,6 +206,7 @@ export async function insertModifiersAndDecrementStock(
   }
 
   const mappings = await tx.select().from(productStockMapping);
+  let stockChanged = false;
   // Decrement stock for each product (skip if stockCount is null = unlimited)
   for (const item of inputItems) {
     const p = productMap.get(item.productId);
@@ -236,6 +238,7 @@ export async function insertModifiersAndDecrementStock(
         message: `Producto '${p.name}' no tiene suficiente stock`,
       });
     }
+    stockChanged = true;
 
     // Auto-set isAvailable = false when stock reaches 0
     if (result[0]?.stockCount === 0) {
@@ -245,6 +248,7 @@ export async function insertModifiersAndDecrementStock(
         .where(eq(product.id, item.productId));
     }
   }
+  return stockChanged;
 }
 
 export function getTableLabel(

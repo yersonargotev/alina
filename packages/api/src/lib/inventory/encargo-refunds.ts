@@ -8,6 +8,7 @@ import {
 import { TRPCError } from "@trpc/server";
 import { eq } from "drizzle-orm";
 
+import type { EventRecorder } from "../realtime-events";
 import { Exact } from "./decimal";
 import { applyPreparedChanges, preparedLineIds } from "./encargo-disposition";
 import { lockOpenCashShift, paymentSource } from "./encargo-payments";
@@ -49,8 +50,26 @@ async function replayOrLock(
     return { snapshot: encargoSnapshot.parse(retry), row: null };
   }
   const row = await lockEncargo(tx, encargoId);
-  await lockOrder(tx, row.orderId);
-  return { snapshot: null, row };
+  const locked = await lockOrder(tx, row.orderId);
+  return { snapshot: null, row, locked };
+}
+
+async function cancelOrder(
+  tx: InventoryTransaction,
+  locked: typeof order.$inferSelect,
+  realtime: EventRecorder
+) {
+  await tx
+    .update(order)
+    .set({ status: "cancelled", updatedAt: new Date() })
+    .where(eq(order.id, locked.id));
+  realtime.order({
+    type: "order.status_changed",
+    orderId: locked.id,
+    from: locked.status,
+    to: "cancelled",
+    waitressId: locked.waitressId,
+  });
 }
 
 async function loadEvents(tx: InventoryTransaction, encargoId: string) {
@@ -171,7 +190,8 @@ export async function insertAuthorization(
 async function cancelUnpreparedTx(
   tx: InventoryTransaction,
   input: EncargoCancelUnpreparedInput,
-  actorId: string
+  actorId: string,
+  realtime: EventRecorder
 ) {
   const replay = await replayOrLock(
     tx,
@@ -204,10 +224,7 @@ async function cancelUnpreparedTx(
     actorId,
     "Cancelación de encargo sin preparar"
   );
-  await tx
-    .update(order)
-    .set({ status: "cancelled", updatedAt: new Date() })
-    .where(eq(order.id, row.orderId));
+  await cancelOrder(tx, replay.locked, realtime);
   const [cancelled] = await tx
     .update(encargo)
     .set({
@@ -243,21 +260,23 @@ async function cancelUnpreparedTx(
 
 export async function cancelUnpreparedEncargo(
   input: EncargoCancelUnpreparedInput,
-  actorId: string
+  actorId: string,
+  realtime: EventRecorder
 ) {
   const previous = await previousOrderOperation(input.operationId, input);
   if (previous) {
     return encargoSnapshot.parse(previous);
   }
   return await db.transaction(
-    async (tx) => await cancelUnpreparedTx(tx, input, actorId)
+    async (tx) => await cancelUnpreparedTx(tx, input, actorId, realtime)
   );
 }
 
 async function cancelPreparedTx(
   tx: InventoryTransaction,
   input: EncargoCancelPreparedInput,
-  actorId: string
+  actorId: string,
+  realtime: EventRecorder
 ) {
   const replay = await replayOrLock(
     tx,
@@ -309,10 +328,7 @@ async function cancelPreparedTx(
   if (input.refundAmount > refundable) {
     invalid("El monto de devolución supera lo cobrado");
   }
-  await tx
-    .update(order)
-    .set({ status: "cancelled", updatedAt: new Date() })
-    .where(eq(order.id, row.orderId));
+  await cancelOrder(tx, replay.locked, realtime);
   const [cancelled] = await tx
     .update(encargo)
     .set({
@@ -348,14 +364,15 @@ async function cancelPreparedTx(
 
 export async function cancelPreparedEncargo(
   input: EncargoCancelPreparedInput,
-  actorId: string
+  actorId: string,
+  realtime: EventRecorder
 ) {
   const previous = await previousOrderOperation(input.operationId, input);
   if (previous) {
     return encargoSnapshot.parse(previous);
   }
   return await db.transaction(
-    async (tx) => await cancelPreparedTx(tx, input, actorId)
+    async (tx) => await cancelPreparedTx(tx, input, actorId, realtime)
   );
 }
 

@@ -119,28 +119,34 @@ export const inventoryRouter = router({
     .input(mappingInput)
     .query(async ({ input }) => await activationPreview(input)),
   activateDirectStock: adminProcedure
+    .meta({ changes: ["product"] })
     .input(mappingInput.extend({ operationId: z.string().uuid() }))
     .mutation(async ({ input }) => await activateDirectStock(input)),
   cutoverReview: adminProcedure.query(async () => await cutoverReview()),
   finalizeCutover: adminProcedure
+    .meta({ changes: ["product"] })
     .input(cutoverOperationInput)
     .mutation(
       async ({ input, ctx }) =>
         await finalizeCutover(input, ctx.session.user.id)
     ),
   rollbackCutover: adminProcedure
+    .meta({ changes: ["product"] })
     .input(cutoverOperationInput)
     .mutation(
       async ({ input, ctx }) =>
         await rollbackCutover(input, ctx.session.user.id)
     ),
   rollbackDirectStock: adminProcedure
+    .meta({ changes: ["product"] })
     .input(rollbackMappingInput)
     .mutation(async ({ input }) => await rollbackDirectStock(input)),
   setInventoryPolicy: adminProcedure
+    .meta({ changes: ["product"] })
     .input(inventoryPolicyInput)
     .mutation(async ({ input }) => await setInventoryPolicy(input)),
   publishRecipe: adminProcedure
+    .meta({ changes: ["product"] })
     .input(recipePublishInput)
     .mutation(
       async ({ input, ctx }) => await publishRecipe(input, ctx.session.user.id)
