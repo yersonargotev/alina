@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 
 import { migrateDatabase } from "@alina/db/migrate";
-import { Glob, sleep, spawn } from "bun";
+import { $, Glob, sleep, spawn } from "bun";
 import type { Subprocess } from "bun";
 
 const e2e = process.argv.includes("--e2e");
@@ -57,12 +57,46 @@ const startTursoDev = async () => {
   return url;
 };
 
-const cleanup = async () => {
-  if (tursoDev) {
-    tursoDev.kill();
-    await tursoDev.exited;
+const isRunning = (pid: number) => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
   }
-  await rm(directory, { recursive: true, force: true });
+};
+
+// `turso dev` runs the database as a child `sqld` and leaves it running when
+// it is killed, so stop that child too and wait until it has exited.
+const stopTursoDev = async (turso: Subprocess) => {
+  const children = (await $`pgrep -P ${turso.pid}`.nothrow().text())
+    .split("\n")
+    .filter(Boolean)
+    .map(Number);
+  turso.kill();
+  await turso.exited;
+  for (const child of children) {
+    if (isRunning(child)) {
+      process.kill(child, "SIGTERM");
+    }
+  }
+  for (let attempt = 0; attempt < readinessAttempts; attempt += 1) {
+    if (!children.some(isRunning)) {
+      return;
+    }
+    await sleep(readinessDelayMs);
+  }
+  throw new Error(`sqld did not stop (pid ${children.join(", ")})`);
+};
+
+const cleanup = async () => {
+  try {
+    if (tursoDev) {
+      await stopTursoDev(tursoDev);
+    }
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
 };
 
 const runBrowserSuite = async (env: Record<string, string>) => {
