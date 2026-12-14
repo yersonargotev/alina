@@ -53,9 +53,7 @@ const createMockTx = () => ({
       if (fields?.count) {
         rows = (mockQueryResults.selectCount ?? [{ count: 2 }]) as unknown[];
       }
-      const result = Object.assign(Promise.resolve(rows), {
-        for: () => Promise.resolve(rows),
-      });
+      const result = Promise.resolve(rows);
       return Object.assign(result, {
         where: (condition: SQL) => {
           const query = new SQLiteSyncDialect().sqlToQuery(condition);
@@ -65,9 +63,7 @@ const createMockTx = () => ({
                   query.params.includes((row as { id: string }).id)
                 )
               : rows;
-          const filtered = Object.assign(Promise.resolve(selected), {
-            for: () => Promise.resolve(selected),
-          });
+          const filtered = Promise.resolve(selected);
           return Object.assign(filtered, {
             orderBy: () => filtered,
             limit: (count: number) => Promise.resolve(selected.slice(0, count)),

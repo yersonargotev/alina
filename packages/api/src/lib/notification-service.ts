@@ -171,8 +171,8 @@ export async function emitNotification(
   }
 
   if (notificationRows.length > 0) {
-    // Callers fire and forget, so this write races other procedures; as a
-    // write transaction it waits its turn for SQLite's single writer.
+    // A write transaction waits its turn for SQLite's single writer instead of
+    // contending with concurrent procedures' transactions.
     await db.transaction(async (tx) => {
       await tx.insert(notification).values(notificationRows);
     });
