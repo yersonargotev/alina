@@ -7,7 +7,8 @@ if (!process.env.ALINA_PROCEDURE_TEST?.startsWith("alina-procedure-")) {
   throw new Error("Run this suite through integration/run.ts");
 }
 
-const { auth, authOptions } = await import("@alina/auth");
+const { auth, createAuthOptions } = await import("@alina/auth");
+const { env } = await import("@alina/env/server");
 const { betterAuth } = await import("better-auth");
 const { db } = await import("@alina/db");
 const { account, rateLimit, user } = await import("@alina/db/schema");
@@ -141,35 +142,84 @@ test("an admin creates a user, changes its role, bans and unbans it", async () =
   expect((await signIn(MANAGED_USER_EMAIL)).response.status).toBe(200);
 });
 
-test("repeated failed sign-ins from one address are rate-limited with counters in the database", async () => {
-  // Better Auth enables rate limiting only in production; turn it on here
-  // with otherwise the app's configuration.
-  const limitedAuth = betterAuth({
-    ...authOptions,
-    rateLimit: { ...authOptions.rateLimit, enabled: true },
-  });
-  const failedSignIn = () =>
-    limitedAuth.handler(
-      new Request(`${ORIGIN}/api/auth/sign-in/email`, {
-        method: "POST",
-        headers: {
-          origin: ORIGIN,
-          "content-type": "application/json",
-          "x-forwarded-for": "203.0.113.7",
-        },
-        body: JSON.stringify({
-          email: "nobody@example.test",
-          password: "wrong-password",
-        }),
-      })
-    );
+const DEPLOYED_HOST = "alina.example.workers.dev";
+const DEPLOYED_ORIGIN = `https://${DEPLOYED_HOST}`;
+const DEPLOYED_EMAIL = "deployed-caja@example.test";
 
+// The app's auth as configured for its HTTPS deployment on Workers.
+const deployedAuth = betterAuth(
+  createAuthOptions({
+    ...env,
+    BETTER_AUTH_URL: DEPLOYED_ORIGIN,
+    CORS_ORIGIN: DEPLOYED_ORIGIN,
+    BETTER_AUTH_ALLOWED_HOSTS: DEPLOYED_HOST,
+  })
+);
+
+const signInDeployed = (
+  email: string,
+  password: string,
+  clientAddress: string
+) =>
+  deployedAuth.handler(
+    new Request(`${DEPLOYED_ORIGIN}/api/auth/sign-in/email`, {
+      method: "POST",
+      headers: {
+        origin: DEPLOYED_ORIGIN,
+        "content-type": "application/json",
+        "cf-connecting-ip": clientAddress,
+      },
+      body: JSON.stringify({ email, password }),
+    })
+  );
+
+test("a deployment rate-limits failed sign-ins per Cloudflare client address with counters in the database", async () => {
   const statuses: number[] = [];
   for (let attempt = 0; attempt < 4; attempt += 1) {
-    statuses.push((await failedSignIn()).status);
+    const response = await signInDeployed(
+      "nobody@example.test",
+      "wrong-password",
+      "203.0.113.7"
+    );
+    statuses.push(response.status);
   }
 
   expect(statuses).toEqual([401, 401, 401, 429]);
+  const otherClient = await signInDeployed(
+    "nobody@example.test",
+    "wrong-password",
+    "203.0.113.8"
+  );
+  expect(otherClient.status).toBe(401);
   const [stored] = await db.select({ value: count() }).from(rateLimit);
   expect(stored?.value).toBeGreaterThan(0);
+});
+
+test("a deployment issues secure session cookies; local development does not", async () => {
+  await insertLegacyUser(DEPLOYED_EMAIL, "caja");
+
+  const deployed = await signInDeployed(
+    DEPLOYED_EMAIL,
+    PASSWORD,
+    "203.0.113.9"
+  );
+  expect(deployed.status).toBe(200);
+  const deployedSession = deployed.headers
+    .getSetCookie()
+    .find((entry) => entry.includes("session_token="));
+  expect(deployedSession).toStartWith("__Secure-better-auth.session_token=");
+  expect(deployedSession).toContain("; Secure");
+
+  const local = await auth.handler(
+    new Request(`${ORIGIN}/api/auth/sign-in/email`, {
+      method: "POST",
+      headers: { origin: ORIGIN, "content-type": "application/json" },
+      body: JSON.stringify({ email: DEPLOYED_EMAIL, password: PASSWORD }),
+    })
+  );
+  const localSession = local.headers
+    .getSetCookie()
+    .find((entry) => entry.includes("session_token="));
+  expect(localSession).toStartWith("better-auth.session_token=");
+  expect(localSession).not.toContain("Secure");
 });

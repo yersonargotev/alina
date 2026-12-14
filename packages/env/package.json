@@ -4,7 +4,10 @@
   "private": true,
   "type": "module",
   "exports": {
-    "./server": "./src/server.ts",
+    "./server": {
+      "workerd": "./src/server-worker.ts",
+      "default": "./src/server.ts"
+    },
     "./server-env": "./src/server-env.ts",
     "./web": "./src/web.ts"
   },
