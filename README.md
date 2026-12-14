@@ -9,7 +9,7 @@ Alina is a TypeScript monorepo for point-of-sale operations, combining a web app
 - TanStack Start + React for the web app
 - Hono + tRPC for the backend/API layer
 - Better Auth for authentication
-- Drizzle + PostgreSQL for persistence
+- Drizzle + libSQL (Turso) for persistence
 - Turborepo for monorepo orchestration
 - Bun as package manager and runtime
 
@@ -21,15 +21,7 @@ Install dependencies:
 bun install
 ```
 
-Set up the database:
-
-1. Create or provision a PostgreSQL database.
-2. Update `apps/server/.env` with your server-side database credentials.
-3. Apply the schema:
-
-```bash
-bun run db:push
-```
+Set up the local database (`turso dev`), environment, migrations and test users as described in [docs/local-dev.md](docs/local-dev.md).
 
 Start the app locally:
 

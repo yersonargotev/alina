@@ -172,9 +172,9 @@ bun -F web test:e2e:report
 
 ---
 
-## Local Supabase
+## Local database
 
-Local stack setup, cloud↔local `.env` switch, and shutdown live in `docs/local-dev.md`. Reach for it when starting the local stack, changing which database `.env` points to, or after `supabase db reset`.
+Local stack setup (`turso dev`), cloud↔local `.env` switch, and shutdown live in `docs/local-dev.md`. Reach for it when starting the local stack, changing which database `.env` points to, or resetting the local database.
 
 ## Agent skills
 
