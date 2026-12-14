@@ -32,7 +32,7 @@
     "@alina/config": "workspace:*",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
-    "shadcn": "^3.6.2",
+    "shadcn": "^4.24.1",
     "tailwindcss": "catalog:",
     "typescript": "catalog:"
   }
