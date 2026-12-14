@@ -46,6 +46,10 @@ export default defineConfig({
         ],
       },
     ],
+    // Off: it reports async and value-returning JSX handlers
+    // (`onClick={() => navigate(...)}`), which no-misused-promises allows on
+    // purpose, and catches nothing that rule doesn't.
+    "typescript/strict-void-return": "off",
     // Async JSX handlers are fine when they catch their own rejections.
     "typescript/no-misused-promises": [
       "error",
