@@ -2,8 +2,8 @@ import { describe, expect, it, mock, spyOn } from "bun:test";
 
 const getSession = mock();
 
-mock.module("@/lib/auth-client", () => ({
-  authClient: { getSession },
+mock.module("@alina/auth", () => ({
+  auth: { api: { getSession } },
 }));
 
 // The middleware logs lookup failures server-side; keep test output clean.
@@ -14,7 +14,9 @@ const { authMiddleware } = await import("./auth");
 // The exact message, so no detail of the failed lookup reaches the client.
 const SESSION_LOOKUP_FAILED = /^Session lookup failed$/;
 
-const runMiddleware = () => {
+const runMiddleware = (
+  request = new Request("http://localhost/_serverFn/x")
+) => {
   const next = mock((options: unknown) => options);
   const { server } = authMiddleware.options;
   if (!server) {
@@ -22,7 +24,7 @@ const runMiddleware = () => {
   }
   const result = server({
     next,
-    request: new Request("http://localhost/_serverFn/x"),
+    request,
   } as unknown as Parameters<typeof server>[0]);
   return { next, result: Promise.resolve(result) };
 };
@@ -38,6 +40,17 @@ describe("authMiddleware", () => {
     expect(next).toHaveBeenCalledWith({ context: { session } });
   });
 
+  it("reads the session in-process from the request headers", async () => {
+    getSession.mockResolvedValueOnce({ user: { id: "user-1" } });
+    const request = new Request("http://localhost/_serverFn/x", {
+      headers: { cookie: "better-auth.session_token=abc" },
+    });
+
+    await runMiddleware(request).result;
+
+    expect(getSession).toHaveBeenLastCalledWith({ headers: request.headers });
+  });
+
   it("rejects a caller without a session as unauthorized", async () => {
     getSession.mockResolvedValueOnce(null);
 
@@ -46,7 +59,7 @@ describe("authMiddleware", () => {
 
   it("fails a session lookup error generically, not as unauthorized", async () => {
     getSession.mockRejectedValueOnce(
-      new TypeError("fetch failed: connect ECONNREFUSED 127.0.0.1:3104")
+      new Error("connect ECONNREFUSED 127.0.0.1:5432")
     );
 
     await expect(runMiddleware().result).rejects.toThrow(SESSION_LOOKUP_FAILED);
