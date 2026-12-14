@@ -7,6 +7,7 @@ import { expect, test } from "@playwright/test";
 import type { Browser, Page, WebSocketRoute } from "@playwright/test";
 
 import { loadCatalog } from "../../fixtures/db-helpers";
+import { clickUntilVisible } from "../../fixtures/sign-in";
 import { authStatePath } from "../../fixtures/test-data";
 import type { Role } from "../../fixtures/test-data";
 
@@ -53,7 +54,7 @@ const createOrderAsMesera = async (browser: Browser, catalog: Catalog) => {
     `/mesera/nuevo-pedido?tableId=${catalog.tableId}`
   );
   await page.getByLabel(`Agregar ${catalog.productName}`).click();
-  await page.getByRole("button", { name: "Crear Pedido" }).click();
+  await page.getByRole("button", { name: "Crear pedido" }).click();
   await expect(page).toHaveURL(new RegExp(`/mesera/mesa/${catalog.tableId}$`));
   await page.context().close();
 };
@@ -99,10 +100,13 @@ test("a store setting changed by the admin reaches the cashier's screen within a
   });
   const cashier = await openAs(browser, "caja", "/caja");
   // The cashier's switch lives in the profile menu; keep it open to watch it.
-  await cashier.getByRole("button", { name: PROFILE_MENU_NAME }).click();
   const cashierToggle = cashier.getByRole("menuitemcheckbox", {
     name: "Gestionar entregas",
   });
+  await clickUntilVisible(
+    cashier.getByRole("button", { name: PROFILE_MENU_NAME }),
+    cashierToggle
+  );
   await expect(adminToggle).toBeEnabled();
   await expect(cashierToggle).toBeEnabled();
   const wasOn = await adminToggle.isChecked();
