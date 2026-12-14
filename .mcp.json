@@ -8,10 +8,6 @@
       "command": "npx",
       "args": ["-y", "shadcn@latest", "mcp"]
     },
-    "supabase": {
-      "type": "http",
-      "url": "https://mcp.supabase.com/mcp"
-    },
     "better-auth": {
       "type": "http",
       "url": "https://mcp.inkeep.com/better-auth/mcp"

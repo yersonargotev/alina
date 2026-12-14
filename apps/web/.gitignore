@@ -20,11 +20,8 @@
 .output
 .react-router/
 .tanstack/
-.nitro/
 
 # Deployment
-.vercel
-.netlify
 .wrangler
 .alchemy
 
@@ -54,7 +51,6 @@ next-env.d.ts
 # Other
 dev-dist
 
-.wrangler
 .dev.vars*
 
 .open-next

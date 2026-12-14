@@ -15,8 +15,8 @@ import {
 import { ac, roles } from "./permissions";
 
 /**
- * Auth for the given env. A deployment serves the app over HTTPS (Workers,
- * Vercel); local development and tests use http://localhost. That, not
+ * Auth for the given env. A deployment serves the app over HTTPS (Workers);
+ * local development and tests use http://localhost. That, not
  * NODE_ENV (which a Worker does not see), turns on secure cookies and rate
  * limiting.
  */

@@ -1,26 +1,33 @@
-# Desarrollo local (turso dev)
+# Desarrollo local (Cloudflare Workers + Turso)
+
+La app corre como un Worker de Cloudflare sobre una base libSQL (Turso). En local, `vite dev` ejecuta ese Worker en `workerd` y `turso dev` sirve la base. No hace falta Docker ni iniciar sesión en Cloudflare o Turso.
 
 ## Requisitos
 
-Turso CLI (`turso --version`), que incluye el servidor local `sqld`. No hace falta Docker ni iniciar sesión en Turso.
+- Bun 1.4.5 (`bun --version`; la versión está fijada en `packageManager`).
+- Turso CLI (`turso --version`), que incluye el servidor local `sqld`: `brew install tursodatabase/tap/turso` o `curl -sSfL https://get.tur.so/install.sh | bash`.
+- Para E2E, Chromium de Playwright (una vez por máquina): `bunx playwright install chromium` desde `apps/web`.
 
-## Encender
+## Encender (clon nuevo)
 
 ```bash
-# 1. Base de datos local en http://127.0.0.1:8080, guardada en ./local.db (ignorada por git).
+# 1. Dependencias
+bun install
+
+# 2. Base de datos local en http://127.0.0.1:8080, guardada en ./local.db (ignorada por git).
 #    Déjala corriendo en su propia terminal.
 turso dev --db-file local.db
 
-# 2. Apuntar la app a local (crea apps/web/.env si no existe)
+# 3. Variables locales (crea apps/web/.env si no existe)
 cp apps/web/.env.example apps/web/.env
 
-# 3. Aplicar las migraciones (primera vez y tras cada migración nueva)
+# 4. Aplicar las migraciones (primera vez y tras cada migración nueva)
 bun run db:migrate
 
-# 4. Usuarios de prueba
+# 5. Usuarios de prueba (borra los pedidos de la DB local)
 bun -F @alina/db seed:users
 
-# 5. App
+# 6. App
 bun -F web dev
 ```
 
@@ -33,21 +40,31 @@ Listo cuando `GET http://localhost:3001/login` responde 200. Usuarios y password
 | App      | http://localhost:3001 |
 | DB       | http://127.0.0.1:8080 |
 
-`bun run db:studio` abre Drizzle Studio sobre la DB de `apps/web/.env`.
+La app sirve también la API: tRPC en `/trpc` y Better Auth en `/api/auth`. `bun run db:studio` abre Drizzle Studio sobre la DB de `apps/web/.env`.
 
-## Cambiar entre nube y local
+## Variables y secretos
 
-`apps/web/.env` es el único archivo que decide a qué DB apunta todo (drizzle, seed, E2E). Guarda cada variante con sufijo y copia la que necesites:
+`apps/web/.env` es el único archivo de variables en local y decide a qué DB apunta todo:
 
-```bash
-cp apps/web/.env apps/web/.env.cloud.bak   # una vez, para no perder la nube
-cp apps/web/.env.cloud.bak apps/web/.env    # volver a nube
-cp apps/web/.env.example apps/web/.env      # volver a local
-```
+- `bun -F web dev`: el plugin de Vite de Cloudflare se lo pasa al Worker, que lo lee a través de `cloudflare:workers`.
+- Scripts de Bun (`db:migrate`, `db:studio`, `seed:users`, `test:e2e`): lo leen con dotenv; las variables ya definidas en el entorno ganan.
+
+No crees `apps/web/.dev.vars`: si existe, Wrangler lo usa en lugar de `.env` y el Worker vería variables distintas de las de los scripts. Desplegado, el Worker toma las variables de sus secrets (ver Producción); `VITE_SITE_URL` se fija al construir.
+
+## Tiempo real
+
+Las pantallas en vivo (cocina, caja, mesera, admin) se actualizan sin recargar. El transporte vive en `packages/realtime` y corre dentro del mismo Worker: `bun -F web dev` no necesita otro servicio.
+
+## Pruebas
+
+- Unitarias (como en CI): `git ls-files -z '*.test.ts' '*.test.tsx' | VITE_SITE_URL=http://127.0.0.1:3104 xargs -0 -n1 bun test --no-env-file`.
+- Integración: `bun -F @alina/api test:integration` crea una DB `file:` temporal, aplica las migraciones y la borra al terminar. No usa `apps/web/.env`. Para correr solo algunas suites: `bun -F @alina/api test:integration -- pricing harness`.
+- E2E: `bun packages/api/integration/run.ts --e2e` levanta su propio `turso dev` con una DB temporal, siembra usuarios y datos, y corre Playwright contra la app en el puerto 3104. No usa `apps/web/.env` y es lo que corre CI. Con `--serve` en lugar de `--e2e` deja esa app temporal abierta para probar a mano.
+- `bun -F web test:e2e` corre Playwright contra la DB de `apps/web/.env` (app en el 3001; la levanta si no está corriendo). Su `global-setup.ts` borra todos los pedidos y turnos de caja de esa DB.
 
 ## Producción (Cloudflare Workers + Turso Cloud)
 
-`bun -F web dev` ya corre la app como Worker en `workerd` (plugin de Vite de Cloudflare); el Worker lee las variables de `apps/web/.env` a través de `cloudflare:workers`. Desplegado, las lee de los secrets del Worker. `apps/web/wrangler.jsonc` lista los requeridos y fija `placement.region` en `aws:us-east-1`, la región de la DB: cada sentencia de una transacción es un viaje al primario de Turso mientras se tiene el único lock de escritura.
+`apps/web/wrangler.jsonc` lista los secrets requeridos y fija `placement.region` en `aws:us-east-1`, la región de la DB: cada sentencia de una transacción es un viaje al primario de Turso mientras se tiene el único lock de escritura.
 
 Desplegar en `workers.dev` (cuenta en Workers Paid; desde `apps/web`):
 
@@ -65,7 +82,7 @@ VITE_SITE_URL=https://alina.<subdominio>.workers.dev bun run deploy
 
 Con `BETTER_AUTH_URL` en `https://` las cookies son `Secure` y el rate limit de login queda activo, contado por `cf-connecting-ip`; en `http://localhost` ambos se apagan. Tras cambiar `wrangler.jsonc`, regenera los tipos con `bun -F web cf-typegen` (CI verifica que estén al día).
 
-Para aplicar migraciones a la nube, pasa `TURSO_DATABASE_URL` y `TURSO_AUTH_TOKEN` solo a ese comando (ganan sobre `apps/web/.env`):
+Para aplicar migraciones a la nube, pasa `TURSO_DATABASE_URL` y `TURSO_AUTH_TOKEN` solo a ese comando (ganan sobre `apps/web/.env`); no los guardes en `apps/web/.env`:
 
 ```bash
 TURSO_DATABASE_URL=libsql://… TURSO_AUTH_TOKEN=… bun -F @alina/db db:migrate
@@ -73,18 +90,12 @@ TURSO_DATABASE_URL=libsql://… TURSO_AUTH_TOKEN=… bun -F @alina/db db:migrate
 
 No corras `seed:users` ni E2E contra la nube: borran pedidos.
 
-## Apagar
+## Apagar y empezar de cero
 
-Ctrl+C en la terminal de `turso dev`. Los datos quedan en `local.db`; bórralo (`rm local.db*`) para empezar de cero y repite los pasos 3 y 4.
-
-## Pruebas
-
-- `bun -F @alina/api test:integration` crea una DB `file:` temporal, aplica las migraciones y la borra al terminar. No usa `apps/web/.env`.
-- `bun packages/api/integration/run.ts --e2e` levanta su propio `turso dev` con una DB temporal y la app en el puerto 3104.
+Ctrl+C en las terminales de la app y de `turso dev`. Los datos quedan en `local.db`; para empezar de cero, con `turso dev` apagado bórralo (`rm local.db*`) y repite los pasos 2, 4 y 5.
 
 ## Gotchas
 
-- Las pantallas en vivo (cocina, caja, mesera, admin) se refrescan por sondeo cada ~5 s.
 - Si `bun dev` levanta en otro puerto (3002, 3003…), un servidor viejo sigue ocupando el 3001: mátalo (`lsof -ti:3001 | xargs kill -9`) y reintenta.
-- Si `turso dev` falla con "address already in use", otro proceso ocupa el 8080: usa `--port` y ajusta `TURSO_DATABASE_URL`.
+- Si `turso dev` falla con "address already in use", otro proceso ocupa el 8080: usa `--port` y ajusta `TURSO_DATABASE_URL` en `apps/web/.env`.
 - `seed:users` y `global-setup.ts` borran pedidos: nunca los apuntes a una DB compartida (ver Safety Notes en `AGENTS.md`).

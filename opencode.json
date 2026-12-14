@@ -13,11 +13,6 @@
       "enabled": true,
       "environment": {}
     },
-    "supabase": {
-      "type": "remote",
-      "url": "https://mcp.supabase.com/mcp",
-      "enabled": true
-    },
     "better-auth": {
       "type": "remote",
       "url": "https://mcp.inkeep.com/better-auth/mcp",
