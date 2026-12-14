@@ -28,7 +28,13 @@ const mockDb = {
   })),
 };
 
-mock.module("@alina/db", () => ({ db: mockDb }));
+mock.module("@alina/db", () => ({
+  db: {
+    ...mockDb,
+    transaction: async (callback: (tx: typeof mockDb) => Promise<unknown>) =>
+      await callback(mockDb),
+  },
+}));
 mock.module("@alina/db/schema", () => ({
   category: {
     id: "category.id",
