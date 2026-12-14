@@ -1,13 +1,8 @@
-import { Badge } from "@alina/ui/components/badge";
 import { Button } from "@alina/ui/components/button";
-import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-} from "@alina/ui/components/card";
 import { Checkbox } from "@alina/ui/components/checkbox";
+import { ToneBadge } from "@alina/ui/components/data-list";
 import { Label } from "@alina/ui/components/label";
+import { Page, PageHeader } from "@alina/ui/components/page";
 import { CardGridSkeleton } from "@alina/ui/components/skeletons/card-grid-skeleton";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
@@ -115,8 +110,41 @@ function AdminNotificaciones() {
     })
   );
 
+  const header = (
+    <PageHeader
+      actions={
+        <Button
+          disabled={resetDefaultsMutation.isPending}
+          onClick={() => resetDefaultsMutation.mutate()}
+          variant="outline"
+        >
+          <RotateCcw aria-hidden="true" className="mr-1 size-4" />
+          Restablecer valores
+        </Button>
+      }
+      description="Configura por rol y evento si la notificación muestra toast, se persiste o reproduce sonido."
+      title="Notificaciones"
+    />
+  );
+
   if (configQuery.isLoading) {
-    return <CardGridSkeleton cards={4} />;
+    return (
+      <Page>
+        {header}
+        <CardGridSkeleton cards={4} />
+      </Page>
+    );
+  }
+
+  if (configQuery.error) {
+    return (
+      <Page>
+        {header}
+        <p className="text-destructive p-8 text-center text-sm">
+          Error al cargar la configuración de notificaciones.
+        </p>
+      </Page>
+    );
   }
 
   const configs = (configQuery.data ?? []) as NotificationConfigRow[];
@@ -157,106 +185,102 @@ function AdminNotificaciones() {
   };
 
   return (
-    <div className="space-y-4 p-3 md:p-4">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-lg font-bold md:text-xl">Notificaciones</h1>
-          <p className="text-muted-foreground text-sm">
-            Configura por rol y evento si la notificación muestra toast, se
-            persiste o reproduce sonido.
-          </p>
-        </div>
+    <Page>
+      {header}
 
-        <Button
-          disabled={resetDefaultsMutation.isPending}
-          onClick={() => resetDefaultsMutation.mutate()}
-          size="sm"
-          variant="outline"
+      <div className="bg-card ring-border rounded-surface hidden overflow-x-auto shadow-sm ring-1 md:block">
+        <table
+          aria-label="Matriz de configuración"
+          className="w-full min-w-3xl text-sm"
         >
-          <RotateCcw aria-hidden="true" className="mr-1 size-4" />
-          Restablecer valores
-        </Button>
+          <thead className="text-muted-foreground text-xs">
+            <tr>
+              <th
+                className="bg-muted border-border h-11 border-b px-4 text-left font-medium whitespace-nowrap"
+                scope="col"
+              >
+                Evento
+              </th>
+              {ROLES.map((role) => (
+                <th
+                  className="bg-muted border-border h-11 border-b px-4 text-left font-medium whitespace-nowrap"
+                  key={role}
+                  scope="col"
+                >
+                  {ROLE_LABELS[role]}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody className="divide-border divide-y">
+            {EVENTS.map((event) => (
+              <tr className="align-top" key={event}>
+                <th className="px-4 py-3 text-left font-normal" scope="row">
+                  <p className="font-medium">{EVENT_LABELS[event]}</p>
+                  <p className="text-muted-foreground text-xs">{event}</p>
+                </th>
+                {ROLES.map((role) => {
+                  const config = getConfig(role, event);
+
+                  return (
+                    <td className="px-4 py-3" key={`${role}:${event}`}>
+                      {config ? (
+                        <div className="space-y-2">
+                          {(Object.keys(FLAG_LABELS) as FlagKey[]).map(
+                            (flag) => {
+                              const inputId = `${role}-${event}-${flag}-desktop`;
+
+                              return (
+                                <label
+                                  className="flex cursor-pointer items-center gap-2"
+                                  htmlFor={inputId}
+                                  key={flag}
+                                >
+                                  <Checkbox
+                                    checked={config[flag]}
+                                    disabled={upsertManyMutation.isPending}
+                                    id={inputId}
+                                    onCheckedChange={() =>
+                                      handleToggle(role, event, flag)
+                                    }
+                                  />
+                                  <span>{FLAG_LABELS[flag]}</span>
+                                </label>
+                              );
+                            }
+                          )}
+                        </div>
+                      ) : (
+                        <span className="text-muted-foreground">Sin datos</span>
+                      )}
+                    </td>
+                  );
+                })}
+              </tr>
+            ))}
+          </tbody>
+        </table>
       </div>
 
-      <Card className="hidden md:block">
-        <CardHeader>
-          <CardTitle>Matriz de configuración</CardTitle>
-        </CardHeader>
-        <CardContent className="overflow-x-auto">
-          <table className="w-full min-w-[980px] border-collapse">
-            <thead>
-              <tr className="border-b text-left">
-                <th className="px-3 py-3 text-sm font-semibold">Evento</th>
-                {ROLES.map((role) => (
-                  <th className="px-3 py-3 text-sm font-semibold" key={role}>
-                    {ROLE_LABELS[role]}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {EVENTS.map((event) => (
-                <tr className="border-b align-top last:border-b-0" key={event}>
-                  <td className="px-3 py-3">
-                    <p className="text-sm font-medium">{EVENT_LABELS[event]}</p>
-                    <p className="text-muted-foreground text-xs">{event}</p>
-                  </td>
-                  {ROLES.map((role) => {
-                    const config = getConfig(role, event);
-
-                    return (
-                      <td className="px-3 py-3" key={`${role}:${event}`}>
-                        {config ? (
-                          <div className="space-y-2">
-                            {(Object.keys(FLAG_LABELS) as FlagKey[]).map(
-                              (flag) => {
-                                const inputId = `${role}-${event}-${flag}-desktop`;
-
-                                return (
-                                  <label
-                                    className="flex cursor-pointer items-center gap-2 text-sm"
-                                    htmlFor={inputId}
-                                    key={flag}
-                                  >
-                                    <Checkbox
-                                      checked={config[flag]}
-                                      disabled={upsertManyMutation.isPending}
-                                      id={inputId}
-                                      onCheckedChange={() =>
-                                        handleToggle(role, event, flag)
-                                      }
-                                    />
-                                    <span>{FLAG_LABELS[flag]}</span>
-                                  </label>
-                                );
-                              }
-                            )}
-                          </div>
-                        ) : (
-                          <span className="text-muted-foreground text-sm">
-                            Sin datos
-                          </span>
-                        )}
-                      </td>
-                    );
-                  })}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </CardContent>
-      </Card>
-
-      <div className="grid gap-3 md:hidden">
+      <div className="flex flex-col gap-3 md:hidden">
         {ROLES.map((role) => (
-          <Card key={role}>
-            <CardHeader className="flex flex-row items-center justify-between space-y-0">
-              <CardTitle className="text-base">{ROLE_LABELS[role]}</CardTitle>
-              <Badge variant="secondary">
+          <section
+            aria-labelledby={`notifications-role-${role}`}
+            className="bg-card ring-border rounded-surface flex flex-col gap-4 p-4 shadow-sm ring-1"
+            key={role}
+          >
+            <div className="flex items-center justify-between gap-3">
+              <h2
+                className="text-base font-semibold"
+                id={`notifications-role-${role}`}
+              >
+                {ROLE_LABELS[role]}
+              </h2>
+              <ToneBadge tone="muted">
                 {configs.filter((c) => c.role === role).length} eventos
-              </Badge>
-            </CardHeader>
-            <CardContent className="space-y-4">
+              </ToneBadge>
+            </div>
+            <div className="divide-border flex flex-col divide-y">
               {EVENTS.map((event) => {
                 const config = getConfig(role, event);
 
@@ -266,7 +290,7 @@ function AdminNotificaciones() {
 
                 return (
                   <div
-                    className="space-y-2 border-b pb-3 last:border-b-0 last:pb-0"
+                    className="space-y-1 py-3 first:pt-0 last:pb-0"
                     key={`${role}:${event}`}
                   >
                     <div>
@@ -276,13 +300,13 @@ function AdminNotificaciones() {
                       <p className="text-muted-foreground text-xs">{event}</p>
                     </div>
 
-                    <div className="grid gap-2">
+                    <div className="grid">
                       {(Object.keys(FLAG_LABELS) as FlagKey[]).map((flag) => {
                         const inputId = `${role}-${event}-${flag}`;
 
                         return (
                           <div
-                            className="flex items-center justify-between gap-3"
+                            className="flex min-h-11 items-center justify-between gap-3"
                             key={flag}
                           >
                             <Label className="text-sm" htmlFor={inputId}>
@@ -303,10 +327,10 @@ function AdminNotificaciones() {
                   </div>
                 );
               })}
-            </CardContent>
-          </Card>
+            </div>
+          </section>
         ))}
       </div>
-    </div>
+    </Page>
   );
 }

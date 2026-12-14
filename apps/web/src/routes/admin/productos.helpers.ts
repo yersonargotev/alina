@@ -1,3 +1,4 @@
+import type { Tone } from "@alina/ui/lib/tone";
 import { formatPrice } from "@alina/ui/lib/utils";
 
 export type FulfillmentMode = "kitchen_required" | "ready_to_serve";
@@ -69,6 +70,74 @@ export const toProductFormData = (
   lowStockThreshold:
     product.lowStockThreshold === null ? "" : String(product.lowStockThreshold),
 });
+
+/** What the products list needs from each catalog row */
+export interface ProductListRow {
+  availableUnits?: string | null;
+  categoryId: string;
+  fulfillmentMode: FulfillmentMode;
+  id: string;
+  inventoryPolicy?: InventoryPolicy;
+  isAvailable: boolean;
+  lowStockThreshold: number | null;
+  modifierGroups?: unknown[] | null;
+  name: string;
+  price: number;
+  recipeStatus?: "valid" | "invalid" | "missing" | null;
+  stockCount: number | null;
+}
+
+/** The inventory column: the product's policy and, when it has one, its stock */
+export const getInventorySummary = (
+  product: ProductListRow
+): { label: string; tone: Tone } => {
+  const policy = product.inventoryPolicy;
+  if (policy === "direct_stock") {
+    return {
+      label: `Disponibles: ${product.availableUnits ?? "0"}`,
+      tone: product.availableUnits === "0" ? "warning" : "info",
+    };
+  }
+  if (policy === "recipe") {
+    return product.recipeStatus === "valid"
+      ? { label: "Receta", tone: "info" }
+      : { label: "Receta inválida", tone: "destructive" };
+  }
+  if (policy === "untracked") {
+    return { label: INVENTORY_POLICY_LABELS.untracked, tone: "muted" };
+  }
+  if (product.stockCount === null) {
+    return { label: INVENTORY_POLICY_LABELS.legacy, tone: "muted" };
+  }
+  const low =
+    product.lowStockThreshold !== null &&
+    product.stockCount <= product.lowStockThreshold;
+  return {
+    label: `Stock: ${product.stockCount}`,
+    tone: low ? "warning" : "muted",
+  };
+};
+
+const normalizeSearch = (value: string) =>
+  value
+    .normalize("NFD")
+    .replaceAll(/\p{Diacritic}/gu, "")
+    .trim()
+    .toLowerCase();
+
+/** Category pill ("all" or a category id) plus a name search */
+export const filterProducts = <T extends ProductListRow>(
+  products: T[],
+  filters: { categoryId: string; query: string }
+): T[] => {
+  const query = normalizeSearch(filters.query);
+  return products.filter(
+    (product) =>
+      (filters.categoryId === "all" ||
+        product.categoryId === filters.categoryId) &&
+      (query.length === 0 || normalizeSearch(product.name).includes(query))
+  );
+};
 
 export const buildProductMutationPayload = (form: ProductFormData) => ({
   name: form.name,
