@@ -36,8 +36,14 @@ const formatTime = (dateValue: Date | string): string => {
 /**
  * Returns today's date formatted as YYYY-MM-DD.
  */
+// The store's business day (America/Bogota), matching the server's day bounds.
 const getTodayString = (): string =>
-  new Date().toISOString().split("T")[0] ?? "";
+  new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Bogota",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date());
 
 interface HistoryOrderItem {
   id: string;
