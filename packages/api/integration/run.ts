@@ -80,6 +80,7 @@ export default { ...base, webServer: undefined, globalSetup: ${JSON.stringify(pa
       "test",
       "--config",
       playwrightConfig,
+      ...suites,
     ],
     {
       cwd: path.resolve(root, "apps/web"),

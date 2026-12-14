@@ -1,0 +1,168 @@
+import type { RealtimeEvent, RealtimeTopic } from "./events";
+import type { ConnectionStatus, RealtimeProvider } from "./types";
+
+const FIRST_RETRY_MS = 1000;
+const RETRY_GROWTH = 2;
+const MAX_RETRY_MS = 10_000;
+/** The hub answers "ping" with "pong" without waking up */
+const HEARTBEAT_MS = 30_000;
+const PING = "ping";
+
+/**
+ * The part of the browser WebSocket the client uses: it emits "open",
+ * "message" (a MessageEvent) and "close"
+ */
+export interface RealtimeSocket extends EventTarget {
+  close: () => void;
+  send: (data: string) => void;
+}
+
+export interface RealtimeClientOptions {
+  createSocket?: (url: string) => RealtimeSocket;
+  /** Read on every attempt, so it can depend on window.location */
+  url: () => string;
+}
+
+const parseEvents = (data: unknown): RealtimeEvent[] => {
+  if (typeof data !== "string" || data === "pong") {
+    return [];
+  }
+  try {
+    const parsed: unknown = JSON.parse(data);
+    return Array.isArray(parsed) ? (parsed as RealtimeEvent[]) : [];
+  } catch {
+    return [];
+  }
+};
+
+/**
+ * Keeps one WebSocket to the realtime hub open while connected, retrying
+ * with backoff when it drops. The hub keeps no history, so every subscriber
+ * refreshes on each (re)connect to catch up on what it missed.
+ */
+export const createRealtimeClient = ({
+  url,
+  createSocket = (address) => new WebSocket(address),
+}: RealtimeClientOptions): RealtimeProvider => {
+  const subscribers = new Map<RealtimeTopic, Set<() => void>>();
+  const statusListeners = new Set<(status: ConnectionStatus) => void>();
+  let currentStatus: ConnectionStatus = "idle";
+  let socket: RealtimeSocket | undefined;
+  let retryTimer: ReturnType<typeof setTimeout> | undefined;
+  let heartbeat: ReturnType<typeof setInterval> | undefined;
+  let failedAttempts = 0;
+  let awaitingPong = false;
+
+  const setStatus = (status: ConnectionStatus) => {
+    if (status === currentStatus) {
+      return;
+    }
+    currentStatus = status;
+    for (const listener of statusListeners) {
+      listener(status);
+    }
+  };
+
+  const notify = (topics: Iterable<RealtimeTopic>) => {
+    for (const topic of topics) {
+      for (const onChange of subscribers.get(topic) ?? []) {
+        onChange();
+      }
+    }
+  };
+
+  const closeSocket = () => {
+    clearInterval(heartbeat);
+    heartbeat = undefined;
+    // Forgetting the socket first makes its listeners ignore what follows
+    const closing = socket;
+    socket = undefined;
+    closing?.close();
+  };
+
+  const checkHeartbeat = () => {
+    if (awaitingPong) {
+      reconnectLater();
+      return;
+    }
+    awaitingPong = true;
+    socket?.send(PING);
+  };
+
+  const open = () => {
+    const next = createSocket(url());
+    socket = next;
+    next.addEventListener("open", () => {
+      if (socket !== next) {
+        return;
+      }
+      failedAttempts = 0;
+      awaitingPong = false;
+      heartbeat = setInterval(checkHeartbeat, HEARTBEAT_MS);
+      setStatus("connected");
+      notify(subscribers.keys());
+    });
+    next.addEventListener("message", (event) => {
+      if (socket !== next || !(event instanceof MessageEvent)) {
+        return;
+      }
+      awaitingPong = false;
+      const changed = new Set<RealtimeTopic>();
+      for (const realtimeEvent of parseEvents(event.data)) {
+        if (realtimeEvent.type === "topic.changed") {
+          changed.add(realtimeEvent.topic);
+        }
+      }
+      notify(changed);
+    });
+    next.addEventListener("close", () => {
+      if (socket === next) {
+        reconnectLater();
+      }
+    });
+  };
+
+  const reconnectLater = () => {
+    closeSocket();
+    setStatus("reconnecting");
+    const delay = Math.min(
+      FIRST_RETRY_MS * RETRY_GROWTH ** failedAttempts,
+      MAX_RETRY_MS
+    );
+    failedAttempts += 1;
+    retryTimer = setTimeout(open, delay);
+  };
+
+  return {
+    connect: () => {
+      if (currentStatus !== "idle") {
+        return;
+      }
+      setStatus("connecting");
+      open();
+    },
+    disconnect: () => {
+      clearTimeout(retryTimer);
+      retryTimer = undefined;
+      closeSocket();
+      failedAttempts = 0;
+      setStatus("idle");
+    },
+    status: () => currentStatus,
+    onStatusChange: (callback) => {
+      statusListeners.add(callback);
+      return () => {
+        statusListeners.delete(callback);
+      };
+    },
+    subscribe: (topic, onChange) => {
+      const listeners = subscribers.get(topic) ?? new Set();
+      const listener = () => onChange();
+      listeners.add(listener);
+      subscribers.set(topic, listeners);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+  };
+};

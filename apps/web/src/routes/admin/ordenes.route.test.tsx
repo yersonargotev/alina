@@ -57,7 +57,7 @@ beforeEach(async () => {
   const actualTanStackRouter = await import("@tanstack/react-router");
 
   mock.module("@alina/realtime", () => ({
-    useRealtimeTable: noop,
+    useRealtimeTopic: noop,
   }));
 
   mock.module("sonner", () => ({

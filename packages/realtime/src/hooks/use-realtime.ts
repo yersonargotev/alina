@@ -1,21 +1,37 @@
 import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
 
-import type { ConnectionStatus, TableChannelConfig } from "../types";
+import type { RealtimeTopic } from "../events";
+import type { ConnectionStatus } from "../types";
 import { useRealtimeProvider } from "./provider";
 
 /**
- * Calls onChange whenever the table may have changed, to trigger
- * TanStack Query invalidations.
+ * Keeps the realtime connection open while the calling component is
+ * mounted. Signed-in layouts call it; the hub refuses anonymous sockets.
+ */
+export function useRealtimeConnection(): void {
+  const provider = useRealtimeProvider();
+
+  useEffect(() => {
+    provider.connect();
+    return () => {
+      provider.disconnect();
+    };
+  }, [provider]);
+}
+
+/**
+ * Calls onChange whenever rows of the topic may have changed and after every
+ * (re)connect, to trigger TanStack Query invalidations.
  *
  * @example
  * ```ts
- * useRealtimeTable({ table: "order" }, () => {
+ * useRealtimeTopic("order", () => {
  *   queryClient.invalidateQueries({ queryKey: trpc.orders.getActive.queryKey() });
  * });
  * ```
  */
-export function useRealtimeTable(
-  config: TableChannelConfig,
+export function useRealtimeTopic(
+  topic: RealtimeTopic,
   onChange: () => void,
   options?: { enabled?: boolean }
 ): void {
@@ -28,17 +44,15 @@ export function useRealtimeTable(
     callbackRef.current = onChange;
   }, [onChange]);
 
-  // Subscribe only on config property changes, not the config object reference
-  const { table } = config;
   useEffect(() => {
     if (!enabled) {
       return;
     }
 
-    return provider.subscribeToTable({ table }, () => {
+    return provider.subscribe(topic, () => {
       callbackRef.current();
     });
-  }, [provider, table, enabled]);
+  }, [provider, topic, enabled]);
 }
 
 /**

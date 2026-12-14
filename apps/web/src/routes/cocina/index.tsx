@@ -1,4 +1,4 @@
-import { useRealtimeTable } from "@alina/realtime";
+import { useRealtimeTopic } from "@alina/realtime";
 import { Button } from "@alina/ui/components/button";
 import {
   Card,
@@ -71,13 +71,13 @@ function CocinaIndex() {
   }, []);
 
   // Realtime subscriptions
-  useRealtimeTable({ table: "order" }, () => {
+  useRealtimeTopic("order", () => {
     queryClient.invalidateQueries({
       queryKey: trpc.orders.getActive.queryKey(),
     });
   });
 
-  useRealtimeTable({ table: "order_item" }, () => {
+  useRealtimeTopic("order_item", () => {
     queryClient.invalidateQueries({
       queryKey: trpc.orders.getActive.queryKey(),
     });

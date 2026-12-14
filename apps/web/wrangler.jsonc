@@ -19,5 +19,10 @@
       "CORS_ORIGIN",
     ],
   },
+  // One live-update hub per store (see RealtimeHub in @alina/realtime/hub).
+  "durable_objects": {
+    "bindings": [{ "name": "REALTIME", "class_name": "RealtimeHub" }],
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["RealtimeHub"] }],
   "observability": { "enabled": true },
 }

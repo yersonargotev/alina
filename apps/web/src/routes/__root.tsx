@@ -1,6 +1,6 @@
 import type { AppRouter } from "@alina/api/routers/index";
 import {
-  PollingRealtimeAdapter,
+  createRealtimeClient,
   RealtimeProviderComponent,
 } from "@alina/realtime";
 import { ConnectionBanner } from "@alina/ui/components/pos/connection-banner";
@@ -56,6 +56,12 @@ export const Route = createRootRouteWithContext<RouterAppContext>()({
   component: RootDocument,
 });
 
+/** The hub's socket, on the page's own origin so the session cookie goes along */
+const realtimeUrl = () => {
+  const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
+  return `${protocol}//${window.location.host}/realtime`;
+};
+
 async function loadReactGrab() {
   await import("react-grab");
 }
@@ -71,7 +77,10 @@ function RootDocument() {
     });
   }, []);
 
-  const realtimeProvider = useMemo(() => new PollingRealtimeAdapter(), []);
+  const realtimeProvider = useMemo(
+    () => createRealtimeClient({ url: realtimeUrl }),
+    []
+  );
 
   return (
     <html lang="es" suppressHydrationWarning>

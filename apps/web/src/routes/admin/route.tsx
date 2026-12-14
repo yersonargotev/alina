@@ -1,3 +1,4 @@
+import { useRealtimeConnection } from "@alina/realtime";
 import { Button } from "@alina/ui/components/button";
 import {
   Sheet,
@@ -90,6 +91,7 @@ function handleLogout() {
 
 function AdminLayout() {
   const { session } = Route.useRouteContext();
+  useRealtimeConnection();
   const [sheetOpen, setSheetOpen] = useState(false);
   const matches = useMatches();
 
