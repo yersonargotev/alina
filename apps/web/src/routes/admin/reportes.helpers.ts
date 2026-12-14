@@ -1,3 +1,4 @@
+import { addDays, businessDate } from "@alina/db/store-time";
 import { formatPrice } from "@alina/ui/lib/utils";
 
 // ── Types ─────────────────────────────────────────────────────────────────
@@ -78,24 +79,14 @@ export const CHART_COLORS = {
 
 // ── Date Helpers ──────────────────────────────────────────────────────────
 
-/** Returns the ISO date string for today minus N days */
-export const daysAgo = (days: number): string => {
-  const d = new Date();
-  d.setDate(d.getDate() - days);
-  return d.toISOString().split("T")[0];
-};
-
-/** Returns today's ISO date string */
-export const today = (): string => new Date().toISOString().split("T")[0];
-
-/** Default date range: last 7 days */
+/** Default date range: the last 7 business days, today included */
 export const getDefaultDateRange = (): {
   dateFrom: string;
   dateTo: string;
-} => ({
-  dateFrom: daysAgo(6),
-  dateTo: today(),
-});
+} => {
+  const today = businessDate();
+  return { dateFrom: addDays(today, -6), dateTo: today };
+};
 
 /** Compute default period B: 7 days before period A */
 export const getDefaultPeriodB = (

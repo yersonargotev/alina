@@ -1,6 +1,7 @@
-import { describe, expect, it } from "bun:test";
+import { afterEach, describe, expect, it, setSystemTime } from "bun:test";
 
 import {
+  getDefaultDateRange,
   formatCostStatus,
   formatChartTooltip,
   formatCurrency,
@@ -53,6 +54,31 @@ describe("formatCurrency", () => {
 });
 
 // ── getDefaultPeriodB ─────────────────────────────────────────────────────
+
+describe("getDefaultDateRange", () => {
+  afterEach(() => {
+    setSystemTime();
+  });
+
+  it("ends on the store's business date, not the UTC date", () => {
+    // 22:00 on March 9 in Bogota is already March 10 in UTC
+    setSystemTime(new Date("2026-03-10T03:00:00.000Z"));
+
+    expect(getDefaultDateRange()).toEqual({
+      dateFrom: "2026-03-03",
+      dateTo: "2026-03-09",
+    });
+  });
+
+  it("covers the last seven business days across a month boundary", () => {
+    setSystemTime(new Date("2026-03-02T15:00:00.000Z"));
+
+    expect(getDefaultDateRange()).toEqual({
+      dateFrom: "2026-02-24",
+      dateTo: "2026-03-02",
+    });
+  });
+});
 
 describe("getDefaultPeriodB", () => {
   it("returns period B that ends the day before period A starts", () => {
