@@ -76,32 +76,37 @@ function SheetContent({
   return (
     <SheetPortal>
       <SheetOverlay />
-      <DrawerPrimitive.Popup
-        className={cn(
-          "bg-background ring-foreground/10 data-closed:animate-out data-open:animate-in fixed z-50 flex flex-col gap-4 p-4 text-xs/relaxed ring-1 duration-200 outline-none",
-          sideClasses[side],
-          className
-        )}
-        data-slot="sheet-content"
-        {...props}
+      <DrawerPrimitive.Viewport
+        className="fixed inset-0 z-50"
+        data-slot="sheet-viewport"
       >
-        {children}
-        {showCloseButton && (
-          <DrawerPrimitive.Close
-            data-slot="sheet-close"
-            render={
-              <Button
-                className="absolute top-2 right-2"
-                size="icon-sm"
-                variant="ghost"
-              />
-            }
-          >
-            <XIcon />
-            <span className="sr-only">Close</span>
-          </DrawerPrimitive.Close>
-        )}
-      </DrawerPrimitive.Popup>
+        <DrawerPrimitive.Popup
+          className={cn(
+            "bg-background ring-foreground/10 data-closed:animate-out data-open:animate-in fixed z-50 flex flex-col gap-4 p-4 text-xs/relaxed ring-1 duration-200 outline-none",
+            sideClasses[side],
+            className
+          )}
+          data-slot="sheet-content"
+          {...props}
+        >
+          {children}
+          {showCloseButton && (
+            <DrawerPrimitive.Close
+              data-slot="sheet-close"
+              render={
+                <Button
+                  className="absolute top-2 right-2"
+                  size="icon-sm"
+                  variant="ghost"
+                />
+              }
+            >
+              <XIcon />
+              <span className="sr-only">Close</span>
+            </DrawerPrimitive.Close>
+          )}
+        </DrawerPrimitive.Popup>
+      </DrawerPrimitive.Viewport>
     </SheetPortal>
   );
 }
