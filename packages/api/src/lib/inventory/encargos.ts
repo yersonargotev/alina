@@ -25,6 +25,7 @@ import { asc, desc, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 
 import { validateModifiersAndComputePrices } from "../../routers/orders/helpers";
+import type { EventRecorder } from "../realtime-events";
 import { stockBalances } from "./balance";
 import { Exact, quantityString } from "./decimal";
 import { aggregateDemand, compatibilityIdentity } from "./demand";
@@ -1336,7 +1337,8 @@ async function buildAgreementLines(
 async function confirmEncargoTx(
   tx: InventoryTransaction,
   input: EncargoConfirmInput,
-  actorId: string
+  actorId: string,
+  realtime: EventRecorder
 ) {
   const retry = await beginOrderOperation(tx, input.operationId, input);
   if (retry) {
@@ -1367,6 +1369,11 @@ async function confirmEncargoTx(
     itemPrices,
     modifierMap
   );
+  realtime.order({
+    type: "order.created",
+    orderId: created.orderId,
+    waitressId: actorId,
+  });
   const agreementLines = await buildAgreementLines(
     tx,
     input,
@@ -1427,13 +1434,14 @@ async function confirmEncargoTx(
 
 export async function confirmEncargo(
   input: EncargoConfirmInput,
-  actorId: string
+  actorId: string,
+  realtime: EventRecorder
 ) {
   const previous = await previousOrderOperation(input.operationId, input);
   if (previous) {
     return encargoSnapshot.parse(previous);
   }
   return await db.transaction(
-    async (tx) => await confirmEncargoTx(tx, input, actorId)
+    async (tx) => await confirmEncargoTx(tx, input, actorId, realtime)
   );
 }
