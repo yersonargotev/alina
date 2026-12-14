@@ -194,6 +194,10 @@ const mockDb = {
   }),
 };
 
+mock.module("@alina/env/server", () => ({
+  env: { BETTER_AUTH_URL: "http://localhost:3001" },
+}));
+
 mock.module("@alina/db", () => ({ db: mockDb }));
 
 // ── Import after mocks ─────────────────────────────────────────────────────

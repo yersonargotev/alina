@@ -76,6 +76,10 @@ const mockDb = {
   select: mock((): Record<string, unknown> => createSelectChain()),
 };
 
+mock.module("@alina/env/server", () => ({
+  env: { BETTER_AUTH_URL: "http://localhost:3001" },
+}));
+
 mock.module("@alina/db", () => ({
   db: mockDb,
 }));
