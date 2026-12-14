@@ -1,3 +1,4 @@
+import { realtimeEventSchema } from "./events";
 import type { OrderEvent, RealtimeEvent, RealtimeTopic } from "./events";
 import { HEARTBEAT_PING, HEARTBEAT_PONG } from "./protocol";
 import type { ConnectionStatus, RealtimeProvider } from "./types";
@@ -22,16 +23,35 @@ export interface RealtimeClientOptions {
   url: () => string;
 }
 
+const readJson = (data: string): unknown => {
+  try {
+    return JSON.parse(data);
+  } catch {
+    return null;
+  }
+};
+
+/**
+ * The valid events of a hub message. Anything else (a malformed message, or
+ * an event this client does not know, say from a newer deployment) is
+ * skipped; the next refresh catches up.
+ */
 const parseEvents = (data: unknown): RealtimeEvent[] => {
   if (typeof data !== "string" || data === HEARTBEAT_PONG) {
     return [];
   }
-  try {
-    const parsed: unknown = JSON.parse(data);
-    return Array.isArray(parsed) ? (parsed as RealtimeEvent[]) : [];
-  } catch {
+  const parsed = readJson(data);
+  if (!Array.isArray(parsed)) {
     return [];
   }
+  const events: RealtimeEvent[] = [];
+  for (const candidate of parsed) {
+    const event = realtimeEventSchema.safeParse(candidate);
+    if (event.success) {
+      events.push(event.data);
+    }
+  }
+  return events;
 };
 
 /**

@@ -205,6 +205,44 @@ describe("realtime client", () => {
     ]);
   });
 
+  it("ignores malformed or unknown events and still delivers the valid ones", () => {
+    const { client, latest } = setup();
+    const onOrder = mock(() => {});
+    const received: RealtimeEvent[] = [];
+    client.subscribe("order", onOrder);
+    client.onOrderEvent((event) => {
+      received.push(event);
+    });
+    client.connect();
+    latest().open();
+    onOrder.mockClear();
+
+    latest().receive(
+      JSON.stringify([
+        { type: "order.created", orderId: "order-1" },
+        {
+          type: "order.status_changed",
+          orderId: "order-1",
+          from: "pending",
+          to: "lost",
+          waitressId: "w-1",
+        },
+        { type: "order.archived", orderId: "order-1" },
+        "order",
+        null,
+        { type: "topic.changed", topic: "order" },
+        { type: "order.items_added", orderId: "order-2", waitressId: "w-1" },
+      ])
+    );
+    latest().receive("not json");
+    latest().receive(JSON.stringify({ type: "topic.changed", topic: "order" }));
+
+    expect(onOrder).toHaveBeenCalledTimes(1);
+    expect(received).toEqual([
+      { type: "order.items_added", orderId: "order-2", waitressId: "w-1" },
+    ]);
+  });
+
   it("stops handing order events to a listener after it unsubscribes", () => {
     const { client, latest } = setup();
     const onEvent = mock(() => {});

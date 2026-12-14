@@ -137,6 +137,7 @@
       "dependencies": {
         "@alina/db": "workspace:*",
         "react": "catalog:",
+        "zod": "catalog:",
       },
       "devDependencies": {
         "@alina/config": "workspace:*",
