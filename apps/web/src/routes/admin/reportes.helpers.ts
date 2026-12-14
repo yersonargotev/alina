@@ -156,10 +156,6 @@ export const formatCostStatus = (
   return formatCurrency(Number(value));
 };
 
-/** Build a custom tooltip label for recharts */
-export const buildRevenueTooltip = (value: number): string =>
-  formatCurrency(value);
-
 /** Series names shown in chart legends and tooltips */
 export const CHART_SERIES = {
   quantity: "Cantidad",
