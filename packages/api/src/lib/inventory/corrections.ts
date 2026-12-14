@@ -8,6 +8,7 @@ import {
 } from "@alina/db/schema";
 import type { StockCorrectionSnapshot } from "@alina/db/schema";
 import { TRPCError } from "@trpc/server";
+import type { Decimal } from "decimal.js";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 
@@ -79,17 +80,56 @@ async function correctionTarget(
   return item;
 }
 
+type Commitment = StockCorrectionSnapshot["commitments"][number];
+interface ReservationShare {
+  orderItemId: string;
+  lotId: string | null;
+  quantity: string;
+  status: (typeof stockReservation.$inferSelect)["status"];
+}
+
+// Shares arrive ordered by line, lot and status, so the groups keep that order.
+const sumCommitments = (shares: ReservationShare[]): Commitment[] => {
+  const groups = new Map<
+    string,
+    Omit<Commitment, "quantity"> & { total: Decimal }
+  >();
+  for (const { orderItemId, lotId, quantity, status } of shares) {
+    if (status !== "active" && status !== "shortage") {
+      continue;
+    }
+    const key = JSON.stringify([orderItemId, lotId, status]);
+    const group = groups.get(key);
+    if (group) {
+      group.total = group.total.add(quantity);
+    } else {
+      groups.set(key, {
+        orderItemId,
+        lotId,
+        status,
+        total: new Exact(quantity),
+      });
+    }
+  }
+  return [...groups.values()].map(({ orderItemId, lotId, status, total }) => ({
+    orderItemId,
+    lotId,
+    quantity: quantityString(total),
+    status,
+  }));
+};
+
 async function snapshot(
   tx: InventoryTransaction,
   itemId: string
 ): Promise<StockCorrectionSnapshot> {
   const item = await lockStockItem(tx, itemId);
   const balance = await stockBalance(tx, item);
-  const commitments = await tx
+  const reservations = await tx
     .select({
       orderItemId: stockReservation.orderItemId,
       lotId: stockReservation.lotId,
-      quantity: sql<string>`sum(${stockReservation.quantity})::text`,
+      quantity: stockReservation.quantity,
       status: stockReservation.status,
     })
     .from(stockReservation)
@@ -99,16 +139,12 @@ async function snapshot(
         inArray(stockReservation.status, ["active", "shortage"])
       )
     )
-    .groupBy(
-      stockReservation.orderItemId,
-      stockReservation.lotId,
-      stockReservation.status
-    )
     .orderBy(
       asc(stockReservation.orderItemId),
       asc(stockReservation.lotId),
       asc(stockReservation.status)
     );
+  const commitments = sumCommitments(reservations);
   return {
     physicalQuantity: balance.physicalQuantity,
     availableQuantity: balance.availableQuantity,
@@ -134,11 +170,7 @@ async function snapshot(
         eligibility,
       })
     ),
-    commitments: commitments.flatMap((row) =>
-      row.status === "active" || row.status === "shortage"
-        ? [{ ...row, status: row.status }]
-        : []
-    ),
+    commitments,
   };
 }
 

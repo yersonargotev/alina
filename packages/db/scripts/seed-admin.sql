@@ -25,7 +25,7 @@ BEGIN
   IF NOT EXISTS (SELECT 1 FROM "user" WHERE email = 'admin@alina.com') THEN
     INSERT INTO "user" (id, name, email, email_verified, created_at, updated_at, role, banned)
     VALUES (
-      gen_random_uuid()::text,
+      cast(gen_random_uuid() as text),
       'Admin',
       'admin@alina.com',
       false,
@@ -37,7 +37,7 @@ BEGIN
 
     INSERT INTO "account" (id, account_id, provider_id, user_id, password, created_at, updated_at)
     SELECT
-      gen_random_uuid()::text,
+      cast(gen_random_uuid() as text),
       u.id,
       'credential',
       u.id,

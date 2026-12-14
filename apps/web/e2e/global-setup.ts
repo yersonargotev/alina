@@ -5,8 +5,8 @@
  * must already exist — run `bun -F @alina/db seed:users` before the first run.
  */
 
-import { truncateTransactionalTables } from "./fixtures/db-helpers";
+import { clearTransactionalTables } from "./fixtures/db-helpers";
 
 export default async function globalSetup(): Promise<void> {
-  await truncateTransactionalTables();
+  await clearTransactionalTables();
 }
