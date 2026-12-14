@@ -7,9 +7,9 @@ import {
 } from "@alina/ui/components/card";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 
-import { requireSession } from "@/lib/role-guard";
 import { getRoleHomePath, getRoleLabel } from "@/lib/role-navigation";
 import { getPrivatePageHead } from "@/lib/seo";
+import { requireSession } from "@/lib/session";
 
 export const Route = createFileRoute("/dashboard")({
   head: () => getPrivatePageHead("Dashboard", "/dashboard"),
