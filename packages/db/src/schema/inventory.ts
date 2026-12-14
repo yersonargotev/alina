@@ -37,7 +37,7 @@ export const stockItem = pgTable("stock_item", {
   averageCost: money("average_cost").default("0"),
   revision: text("revision")
     .notNull()
-    .default(sql`gen_random_uuid()::text`),
+    .default(sql`cast(gen_random_uuid() as text)`),
   createdAt: timestamp("created_at", { withTimezone: true })
     .notNull()
     .defaultNow(),

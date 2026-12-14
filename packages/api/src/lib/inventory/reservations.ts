@@ -13,7 +13,7 @@ import {
   stockReservation,
 } from "@alina/db/schema";
 import { TRPCError } from "@trpc/server";
-import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 
 import { businessDate } from "./balance";
 import {
@@ -552,10 +552,19 @@ async function consumeAllocation(
     actorId,
   });
   if (reservation.lotId) {
+    const [lot] = await tx
+      .select({ remainingQuantity: stockLot.remainingQuantity })
+      .from(stockLot)
+      .where(eq(stockLot.id, reservation.lotId));
+    if (!lot) {
+      conflict("Stock elegible insuficiente para entregar");
+    }
     await tx
       .update(stockLot)
       .set({
-        remainingQuantity: sql`${stockLot.remainingQuantity} - ${reservation.quantity}`,
+        remainingQuantity: quantityString(
+          new Exact(lot.remainingQuantity).sub(reservation.quantity)
+        ),
       })
       .where(eq(stockLot.id, reservation.lotId));
   }
