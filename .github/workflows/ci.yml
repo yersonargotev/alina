@@ -17,6 +17,9 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: bun run check
       - run: bun run check-types
+      - name: Worker types match wrangler.jsonc
+        run: bunx wrangler types --check
+        working-directory: apps/web
       - name: Run unit tests with isolated module mocks
         env:
           VITE_SITE_URL: http://127.0.0.1:3104
