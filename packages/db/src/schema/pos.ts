@@ -1,6 +1,7 @@
-import { relations } from "drizzle-orm";
+import { relations, sql } from "drizzle-orm";
 import {
   boolean,
+  check,
   index,
   integer,
   pgTable,
@@ -54,7 +55,13 @@ export const product = pgTable(
       .$onUpdate(() => new Date())
       .notNull(),
   },
-  (table) => [index("product_categoryId_idx").on(table.categoryId)]
+  (table) => [
+    index("product_categoryId_idx").on(table.categoryId),
+    check(
+      "product_inventory_policy_check",
+      sql`${table.inventoryPolicy} is null or ${table.inventoryPolicy} in ('untracked', 'direct_stock', 'recipe')`
+    ),
+  ]
 );
 
 export const storeTable = pgTable("store_table", {

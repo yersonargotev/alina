@@ -1,5 +1,12 @@
-import { relations } from "drizzle-orm";
-import { index, integer, pgTable, text, timestamp } from "drizzle-orm/pg-core";
+import { relations, sql } from "drizzle-orm";
+import {
+  check,
+  index,
+  integer,
+  pgTable,
+  text,
+  timestamp,
+} from "drizzle-orm/pg-core";
 
 import { user } from "./auth";
 import {
@@ -39,6 +46,11 @@ export const order = pgTable(
     index("order_kind_idx").on(table.kind),
     index("order_waitressId_idx").on(table.waitressId),
     index("order_createdAt_idx").on(table.createdAt),
+    check("order_kind_check", sql`${table.kind} in ('table', 'encargo')`),
+    check(
+      "order_kind_table_check",
+      sql`(${table.kind} = 'table' and ${table.tableId} is not null) or (${table.kind} = 'encargo' and ${table.tableId} is null)`
+    ),
   ]
 );
 

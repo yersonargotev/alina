@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
+  check,
   index,
   jsonb,
   numeric,
@@ -41,6 +42,10 @@ export const portionConversionPolicy = pgTable(
       table.operationId
     ),
     index("portion_conversion_policy_output_idx").on(table.outputItemId),
+    check(
+      "portion_conversion_policy_configured_yield_check",
+      sql`${table.configuredYield} > 0`
+    ),
   ]
 ).enableRLS();
 
@@ -78,6 +83,22 @@ export const portionConversion = pgTable(
   (table) => [
     index("portion_conversion_source_idx").on(table.sourceItemId),
     index("portion_conversion_output_idx").on(table.outputItemId),
+    check(
+      "portion_conversion_source_quantity_check",
+      sql`${table.sourceQuantity} > 0`
+    ),
+    check(
+      "portion_conversion_actual_yield_check",
+      sql`${table.actualYield} >= 0`
+    ),
+    check(
+      "portion_conversion_loss_quantity_check",
+      sql`${table.lossQuantity} >= 0`
+    ),
+    check(
+      "portion_conversion_valuation_status_check",
+      sql`${table.valuationStatus} in ('complete', 'incomplete')`
+    ),
   ]
 ).enableRLS();
 
@@ -103,5 +124,9 @@ export const portionConversionOutput = pgTable(
   (table) => [
     index("portion_conversion_output_conversion_idx").on(table.conversionId),
     index("portion_conversion_output_item_idx").on(table.itemId),
+    check(
+      "portion_conversion_output_quantity_check",
+      sql`${table.quantity} > 0`
+    ),
   ]
 ).enableRLS();
