@@ -16,7 +16,7 @@
     "db:push": "drizzle-kit push",
     "db:generate": "drizzle-kit generate",
     "db:studio": "drizzle-kit studio",
-    "db:migrate": "drizzle-kit migrate",
+    "db:migrate": "bun run scripts/migrate.ts",
     "check-types": "tsc --noEmit",
     "seed:users": "bun run scripts/seed-test-users.ts",
     "seed:notification-config": "bun run src/seed-notification-config.ts"
