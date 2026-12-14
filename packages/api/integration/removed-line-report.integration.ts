@@ -6,6 +6,7 @@ if (!process.env.ALINA_PROCEDURE_TEST?.startsWith("alina-procedure-")) {
 const { db } = await import("@alina/db");
 const { user } = await import("@alina/db/schema");
 const { appRouter } = await import("../src/routers");
+const { businessDate } = await import("../src/lib/inventory/balance");
 const userId = "50000000-0000-4000-8000-000000000005";
 const now = new Date();
 const admin = appRouter.createCaller({
@@ -115,7 +116,7 @@ test("sales reports exclude a removed line retained for reservation history", as
     orderId: order.id,
     paymentMethod: "efectivo",
   });
-  const date = now.toISOString().slice(0, 10);
+  const date = businessDate();
   const filters = { dateFrom: date, dateTo: date, categoryId: category.id };
   expect(await admin.orders.getTopProducts(filters)).toEqual([
     expect.objectContaining({

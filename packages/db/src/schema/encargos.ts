@@ -1,5 +1,6 @@
 import { relations, sql } from "drizzle-orm";
 import {
+  check,
   date,
   index,
   integer,
@@ -176,6 +177,26 @@ export const encargo = pgTable(
     uniqueIndex("encargo_order_idx").on(table.orderId),
     index("encargo_fulfillment_date_idx").on(table.fulfillmentDate),
     index("encargo_customer_idx").on(table.customerName),
+    check(
+      "encargo_fulfillment_channel_check",
+      sql`${table.fulfillmentChannel} in ('pickup', 'delivery')`
+    ),
+    check(
+      "encargo_confirmation_status_check",
+      sql`${table.confirmationStatus} in ('confirmed')`
+    ),
+    check(
+      "encargo_preparation_status_check",
+      sql`${table.preparationStatus} in ('pending', 'scheduled', 'in_progress', 'ready')`
+    ),
+    check(
+      "encargo_handover_status_check",
+      sql`${table.handoverStatus} in ('pending', 'dispatched', 'completed')`
+    ),
+    check(
+      "encargo_payment_status_check",
+      sql`${table.paymentStatus} in ('unpaid', 'partial', 'paid')`
+    ),
   ]
 ).enableRLS();
 
@@ -235,6 +256,7 @@ export const encargoAgreementLine = pgTable(
   (table) => [
     index("encargo_agreement_line_revision_idx").on(table.revisionId),
     index("encargo_agreement_line_item_idx").on(table.orderItemId),
+    check("encargo_agreement_line_quantity_check", sql`${table.quantity} > 0`),
   ]
 ).enableRLS();
 
@@ -256,6 +278,18 @@ export const encargoRequirement = pgTable(
   (table) => [
     index("encargo_requirement_revision_idx").on(table.revisionId),
     index("encargo_requirement_item_idx").on(table.itemId),
+    check(
+      "encargo_requirement_required_quantity_check",
+      sql`${table.requiredQuantity} > 0`
+    ),
+    check(
+      "encargo_requirement_shortage_quantity_check",
+      sql`${table.shortageQuantity} >= 0`
+    ),
+    check(
+      "encargo_requirement_allocated_quantity_check",
+      sql`${table.allocatedQuantity} >= 0`
+    ),
   ]
 ).enableRLS();
 
@@ -291,6 +325,26 @@ export const encargoRefundAuthorization = pgTable(
     uniqueIndex("encargo_refund_authorization_execution_idx")
       .on(table.executionOperationId)
       .where(sql`${table.executionOperationId} is not null`),
+    check(
+      "encargo_refund_authorization_amount_check",
+      sql`${table.amount} >= 0`
+    ),
+    check(
+      "encargo_refund_authorization_retained_amount_check",
+      sql`${table.retainedAmount} >= 0`
+    ),
+    check(
+      "encargo_refund_authorization_reason_check",
+      sql`length(trim(${table.reason})) > 0`
+    ),
+    check(
+      "encargo_refund_authorization_status_check",
+      sql`${table.status} in ('pending', 'executed', 'superseded')`
+    ),
+    check(
+      "encargo_refund_authorization_execution_check",
+      sql`(${table.status} = 'pending' and ${table.executedBy} is null and ${table.executedAt} is null and ${table.executionOperationId} is null) or (${table.status} = 'executed' and ${table.executedBy} is not null and ${table.executedAt} is not null and (${table.amount} = 0 or ${table.executionOperationId} is not null)) or ${table.status} = 'superseded'`
+    ),
   ]
 ).enableRLS();
 
@@ -320,6 +374,10 @@ export const encargoHandoverEvent = pgTable(
     uniqueIndex("encargo_handover_event_dispatch_idx")
       .on(table.encargoId)
       .where(sql`${table.kind} = 'dispatch'`),
+    check(
+      "encargo_handover_event_kind_check",
+      sql`${table.kind} in ('dispatch', 'complete')`
+    ),
   ]
 ).enableRLS();
 
@@ -360,6 +418,11 @@ export const encargoDisposition = pgTable(
     index("encargo_disposition_encargo_idx").on(table.encargoId),
     index("encargo_disposition_operation_idx").on(table.operationId),
     index("encargo_disposition_revision_idx").on(table.revisionId),
+    check(
+      "encargo_disposition_destination_check",
+      sql`${table.destination} in ('another_sale', 'waste', 'own_consumption', 'consumed_loss')`
+    ),
+    check("encargo_disposition_quantity_check", sql`${table.quantity} >= 0`),
   ]
 ).enableRLS();
 
@@ -403,6 +466,31 @@ export const encargoPayment = pgTable(
     uniqueIndex("encargo_payment_refund_authorization_idx")
       .on(table.authorizationId)
       .where(sql`${table.kind} = 'refund'`),
+    check(
+      "encargo_payment_kind_check",
+      sql`${table.kind} in ('payment', 'refund')`
+    ),
+    check("encargo_payment_amount_check", sql`${table.amount} > 0`),
+    check(
+      "encargo_payment_payment_method_check",
+      sql`${table.paymentMethod} in ('efectivo', 'tarjeta', 'transferencia')`
+    ),
+    check(
+      "encargo_payment_source_check",
+      sql`${table.source} in ('caja', 'admin')`
+    ),
+    check(
+      "encargo_payment_collection_channel_check",
+      sql`${table.collectionChannel} in ('pickup', 'delivery')`
+    ),
+    check(
+      "encargo_payment_delivery_collector_check",
+      sql`${table.collectionChannel} <> 'delivery' or (${table.collectorName} is not null and length(trim(${table.collectorName})) > 0)`
+    ),
+    check(
+      "encargo_payment_refund_auth_check",
+      sql`(${table.kind} = 'payment' and ${table.authorizationId} is null) or (${table.kind} = 'refund' and ${table.authorizationId} is not null)`
+    ),
   ]
 ).enableRLS();
 

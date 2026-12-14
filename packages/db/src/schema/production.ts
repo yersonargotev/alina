@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
+  check,
   index,
   jsonb,
   numeric,
@@ -69,6 +70,19 @@ export const production = pgTable(
     uniqueIndex("production_assigned_order_item_uidx")
       .on(table.assignedOrderItemId)
       .where(sql`${table.assignedOrderItemId} is not null`),
+    check("production_quantity_check", sql`${table.quantity} > 0`),
+    check(
+      "production_theoretical_output_check",
+      sql`${table.theoreticalOutput} > 0`
+    ),
+    check(
+      "production_status_check",
+      sql`${table.status} in ('in_progress', 'completed')`
+    ),
+    check(
+      "production_valuation_status_check",
+      sql`${table.valuationStatus} in ('complete', 'incomplete')`
+    ),
   ]
 ).enableRLS();
 
@@ -105,6 +119,7 @@ export const productionInput = pgTable(
   (table) => [
     index("production_input_production_idx").on(table.productionId),
     index("production_input_item_idx").on(table.itemId),
+    check("production_input_quantity_check", sql`${table.quantity} > 0`),
   ]
 ).enableRLS();
 
@@ -130,5 +145,6 @@ export const productionOutput = pgTable(
   (table) => [
     index("production_output_production_idx").on(table.productionId),
     index("production_output_item_idx").on(table.itemId),
+    check("production_output_quantity_check", sql`${table.quantity} > 0`),
   ]
 ).enableRLS();

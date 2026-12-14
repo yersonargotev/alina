@@ -6,7 +6,9 @@
  */
 
 import { db } from "@alina/db";
+import { clearOrders } from "@alina/db/clear-orders";
 import {
+  cashShift,
   category,
   order,
   orderItem,
@@ -15,16 +17,14 @@ import {
   storeTable,
   user,
 } from "@alina/db/schema";
-import { and, eq, sql } from "drizzle-orm";
+import { and, count, eq } from "drizzle-orm";
 
 /**
- * Removes all orders and their children. CASCADE clears order_item and
- * order_item_modifier via FK onDelete rules.
+ * Removes all orders with every row that depends on them, then cash shifts.
  */
-export async function truncateTransactionalTables(): Promise<void> {
-  await db.execute(
-    sql`TRUNCATE TABLE "order_item_modifier", "order_item", "order", "cash_shift" RESTART IDENTITY CASCADE`
-  );
+export async function clearTransactionalTables(): Promise<void> {
+  await clearOrders();
+  await db.delete(cashShift);
 }
 
 export interface CatalogHandles {
@@ -181,7 +181,7 @@ export async function countItemsWithStatus(
   status: "pending" | "preparing" | "ready"
 ): Promise<number> {
   const [row] = await db
-    .select({ count: sql<number>`count(*)::int` })
+    .select({ count: count() })
     .from(orderItem)
     .where(
       and(

@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
+  check,
   index,
   jsonb,
   numeric,
@@ -46,6 +47,10 @@ export const recipeRevision = pgTable(
   (table) => [
     index("recipe_revision_product_idx").on(table.productId),
     index("recipe_revision_output_idx").on(table.outputItemId),
+    check(
+      "recipe_revision_yield_quantity_check",
+      sql`${table.yieldQuantity} > 0`
+    ),
   ]
 ).enableRLS();
 
@@ -76,6 +81,14 @@ export const recipeRevisionComponent = pgTable(
   (table) => [
     index("recipe_revision_component_revision_idx").on(table.revisionId),
     index("recipe_revision_component_item_idx").on(table.itemId),
+    check(
+      "recipe_revision_component_quantity_check",
+      sql`${table.quantity} > 0`
+    ),
+    check(
+      "recipe_revision_component_role_check",
+      sql`${table.role} in ('ingredient', 'packaging', 'prepared_component')`
+    ),
   ]
 ).enableRLS();
 
@@ -96,5 +109,19 @@ export const recipeRevisionOptionEffect = pgTable(
     quantity: quantity("quantity"),
     role: text("role").$type<RecipeRole>(),
   },
-  (table) => [index("recipe_revision_option_revision_idx").on(table.revisionId)]
+  (table) => [
+    index("recipe_revision_option_revision_idx").on(table.revisionId),
+    check(
+      "recipe_revision_option_effect_kind_check",
+      sql`${table.kind} in ('extra', 'remove', 'substitute')`
+    ),
+    check(
+      "recipe_revision_option_effect_quantity_check",
+      sql`${table.quantity} is null or ${table.quantity} > 0`
+    ),
+    check(
+      "recipe_revision_option_effect_role_check",
+      sql`${table.role} is null or ${table.role} in ('ingredient', 'packaging', 'prepared_component')`
+    ),
+  ]
 ).enableRLS();

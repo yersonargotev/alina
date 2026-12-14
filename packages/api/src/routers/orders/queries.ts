@@ -4,6 +4,8 @@ import { TRPCError } from "@trpc/server";
 import { and, eq, gte, isNull, lt, notInArray } from "drizzle-orm";
 import { z } from "zod";
 
+import { businessDate } from "../../lib/inventory/balance";
+import { bogotaPeriodBounds } from "../../lib/inventory/report-math";
 import { anyRoleProcedure, cajaProcedure } from "../../middleware/rbac";
 import { withKitchenFacts } from "./kitchen-board";
 
@@ -172,9 +174,11 @@ export const ordersQueries = {
   getDailySummary: cajaProcedure
     .input(z.object({ date: z.string().date().optional() }))
     .query(async ({ input }) => {
-      const targetDate = input.date ?? new Date().toISOString().split("T")[0];
-      const dayStart = new Date(`${targetDate}T00:00:00`);
-      const dayEnd = new Date(`${targetDate}T23:59:59.999`);
+      const targetDate = input.date ?? businessDate();
+      const { start: dayStart, endExclusive: dayEnd } = bogotaPeriodBounds(
+        targetDate,
+        targetDate
+      );
 
       const paidOrders = await db.query.order.findMany({
         where: and(
