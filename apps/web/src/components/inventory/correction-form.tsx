@@ -121,7 +121,7 @@ function CountForm({
     setReviewing(true);
     setError(null);
     try {
-      const result = await queryClient.fetchQuery({
+      const result = await queryClient.query({
         ...trpc.inventory.previewCorrection.queryOptions(input),
         staleTime: 0,
       });
