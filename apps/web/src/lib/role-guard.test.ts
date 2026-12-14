@@ -30,8 +30,8 @@ describe("createRoleGuard", () => {
     expect((result.session.user as { id: string }).id).toBe("user-1");
   });
 
-  it("redirects unauthenticated users to login", async () => {
-    getUser.mockResolvedValueOnce(null);
+  it("redirects to login when the server rejects the session", async () => {
+    getUser.mockRejectedValueOnce(new Error("Unauthorized"));
 
     await expect(createRoleGuard(["admin"])()).rejects.toMatchObject({
       options: {

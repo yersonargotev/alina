@@ -5,23 +5,15 @@ import {
   CardHeader,
   CardTitle,
 } from "@alina/ui/components/card";
-import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 
-import { getUser } from "@/functions/get-user";
+import { requireSession } from "@/lib/role-guard";
 import { getRoleHomePath, getRoleLabel } from "@/lib/role-navigation";
 import { getPrivatePageHead } from "@/lib/seo";
 
 export const Route = createFileRoute("/dashboard")({
   head: () => getPrivatePageHead("Dashboard", "/dashboard"),
-  beforeLoad: async () => {
-    const session = await getUser();
-
-    if (!session) {
-      throw redirect({ to: "/login" });
-    }
-
-    return { session };
-  },
+  beforeLoad: async () => ({ session: await requireSession() }),
   component: DashboardComponent,
 });
 
