@@ -10,12 +10,6 @@ export const Exact = Decimal.clone({
 });
 const quantityPattern = /^\d{1,14}(?:\.\d{1,6})?$/;
 const moneyPattern = /^\d{1,18}(?:\.\d{1,10})?$/;
-export const quantityInput = z
-  .string()
-  .regex(quantityPattern, "Cantidad decimal fuera de rango o precisión");
-export const costInput = z
-  .string()
-  .regex(moneyPattern, "Costo decimal fuera de rango o precisión");
 export function bounded(value: Decimal, scale: number, digits: number): string {
   if (
     !value.isFinite() ||
@@ -51,3 +45,13 @@ export const signedQuantityString = (value: Decimal) =>
   signedBounded(value, 6, 14);
 export const signedCostString = (value: Decimal) =>
   signedBounded(value, 10, 18);
+// Inputs arrive in canonical form: SQLite stores decimal TEXT exactly as written,
+// so "10" and "10.000000" would otherwise be different stored values.
+export const quantityInput = z
+  .string()
+  .regex(quantityPattern, "Cantidad decimal fuera de rango o precisión")
+  .transform((value) => quantityString(new Exact(value)));
+export const costInput = z
+  .string()
+  .regex(moneyPattern, "Costo decimal fuera de rango o precisión")
+  .transform((value) => costString(new Exact(value)));

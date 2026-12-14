@@ -262,8 +262,7 @@ export async function loadOfferings(
     .select()
     .from(product)
     .where(inArray(product.id, productIds))
-    .orderBy(asc(product.id))
-    .for("update");
+    .orderBy(asc(product.id));
   return new Map(rows.map((row) => [row.id, row]));
 }
 

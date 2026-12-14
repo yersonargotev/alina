@@ -5,18 +5,20 @@ import { eq } from "drizzle-orm";
 
 import { costString, Exact, quantityString } from "./decimal";
 
+// Every read-then-write runs inside one write transaction (BEGIN IMMEDIATE), which
+// holds the database's single write lock until it commits, so rows read through it
+// cannot change before the transaction's own writes (ADR 0006).
 export type InventoryTransaction = Parameters<
   Parameters<typeof db.transaction>[0]
 >[0];
 
-// Consumers lock shared items before inspecting or changing balances; multi-item consumers
-// must call this in ascending item ID order and retain the locks through their posting.
+// Read-only projections run on the database or inside an open transaction.
+export type InventoryReader = Pick<InventoryTransaction, "select">;
+
+// Reads an item inside the caller's write transaction before inspecting or changing
+// its balance.
 export async function lockStockItem(tx: InventoryTransaction, id: string) {
-  const [item] = await tx
-    .select()
-    .from(stockItem)
-    .where(eq(stockItem.id, id))
-    .for("update");
+  const [item] = await tx.select().from(stockItem).where(eq(stockItem.id, id));
   if (!item) {
     throw new TRPCError({
       code: "NOT_FOUND",

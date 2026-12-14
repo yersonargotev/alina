@@ -347,8 +347,7 @@ async function applyAllocations(
   const [outputItem] = await tx
     .select()
     .from(stockItem)
-    .where(eq(stockItem.id, assigned.outputItemId))
-    .for("update");
+    .where(eq(stockItem.id, assigned.outputItemId));
   if (!outputItem) {
     throw new TRPCError({
       code: "NOT_FOUND",
@@ -458,8 +457,7 @@ export async function applyPreparedChanges(
     await tx
       .select({ id: stockItem.id })
       .from(stockItem)
-      .where(eq(stockItem.id, itemId))
-      .for("update");
+      .where(eq(stockItem.id, itemId));
   }
   let needsProduction = false;
   for (const [orderItemId, remaining] of remainingByItem) {

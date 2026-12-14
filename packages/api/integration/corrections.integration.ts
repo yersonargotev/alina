@@ -872,23 +872,6 @@ test("only admin can preview or post corrections and operational projections nev
       "987.654321"
     );
   }
-  const { sql } = await import("drizzle-orm");
-  await db.execute(sql`CREATE ROLE alina_correction_probe NOLOGIN`);
-  await db.execute(sql`GRANT USAGE ON SCHEMA public TO alina_correction_probe`);
-  await db.execute(
-    sql`GRANT SELECT ON stock_correction TO alina_correction_probe`
-  );
-  try {
-    await db.transaction(async (tx) => {
-      await tx.execute(sql`SET LOCAL ROLE alina_correction_probe`);
-      expect(
-        (await tx.execute(sql`SELECT * FROM stock_correction`)).rows
-      ).toEqual([]);
-    });
-  } finally {
-    await db.execute(sql`DROP OWNED BY alina_correction_probe`);
-    await db.execute(sql`DROP ROLE alina_correction_probe`);
-  }
 });
 
 test("failed correction ledger persistence rolls back balance, revision, audit and repaired reservations and permits retry", async () => {
@@ -900,11 +883,8 @@ test("failed correction ledger persistence rolls back balance, revision, audit a
     orderId: order.id,
   });
   const input = { ...countInput(item, "3"), operationId: crypto.randomUUID() };
-  await db.execute(
-    sql`CREATE FUNCTION reject_stock_correction_movement() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.correction_id IS NOT NULL THEN RAISE EXCEPTION 'injected correction movement failure'; END IF; RETURN NEW; END $$`
-  );
-  await db.execute(
-    sql`CREATE TRIGGER reject_correction_movement BEFORE INSERT ON stock_movement FOR EACH ROW EXECUTE FUNCTION reject_stock_correction_movement()`
+  await db.run(
+    sql`CREATE TRIGGER reject_correction_movement BEFORE INSERT ON stock_movement WHEN NEW.correction_id IS NOT NULL BEGIN SELECT RAISE(ABORT, 'injected correction movement failure'); END`
   );
   try {
     await expect(admin.inventory.correctStock(input)).rejects.toThrow();
@@ -913,10 +893,7 @@ test("failed correction ledger persistence rolls back balance, revision, audit a
       await admin.inventory.orderCommitments({ orderId: order.id })
     ).toEqual(commitments);
   } finally {
-    await db.execute(
-      sql`DROP TRIGGER reject_correction_movement ON stock_movement`
-    );
-    await db.execute(sql`DROP FUNCTION reject_stock_correction_movement()`);
+    await db.run(sql`DROP TRIGGER reject_correction_movement`);
   }
   await admin.inventory.correctStock(input);
   const after = await admin.inventory.detail({ id: item.id });

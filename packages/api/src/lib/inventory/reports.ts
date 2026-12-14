@@ -35,7 +35,7 @@ import type {
   MovementBucketName,
   ReportBucket,
 } from "./report-math";
-import type { InventoryTransaction } from "./stock-item";
+import type { InventoryReader } from "./stock-item";
 
 const CURRENT_ESTIMATE_DISCLAIMER =
   "Estimación con la receta y los costos actuales. No es el margen histórico de materiales ni la utilidad total del negocio.";
@@ -299,7 +299,7 @@ function finishUsage(acc: ItemAccumulator): UsageRow {
 }
 
 async function itemIdsForProduct(
-  tx: InventoryTransaction,
+  tx: InventoryReader,
   productId: string
 ): Promise<string[]> {
   const ids = new Set<string>();
@@ -329,7 +329,7 @@ async function itemIdsForProduct(
 }
 
 async function loadItems(
-  tx: InventoryTransaction,
+  tx: InventoryReader,
   ids: string[]
 ): Promise<Map<string, typeof stockItem.$inferSelect>> {
   if (ids.length === 0) {
@@ -343,7 +343,7 @@ async function loadItems(
 }
 
 async function theoreticalFromProductions(
-  tx: InventoryTransaction,
+  tx: InventoryReader,
   start: Date,
   endExclusive: Date,
   accByItem: Map<string, ItemAccumulator>
@@ -410,7 +410,7 @@ function agreedAmountForSale(
 }
 
 async function buildHistoricalMargins(
-  tx: InventoryTransaction,
+  tx: InventoryReader,
   sales: MovementRow[],
   items: Map<string, typeof stockItem.$inferSelect>
 ): Promise<HistoricalMarginLine[]> {
@@ -559,7 +559,7 @@ function absPostedCost(value: string | null): string | null {
 }
 
 async function buildCurrentEstimates(
-  tx: InventoryTransaction,
+  tx: InventoryReader,
   sales: MovementRow[],
   asOf: string
 ): Promise<CurrentEstimateRow[]> {
@@ -663,7 +663,7 @@ async function buildCurrentEstimates(
 }
 
 async function buildMonetaryEvents(
-  tx: InventoryTransaction,
+  tx: InventoryReader,
   start: Date,
   endExclusive: Date
 ): Promise<MonetaryEventRow[]> {
@@ -721,7 +721,7 @@ async function buildMonetaryEvents(
 }
 
 async function buildFulfillmentEvents(
-  tx: InventoryTransaction,
+  tx: InventoryReader,
   start: Date,
   endExclusive: Date
 ): Promise<FulfillmentEventRow[]> {
@@ -820,70 +820,56 @@ export async function inventoryReport(
     parsed.dateFrom,
     parsed.dateTo
   );
-  return await db.transaction(
-    async (tx) => {
-      const productItemIds = parsed.productId
-        ? await itemIdsForProduct(tx, parsed.productId)
-        : null;
-      if (productItemIds && productItemIds.length === 0) {
-        return emptyReport(parsed, businessDate());
-      }
-      const movementFilters = [lt(stockMovement.effectiveAt, endExclusive)];
-      if (parsed.itemId) {
-        movementFilters.push(eq(stockMovement.itemId, parsed.itemId));
-      }
-      if (productItemIds) {
-        movementFilters.push(inArray(stockMovement.itemId, productItemIds));
-      }
-      const movements = await tx
-        .select()
-        .from(stockMovement)
-        .where(and(...movementFilters));
-      const itemIds = [...new Set(movements.map((row) => row.itemId))];
-      const items = await loadItems(tx, itemIds);
-      const accByItem = accumulateMovements(
-        movements,
-        items,
-        start,
-        endExclusive
-      );
-      const periodSales = movements.filter(
-        (row) =>
-          row.reason === "sale" &&
-          row.effectiveAt >= start &&
-          row.effectiveAt < endExclusive
-      );
-      await theoreticalFromProductions(tx, start, endExclusive, accByItem);
-      theoreticalFromDirectSales(periodSales, accByItem);
-      const usage = finishUsageRows(accByItem);
-      const historicalMargins = await buildHistoricalMargins(
-        tx,
-        periodSales,
-        items
-      );
-      const asOf = businessDate();
-      const currentEstimates = await buildCurrentEstimates(
-        tx,
-        periodSales,
-        asOf
-      );
-      const monetaryEvents = await buildMonetaryEvents(tx, start, endExclusive);
-      const fulfillmentEvents = await buildFulfillmentEvents(
-        tx,
-        start,
-        endExclusive
-      );
-      return {
-        asOf,
-        currentEstimates,
-        disclaimer: REPORT_DISCLAIMER,
-        fulfillmentEvents,
-        historicalMargins,
-        monetaryEvents,
-        period: { dateFrom: parsed.dateFrom, dateTo: parsed.dateTo },
-        usage,
-      };
-    },
-    { isolationLevel: "repeatable read", accessMode: "read only" }
+  const productItemIds = parsed.productId
+    ? await itemIdsForProduct(db, parsed.productId)
+    : null;
+  if (productItemIds && productItemIds.length === 0) {
+    return emptyReport(parsed, businessDate());
+  }
+  const movementFilters = [lt(stockMovement.effectiveAt, endExclusive)];
+  if (parsed.itemId) {
+    movementFilters.push(eq(stockMovement.itemId, parsed.itemId));
+  }
+  if (productItemIds) {
+    movementFilters.push(inArray(stockMovement.itemId, productItemIds));
+  }
+  const movements = await db
+    .select()
+    .from(stockMovement)
+    .where(and(...movementFilters));
+  const itemIds = [...new Set(movements.map((row) => row.itemId))];
+  const items = await loadItems(db, itemIds);
+  const accByItem = accumulateMovements(movements, items, start, endExclusive);
+  const periodSales = movements.filter(
+    (row) =>
+      row.reason === "sale" &&
+      row.effectiveAt >= start &&
+      row.effectiveAt < endExclusive
   );
+  await theoreticalFromProductions(db, start, endExclusive, accByItem);
+  theoreticalFromDirectSales(periodSales, accByItem);
+  const usage = finishUsageRows(accByItem);
+  const historicalMargins = await buildHistoricalMargins(
+    db,
+    periodSales,
+    items
+  );
+  const asOf = businessDate();
+  const currentEstimates = await buildCurrentEstimates(db, periodSales, asOf);
+  const monetaryEvents = await buildMonetaryEvents(db, start, endExclusive);
+  const fulfillmentEvents = await buildFulfillmentEvents(
+    db,
+    start,
+    endExclusive
+  );
+  return {
+    asOf,
+    currentEstimates,
+    disclaimer: REPORT_DISCLAIMER,
+    fulfillmentEvents,
+    historicalMargins,
+    monetaryEvents,
+    period: { dateFrom: parsed.dateFrom, dateTo: parsed.dateTo },
+    usage,
+  };
 }

@@ -236,7 +236,14 @@ export const inventoryRouter = router({
   create: adminProcedure.input(configuration).mutation(async ({ input }) => {
     const [item] = await db
       .insert(stockItem)
-      .values(prepareConfiguration(input))
+      .values({
+        ...prepareConfiguration(input),
+        // An empty pool starts at canonical exact zero; the column defaults are
+        // the bare string "0".
+        physicalQuantity: "0.000000",
+        stockValue: "0.0000000000",
+        averageCost: "0.0000000000",
+      })
       .returning();
     if (!item) {
       throw new Error("Stock item insert returned no row");
@@ -250,8 +257,7 @@ export const inventoryRouter = router({
         const [item] = await tx
           .select()
           .from(stockItem)
-          .where(eq(stockItem.id, input.id))
-          .for("update");
+          .where(eq(stockItem.id, input.id));
         if (!item) {
           throw new TRPCError({ code: "NOT_FOUND" });
         }
@@ -299,8 +305,7 @@ export const inventoryRouter = router({
         const [existing] = await tx
           .select()
           .from(stockItem)
-          .where(eq(stockItem.id, input.id))
-          .for("update");
+          .where(eq(stockItem.id, input.id));
         if (!existing) {
           throw new TRPCError({ code: "NOT_FOUND" });
         }
