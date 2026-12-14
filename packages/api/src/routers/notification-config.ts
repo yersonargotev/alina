@@ -81,9 +81,11 @@ export const notificationConfigRouter = router({
 
   /** Reset all config to defaults — admin only */
   resetDefaults: adminProcedure.mutation(async () => {
-    await db.delete(notificationConfig);
-
-    await db.insert(notificationConfig).values(NOTIFICATION_CONFIG_DEFAULTS);
+    // A batch runs atomically: the table is never left empty.
+    await db.batch([
+      db.delete(notificationConfig),
+      db.insert(notificationConfig).values(NOTIFICATION_CONFIG_DEFAULTS),
+    ]);
 
     return { success: true, rowCount: NOTIFICATION_CONFIG_DEFAULTS.length };
   }),

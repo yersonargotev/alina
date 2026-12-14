@@ -787,7 +787,7 @@ export async function previewRecipeDemand(input: RecipeDemandInput) {
 }
 
 export async function projectOfferings(
-  tx: InventoryTransaction,
+  tx: InventoryReader,
   products: (typeof product.$inferSelect)[],
   includeCosts: boolean
 ) {

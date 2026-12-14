@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, mock } from "bun:test";
 
 import { TRPCError } from "@trpc/server";
 import { getTableName } from "drizzle-orm";
-import type { PgTable } from "drizzle-orm/pg-core";
+import type { SQLiteTable } from "drizzle-orm/sqlite-core";
 
 // ── Mock state ──────────────────────────────────────────────────────────
 
@@ -10,7 +10,34 @@ let mockQueryResults: Record<string, unknown> = {};
 let mockInsertValues: unknown[] = [];
 let mockUpdateValues: unknown[] = [];
 
+const selectRows = (table: SQLiteTable) =>
+  getTableName(table) === "product" && mockQueryResults.productFirst
+    ? [mockQueryResults.productFirst]
+    : [];
+
+const mockSelect = () => ({
+  from: (table: SQLiteTable) => {
+    const rows = selectRows(table);
+    const chain: unknown = new Proxy(
+      {},
+      {
+        get(_target, prop) {
+          if (prop === "then") {
+            return (
+              resolve: (value: unknown) => unknown,
+              reject?: (reason: unknown) => unknown
+            ) => Promise.resolve(rows).then(resolve).catch(reject);
+          }
+          return () => chain;
+        },
+      }
+    );
+    return chain;
+  },
+});
+
 const mockDb = {
+  select: mockSelect,
   query: {
     product: {
       findMany: mock(() => Promise.resolve(mockQueryResults.productMany ?? [])),
@@ -48,42 +75,11 @@ const mockDb = {
   })),
 };
 
-const transactionalDb = {
-  ...mockDb,
-  select: () => ({
-    from: (table: PgTable) => {
-      const rows =
-        getTableName(table) === "product" && mockQueryResults.productFirst
-          ? [mockQueryResults.productFirst]
-          : [];
-      const chain = new Proxy(
-        {},
-        {
-          get(_target, prop) {
-            if (prop === "then") {
-              return (
-                resolve: (value: unknown) => unknown,
-                reject?: (reason: unknown) => unknown
-              ) => Promise.resolve(rows).then(resolve).catch(reject);
-            }
-            if (prop === "for") {
-              return () => Promise.resolve(rows);
-            }
-            return () => chain;
-          },
-        }
-      );
-      return chain;
-    },
-  }),
-};
-
 mock.module("@alina/db", () => ({
   db: {
     ...mockDb,
-    transaction: async (
-      callback: (tx: typeof transactionalDb) => Promise<unknown>
-    ) => await callback(transactionalDb),
+    transaction: async (callback: (tx: typeof mockDb) => Promise<unknown>) =>
+      await callback(mockDb),
   },
 }));
 mock.module("../lib/inventory/cutover", () => ({

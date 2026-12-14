@@ -128,11 +128,13 @@ export const ordersQueries = {
       const conditions = [eq(order.status, "paid")];
 
       if (input.date) {
-        const dayStart = new Date(`${input.date}T00:00:00`);
-        const dayEnd = new Date(`${input.date}T23:59:59.999`);
+        const { start, endExclusive } = bogotaPeriodBounds(
+          input.date,
+          input.date
+        );
         conditions.push(
-          gte(order.createdAt, dayStart),
-          lt(order.createdAt, dayEnd)
+          gte(order.createdAt, start),
+          lt(order.createdAt, endExclusive)
         );
       }
 

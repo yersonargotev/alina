@@ -35,7 +35,7 @@ export const productsRouter = router({
           .select()
           .from(priceHistory)
           .where(eq(priceHistory.productId, input.productId))
-          .orderBy(desc(priceHistory.recordedAt), desc(priceHistory.id))
+          .orderBy(desc(priceHistory.recordedAt), desc(priceHistory.sequence))
     ),
   /** List products with optional filters */
   list: anyRoleProcedure
@@ -58,83 +58,76 @@ export const productsRouter = router({
         conditions.push(eq(product.isAvailable, true));
       }
 
-      return await db.transaction(
-        async (tx) => {
-          const products = await tx.query.product.findMany({
-            where: conditions.length > 0 ? and(...conditions) : undefined,
-            with: {
-              category: true,
-              modifierGroups: {
-                with: { modifiers: true },
-                orderBy: (mg, { asc }) => [asc(mg.sortOrder)],
-              },
-            },
-            orderBy: (p, { asc }) => [asc(p.sortOrder)],
-          });
-          const offerings = await projectOfferings(
-            tx,
-            products,
-            ctx.userRole === "admin"
-          );
-          const items = await tx.select().from(stockItem);
-          const mappedItemIds = new Set(
-            offerings.flatMap((offering) =>
-              offering.mapping ? [offering.mapping.itemId] : []
-            )
-          );
-          const balances = await stockBalances(
-            tx,
-            items.filter((item) => mappedItemIds.has(item.id)),
-            undefined,
-            false
-          );
-          const balancesByItem = new Map(
-            balances.map((balance) => [balance.id, balance])
-          );
-          return products.map((entry, index) => {
-            const offering = offerings[index];
-            if (!offering) {
-              throw new Error("Offering projection missing product");
-            }
-            if (
-              offering.inventoryPolicy === "direct_stock" &&
-              offering.mapping
-            ) {
-              const balance = balancesByItem.get(offering.mapping.itemId);
-              return {
-                ...entry,
-                inventoryPolicy: offering.inventoryPolicy,
-                recipeStatus: null,
-                recipe: null,
-                availableUnits:
-                  balance && !balance.archived
-                    ? new Exact(balance.availableQuantity)
-                        .div(offering.mapping.quantityPerUnit)
-                        .floor()
-                        .toFixed(0)
-                    : "0",
-                stockMapping: {
-                  itemId: offering.mapping.itemId,
-                  quantityPerUnit: offering.mapping.quantityPerUnit,
-                },
-              };
-            }
-            return {
-              ...entry,
-              inventoryPolicy: offering.inventoryPolicy,
-              recipeStatus: offering.recipeStatus,
-              recipe: offering.recipe,
-              availableUnits:
-                offering.inventoryPolicy === "recipe" &&
-                offering.recipeStatus !== "valid"
-                  ? "0"
-                  : null,
-              stockMapping: null,
-            };
-          });
+      // Plain reads: drizzle's libSQL transactions always take the write lock.
+      const products = await db.query.product.findMany({
+        where: conditions.length > 0 ? and(...conditions) : undefined,
+        with: {
+          category: true,
+          modifierGroups: {
+            with: { modifiers: true },
+            orderBy: (mg, { asc }) => [asc(mg.sortOrder)],
+          },
         },
-        { isolationLevel: "repeatable read", accessMode: "read only" }
+        orderBy: (p, { asc }) => [asc(p.sortOrder)],
+      });
+      const offerings = await projectOfferings(
+        db,
+        products,
+        ctx.userRole === "admin"
       );
+      const items = await db.select().from(stockItem);
+      const mappedItemIds = new Set(
+        offerings.flatMap((offering) =>
+          offering.mapping ? [offering.mapping.itemId] : []
+        )
+      );
+      const balances = await stockBalances(
+        db,
+        items.filter((item) => mappedItemIds.has(item.id)),
+        undefined,
+        false
+      );
+      const balancesByItem = new Map(
+        balances.map((balance) => [balance.id, balance])
+      );
+      return products.map((entry, index) => {
+        const offering = offerings[index];
+        if (!offering) {
+          throw new Error("Offering projection missing product");
+        }
+        if (offering.inventoryPolicy === "direct_stock" && offering.mapping) {
+          const balance = balancesByItem.get(offering.mapping.itemId);
+          return {
+            ...entry,
+            inventoryPolicy: offering.inventoryPolicy,
+            recipeStatus: null,
+            recipe: null,
+            availableUnits:
+              balance && !balance.archived
+                ? new Exact(balance.availableQuantity)
+                    .div(offering.mapping.quantityPerUnit)
+                    .floor()
+                    .toFixed(0)
+                : "0",
+            stockMapping: {
+              itemId: offering.mapping.itemId,
+              quantityPerUnit: offering.mapping.quantityPerUnit,
+            },
+          };
+        }
+        return {
+          ...entry,
+          inventoryPolicy: offering.inventoryPolicy,
+          recipeStatus: offering.recipeStatus,
+          recipe: offering.recipe,
+          availableUnits:
+            offering.inventoryPolicy === "recipe" &&
+            offering.recipeStatus !== "valid"
+              ? "0"
+              : null,
+          stockMapping: null,
+        };
+      });
     }),
 
   /** Create a product (admin only) */
@@ -221,8 +214,7 @@ export const productsRouter = router({
         const [existing] = await tx
           .select()
           .from(product)
-          .where(eq(product.id, id))
-          .for("update");
+          .where(eq(product.id, id));
 
         if (!existing) {
           throw new TRPCError({
@@ -267,26 +259,30 @@ export const productsRouter = router({
   /** Toggle product availability (admin only) */
   toggleAvailability: adminProcedure
     .input(z.object({ id: z.string().uuid() }))
-    .mutation(async ({ input }) => {
-      const existing = await db.query.product.findFirst({
-        where: eq(product.id, input.id),
-      });
+    .mutation(
+      async ({ input }) =>
+        // Read and flip in one write transaction so toggles never get lost.
+        await db.transaction(async (tx) => {
+          const existing = await tx.query.product.findFirst({
+            where: eq(product.id, input.id),
+          });
 
-      if (!existing) {
-        throw new TRPCError({
-          code: "NOT_FOUND",
-          message: "Producto no encontrado",
-        });
-      }
+          if (!existing) {
+            throw new TRPCError({
+              code: "NOT_FOUND",
+              message: "Producto no encontrado",
+            });
+          }
 
-      const [updated] = await db
-        .update(product)
-        .set({ isAvailable: !existing.isAvailable })
-        .where(eq(product.id, input.id))
-        .returning();
+          const [updated] = await tx
+            .update(product)
+            .set({ isAvailable: !existing.isAvailable })
+            .where(eq(product.id, input.id))
+            .returning();
 
-      return updated;
-    }),
+          return updated;
+        })
+    ),
 
   /** Update product stock (admin only) */
   updateStock: adminProcedure
@@ -303,8 +299,7 @@ export const productsRouter = router({
           const [existing] = await tx
             .select()
             .from(product)
-            .where(eq(product.id, input.id))
-            .for("update");
+            .where(eq(product.id, input.id));
           const [mapping] = await tx
             .select()
             .from(productStockMapping)
@@ -516,8 +511,7 @@ export const productsRouter = router({
         const [existing] = await tx
           .select()
           .from(modifier)
-          .where(eq(modifier.id, id))
-          .for("update");
+          .where(eq(modifier.id, id));
 
         if (!existing) {
           throw new TRPCError({
