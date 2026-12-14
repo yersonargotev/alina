@@ -360,13 +360,13 @@ function UserCard({
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
                   <DropdownMenuItem
-                    onSelect={() => onAction({ type: "edit", user })}
+                    onClick={() => onAction({ type: "edit", user })}
                   >
                     <Pencil aria-hidden="true" className="mr-2 size-4" />
                     Editar
                   </DropdownMenuItem>
                   <DropdownMenuItem
-                    onSelect={() => onAction({ type: "resetPassword", user })}
+                    onClick={() => onAction({ type: "resetPassword", user })}
                   >
                     <KeyRound aria-hidden="true" className="mr-2 size-4" />
                     Cambiar Contraseña
@@ -374,14 +374,14 @@ function UserCard({
                   <DropdownMenuSeparator />
                   {isBanned ? (
                     <DropdownMenuItem
-                      onSelect={() => onAction({ type: "unban", user })}
+                      onClick={() => onAction({ type: "unban", user })}
                     >
                       <ShieldCheck aria-hidden="true" className="mr-2 size-4" />
                       Desbloquear
                     </DropdownMenuItem>
                   ) : (
                     <DropdownMenuItem
-                      onSelect={() => onAction({ type: "ban", user })}
+                      onClick={() => onAction({ type: "ban", user })}
                     >
                       <Ban aria-hidden="true" className="mr-2 size-4" />
                       Bloquear
@@ -390,7 +390,7 @@ function UserCard({
                   <DropdownMenuSeparator />
                   <DropdownMenuItem
                     className="text-destructive focus:text-destructive"
-                    onSelect={() => onAction({ type: "delete", user })}
+                    onClick={() => onAction({ type: "delete", user })}
                   >
                     <Trash2 aria-hidden="true" className="mr-2 size-4" />
                     Eliminar
