@@ -87,6 +87,8 @@ export default defineConfig({
     // Off: a useEffect returns a cleanup on some paths and nothing on others.
     "typescript/consistent-return": "off",
     "typescript/no-unsafe-type-assertion": "off",
+    // Off: marking promise-returning functions async conflicts with Ultracite's
+    // require-await (its autofix leaves 428 new findings).
     "typescript/promise-function-async": "off",
     "typescript/strict-boolean-expressions": "off",
   },
