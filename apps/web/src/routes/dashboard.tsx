@@ -27,7 +27,7 @@ function DashboardComponent() {
   const roleLabel = getRoleLabel(userRole);
 
   const handleGoToRole = () => {
-    navigate({ to: rolePath });
+    void navigate({ to: rolePath });
   };
 
   return (

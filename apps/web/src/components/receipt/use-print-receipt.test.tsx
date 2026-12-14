@@ -56,7 +56,7 @@ function PrintTrigger() {
 describe("ReceiptPrintProvider + usePrintReceipt", () => {
   it("calls window.print after print() is invoked", () => {
     const printSpy = mock(() => {});
-    dom.window.print = printSpy as unknown as typeof window.print;
+    dom.window.print = printSpy;
 
     const { getByText, queryByTestId } = render(
       <ReceiptPrintProvider>
@@ -75,11 +75,11 @@ describe("ReceiptPrintProvider + usePrintReceipt", () => {
 
   it("mounts the receipt into the DOM at print time", () => {
     let mountedDuringPrint = false;
-    dom.window.print = (() => {
+    dom.window.print = () => {
       mountedDuringPrint =
         dom.window.document.querySelector('[data-testid="receipt-ticket"]') !==
         null;
-    }) as unknown as typeof window.print;
+    };
 
     const { getByText } = render(
       <ReceiptPrintProvider>

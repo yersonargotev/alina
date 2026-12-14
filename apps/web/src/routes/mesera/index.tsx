@@ -19,14 +19,14 @@ function MeseraIndex() {
 
   // Realtime: refresh tables when orders change
   useRealtimeTopic("order", () => {
-    queryClient.invalidateQueries({
+    void queryClient.invalidateQueries({
       queryKey: trpc.tables.getWithActiveOrders.queryKey(),
     });
   });
 
   // Realtime: refresh when order items change (status updates from cocina)
   useRealtimeTopic("order_item", () => {
-    queryClient.invalidateQueries({
+    void queryClient.invalidateQueries({
       queryKey: trpc.tables.getWithActiveOrders.queryKey(),
     });
   });
@@ -41,7 +41,7 @@ function MeseraIndex() {
     })) ?? [];
 
   const handleTableSelect = (tableId: string) => {
-    navigate({ to: "/mesera/mesa/$tableId", params: { tableId } });
+    void navigate({ to: "/mesera/mesa/$tableId", params: { tableId } });
   };
 
   if (tablesQuery.isLoading) {

@@ -152,17 +152,17 @@ export function EncargoForm({ basePath }: EncargoFormProps) {
       onSuccess: (data) => {
         submission.reset();
         toast.success("Encargo confirmado sin abono");
-        queryClient.invalidateQueries({
+        void queryClient.invalidateQueries({
           queryKey: trpc.encargos.list.queryKey(),
         });
         if (basePath === "/mesera") {
-          navigate({
+          void navigate({
             to: "/mesera/encargo/$encargoId",
             params: { encargoId: data.id },
           });
           return;
         }
-        navigate({
+        void navigate({
           to: "/caja/encargo/$encargoId",
           params: { encargoId: data.id },
         });

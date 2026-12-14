@@ -133,8 +133,6 @@ describe("admin orders helpers", () => {
     const [, orderWithoutLabel] = ORDERS;
 
     expect(orderWithoutLabel).toBeDefined();
-    expect(getOrderTableLabel(orderWithoutLabel as AdminLiveOrder)).toBe(
-      "Mesa 4"
-    );
+    expect(getOrderTableLabel(orderWithoutLabel)).toBe("Mesa 4");
   });
 });

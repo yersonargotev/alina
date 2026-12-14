@@ -157,7 +157,7 @@ export const CHART_SERIES = {
 /** Recharts tooltip formatter: revenue as currency, everything else as a count */
 export const formatChartTooltip = (
   value: unknown,
-  seriesName: unknown
+  seriesName: number | string | undefined
 ): [string, string] => {
   const name = String(seriesName ?? "");
   const amount = Number(value);

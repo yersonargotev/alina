@@ -27,7 +27,7 @@ export const useOrderNotifications = (viewer: NotificationViewer): void => {
 
   // The admin's config changes apply without reloading
   useRealtimeTopic("notification_config", () => {
-    queryClient.invalidateQueries({
+    void queryClient.invalidateQueries({
       queryKey: trpc.notificationConfig.listByRole.queryKey({
         role: viewer.role,
       }),

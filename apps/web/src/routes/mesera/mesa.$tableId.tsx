@@ -65,13 +65,13 @@ function MesaView() {
 
   // Realtime: refresh when orders or items change for this table
   useRealtimeTopic("order", () => {
-    queryClient.invalidateQueries({
+    void queryClient.invalidateQueries({
       queryKey: trpc.orders.getByTable.queryKey({ tableId }),
     });
   });
 
   useRealtimeTopic("order_item", () => {
-    queryClient.invalidateQueries({
+    void queryClient.invalidateQueries({
       queryKey: trpc.orders.getByTable.queryKey({ tableId }),
     });
   });
@@ -178,7 +178,7 @@ function MesaView() {
     trpc.orders.addItems.mutationOptions({
       onSuccess: () => {
         submission.reset();
-        queryClient.invalidateQueries({
+        void queryClient.invalidateQueries({
           queryKey: trpc.orders.getByTable.queryKey({ tableId }),
         });
         setEditingOrderId(null);
@@ -197,7 +197,7 @@ function MesaView() {
   const removeItem = useMutation(
     trpc.orders.removeItem.mutationOptions({
       onSuccess: () => {
-        queryClient.invalidateQueries({
+        void queryClient.invalidateQueries({
           queryKey: trpc.orders.getByTable.queryKey({ tableId }),
         });
         toast.success("Ítem eliminado del pedido");
@@ -214,7 +214,7 @@ function MesaView() {
     trpc.orders.markItemsDelivered.mutationOptions({
       onSuccess: (_data, variables) => {
         delivery.reset(variables.operationId);
-        queryClient.invalidateQueries({
+        void queryClient.invalidateQueries({
           queryKey: trpc.orders.getByTable.queryKey({ tableId }),
         });
         toast.success("Ítem(s) marcado(s) como entregado(s)");
@@ -230,7 +230,7 @@ function MesaView() {
   const unmarkItemsDelivered = useMutation(
     trpc.orders.unmarkItemsDelivered.mutationOptions({
       onSuccess: () => {
-        queryClient.invalidateQueries({
+        void queryClient.invalidateQueries({
           queryKey: trpc.orders.getByTable.queryKey({ tableId }),
         });
         toast.success("Entrega revertida");

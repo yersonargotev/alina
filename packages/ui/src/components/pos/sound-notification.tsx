@@ -65,12 +65,10 @@ export const useSoundNotification = (): SoundNotificationHook => {
   const audioContextRef = useRef<AudioContext | null>(null);
 
   const getAudioContext = useCallback((): AudioContext => {
-    if (!audioContextRef.current) {
-      audioContextRef.current = new AudioContext();
-    }
+    audioContextRef.current ??= new AudioContext();
 
     if (audioContextRef.current.state === "suspended") {
-      audioContextRef.current.resume();
+      void audioContextRef.current.resume();
     }
 
     return audioContextRef.current;

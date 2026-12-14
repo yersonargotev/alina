@@ -72,24 +72,24 @@ function CajaIndex() {
 
   // Realtime: refresh when orders change
   useRealtimeTopic("order", () => {
-    queryClient.invalidateQueries({
+    void queryClient.invalidateQueries({
       queryKey: trpc.orders.getActive.queryKey(),
     });
-    queryClient.invalidateQueries({
+    void queryClient.invalidateQueries({
       queryKey: trpc.orders.getDailySummary.queryKey({}),
     });
   });
 
   // Realtime: refresh when order items change (status updates from cocina)
   useRealtimeTopic("order_item", () => {
-    queryClient.invalidateQueries({
+    void queryClient.invalidateQueries({
       queryKey: trpc.orders.getActive.queryKey(),
     });
   });
 
   // Realtime: refresh when settings change
   useRealtimeTopic("store_settings", () => {
-    queryClient.invalidateQueries({
+    void queryClient.invalidateQueries({
       queryKey: trpc.settings.get.queryKey({ key: "caja_can_manage_orders" }),
     });
   });
@@ -289,10 +289,10 @@ function PaymentCard({
       onSuccess: () => {
         setShowConfirmation(true);
         setTimeout(() => setShowConfirmation(false), 2000);
-        queryClient.invalidateQueries({
+        void queryClient.invalidateQueries({
           queryKey: trpc.orders.getDailySummary.queryKey({}),
         });
-        queryClient.invalidateQueries({
+        void queryClient.invalidateQueries({
           queryKey: trpc.orders.getHistory.queryKey({ limit: 20 }),
         });
         toast.success("Pago registrado exitosamente");

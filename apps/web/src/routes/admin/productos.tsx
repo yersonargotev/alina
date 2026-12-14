@@ -82,8 +82,10 @@ function AdminProductos() {
   const categoryMap = new Map(categories.map((c) => [c.id, c.name]));
 
   const invalidateProducts = () => {
-    queryClient.invalidateQueries({ queryKey: trpc.products.list.queryKey() });
-    queryClient.invalidateQueries({
+    void queryClient.invalidateQueries({
+      queryKey: trpc.products.list.queryKey(),
+    });
+    void queryClient.invalidateQueries({
       queryKey: trpc.products.priceHistory.queryKey(),
     });
   };
@@ -268,7 +270,7 @@ function AdminProductos() {
     }
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = (e: React.SubmitEvent) => {
     e.preventDefault();
     const priceInCents = Math.round(Number(form.price) * 100);
     if (Number.isNaN(priceInCents) || priceInCents <= 0) {
@@ -449,21 +451,12 @@ function AdminProductos() {
               key={product.id}
               onEdit={() => handleOpenEdit(product)}
               onHistory={() => setHistoryProduct(product)}
-              onModifiers={() =>
-                handleOpenModifiers(
-                  product as {
-                    id: string;
-                    modifierGroups: ModifierGroupData[];
-                    name: string;
-                  }
-                )
-              }
+              onModifiers={() => handleOpenModifiers(product)}
               onRecipe={() =>
                 setRecipeProduct({
                   id: product.id,
                   name: product.name,
-                  modifierGroups: (product.modifierGroups ??
-                    []) as ModifierGroupData[],
+                  modifierGroups: product.modifierGroups ?? [],
                 })
               }
               onStockMapping={() => setMappingProduct(product)}

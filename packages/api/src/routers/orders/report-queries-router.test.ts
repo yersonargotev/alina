@@ -104,9 +104,7 @@ beforeEach(() => {
   // Reset db.query.order.findMany to pick up new mockOrderMany
   mockDb.query.order.findMany = mock(() => Promise.resolve(mockOrderMany));
   // Reset select chain to return fresh chain each call
-  mockDb.select = mock(
-    () => createSelectChain() as unknown as ReturnType<typeof mockDb.select>
-  );
+  mockDb.select = mock(() => createSelectChain());
 });
 
 // ── getTopProducts ────────────────────────────────────────────────────────

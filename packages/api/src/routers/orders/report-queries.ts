@@ -41,9 +41,9 @@ const validateDateRange = (
 
 export const reportFiltersSchema = z
   .object({
-    dateFrom: z.string().date(),
-    dateTo: z.string().date(),
-    categoryId: z.string().uuid().optional(),
+    dateFrom: z.iso.date(),
+    dateTo: z.iso.date(),
+    categoryId: z.uuid().optional(),
     paymentMethod: z.enum(["efectivo", "tarjeta", "transferencia"]).optional(),
   })
   .superRefine((data, ctx) => {
@@ -52,8 +52,8 @@ export const reportFiltersSchema = z
 
 const periodSchema = z
   .object({
-    dateFrom: z.string().date(),
-    dateTo: z.string().date(),
+    dateFrom: z.iso.date(),
+    dateTo: z.iso.date(),
   })
   .superRefine((data, ctx) => {
     validateDateRange(data.dateFrom, data.dateTo, ctx);
@@ -279,9 +279,9 @@ export const reportQueries = {
     .input(
       z
         .object({
-          dateFrom: z.string().date(),
-          dateTo: z.string().date(),
-          categoryId: z.string().uuid().optional(),
+          dateFrom: z.iso.date(),
+          dateTo: z.iso.date(),
+          categoryId: z.uuid().optional(),
         })
         .superRefine((data, ctx) => {
           validateDateRange(data.dateFrom, data.dateTo, ctx);

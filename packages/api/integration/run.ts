@@ -40,7 +40,7 @@ const freePort = () => {
     fetch: () => new Response(null, { status: 204 }),
   });
   const { port } = probe;
-  probe.stop(true);
+  void probe.stop(true);
   return port;
 };
 

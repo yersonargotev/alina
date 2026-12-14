@@ -212,7 +212,7 @@ beforeEach(async () => {
     useMutation: (options: {
       __kind?: MutationKind;
       onError?: (error: Error, payload: unknown, context: unknown) => void;
-      onMutate?: (payload: unknown) => Promise<unknown> | unknown;
+      onMutate?: (payload: unknown) => unknown;
       onSettled?: () => void;
       onSuccess?: (
         data?: unknown,
@@ -251,8 +251,8 @@ beforeEach(async () => {
     },
     useQueryClient: () => ({
       cancelQueries: async () => {},
-      getQueryData: <TData,>(queryKey: readonly unknown[]) =>
-        store.get(keyToString(queryKey)) as TData | undefined,
+      getQueryData: (queryKey: readonly unknown[]) =>
+        store.get(keyToString(queryKey)),
       invalidateQueries: ({ queryKey }: { queryKey: readonly unknown[] }) => {
         invalidateCalls.push(keyToString(queryKey));
       },

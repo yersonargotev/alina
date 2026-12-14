@@ -77,10 +77,10 @@ const notifyAfterCommit = async (
 
 /** Shared zod schema for order item input with optional modifiers */
 export const orderItemInput = z.object({
-  productId: z.string().uuid(),
+  productId: z.uuid(),
   quantity: z.number().int().min(1),
   notes: z.string().optional(),
-  modifiers: z.array(z.object({ modifierId: z.string().uuid() })).optional(),
+  modifiers: z.array(z.object({ modifierId: z.uuid() })).optional(),
 });
 
 function rejectEncargoTableHandover(kind: string) {
@@ -134,8 +134,8 @@ export const ordersMutations = {
   create: meseraProcedure
     .input(
       z.object({
-        operationId: z.string().uuid().optional(),
-        tableId: z.string().uuid(),
+        operationId: z.uuid().optional(),
+        tableId: z.uuid(),
         items: z.array(orderItemInput).min(1),
         notes: z.string().optional(),
       })
@@ -309,8 +309,8 @@ export const ordersMutations = {
   addItems: protectedProcedure
     .input(
       z.object({
-        operationId: z.string().uuid().optional(),
-        orderId: z.string().uuid(),
+        operationId: z.uuid().optional(),
+        orderId: z.uuid(),
         items: z.array(orderItemInput).min(1),
       })
     )
@@ -466,7 +466,7 @@ export const ordersMutations = {
 
   /** Remove an item from an active order */
   removeItem: protectedProcedure
-    .input(z.object({ orderItemId: z.string().uuid() }))
+    .input(z.object({ orderItemId: z.uuid() }))
     .mutation(async ({ ctx, input }) => {
       const userRole = (ctx.session.user as { role?: string }).role as
         | "admin"
@@ -648,9 +648,9 @@ export const ordersMutations = {
   updateItemStatus: cocinaProcedure
     .input(
       z.object({
-        itemId: z.string().uuid(),
+        itemId: z.uuid(),
         status: z.enum(["preparing", "ready"]),
-        operationId: z.string().uuid().optional(),
+        operationId: z.uuid().optional(),
         outputQuantity: z.string().optional(),
         lots: z.array(productionLotInput).max(500).optional(),
       })
@@ -786,8 +786,8 @@ export const ordersMutations = {
   markDelivered: meseraProcedure
     .input(
       z.object({
-        operationId: z.string().uuid().optional(),
-        orderId: z.string().uuid(),
+        operationId: z.uuid().optional(),
+        orderId: z.uuid(),
       })
     )
     .mutation(async ({ ctx, input }) => {
@@ -905,9 +905,9 @@ export const ordersMutations = {
   markItemsDelivered: deliveryProcedure
     .input(
       z.object({
-        operationId: z.string().uuid().optional(),
-        orderId: z.string().uuid(),
-        itemIds: z.array(z.string().uuid()).min(1),
+        operationId: z.uuid().optional(),
+        orderId: z.uuid(),
+        itemIds: z.array(z.uuid()).min(1),
       })
     )
     .mutation(async ({ ctx, input }) => {
@@ -1045,8 +1045,8 @@ export const ordersMutations = {
   unmarkItemsDelivered: deliveryProcedure
     .input(
       z.object({
-        orderId: z.string().uuid(),
-        itemIds: z.array(z.string().uuid()).min(1),
+        orderId: z.uuid(),
+        itemIds: z.array(z.uuid()).min(1),
       })
     )
     .mutation(async ({ ctx, input }) => {
@@ -1156,7 +1156,7 @@ export const ordersMutations = {
   processPayment: cajaProcedure
     .input(
       z.object({
-        orderId: z.string().uuid(),
+        orderId: z.uuid(),
         paymentMethod: z.enum(["efectivo", "tarjeta", "transferencia"]),
       })
     )
@@ -1249,7 +1249,7 @@ export const ordersMutations = {
   cancel: protectedProcedure
     .input(
       z.object({
-        orderId: z.string().uuid(),
+        orderId: z.uuid(),
         preparedDisposition: z.array(preparedDispositionInput).optional(),
       })
     )

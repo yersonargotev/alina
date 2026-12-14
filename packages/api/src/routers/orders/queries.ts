@@ -63,34 +63,32 @@ export const ordersQueries = {
   ),
 
   /** Orders by table */
-  getByTable: anyRoleProcedure
-    .input(z.object({ tableId: z.string().uuid() }))
-    .query(
-      async ({ input }) =>
-        await withKitchenFacts(
-          (
-            await db.query.order.findMany({
-              where: and(
-                eq(order.tableId, input.tableId),
-                notInArray(order.status, ["paid", "cancelled"])
-              ),
-              with: {
-                items: {
-                  where: isNull(orderItem.removedAt),
-                  with: { product: true, modifiers: true },
-                },
-                table: true,
-                waitress: true,
+  getByTable: anyRoleProcedure.input(z.object({ tableId: z.uuid() })).query(
+    async ({ input }) =>
+      await withKitchenFacts(
+        (
+          await db.query.order.findMany({
+            where: and(
+              eq(order.tableId, input.tableId),
+              notInArray(order.status, ["paid", "cancelled"])
+            ),
+            with: {
+              items: {
+                where: isNull(orderItem.removedAt),
+                with: { product: true, modifiers: true },
               },
-              orderBy: (o, { desc }) => [desc(o.createdAt)],
-            })
-          ).map(withAgreement)
-        )
-    ),
+              table: true,
+              waitress: true,
+            },
+            orderBy: (o, { desc }) => [desc(o.createdAt)],
+          })
+        ).map(withAgreement)
+      )
+  ),
 
   /** Get single order by id */
   getById: anyRoleProcedure
-    .input(z.object({ id: z.string().uuid() }))
+    .input(z.object({ id: z.uuid() }))
     .query(async ({ input }) => {
       const found = await db.query.order.findFirst({
         where: eq(order.id, input.id),
@@ -119,8 +117,8 @@ export const ordersQueries = {
   getHistory: cajaProcedure
     .input(
       z.object({
-        date: z.string().date().optional(),
-        cursor: z.string().uuid().optional(),
+        date: z.iso.date().optional(),
+        cursor: z.uuid().optional(),
         limit: z.number().int().min(1).max(100).default(20),
       })
     )
@@ -174,7 +172,7 @@ export const ordersQueries = {
 
   /** Daily summary for caja/admin */
   getDailySummary: cajaProcedure
-    .input(z.object({ date: z.string().date().optional() }))
+    .input(z.object({ date: z.iso.date().optional() }))
     .query(async ({ input }) => {
       const targetDate = input.date ?? businessDate();
       const { start: dayStart, endExclusive: dayEnd } = bogotaPeriodBounds(

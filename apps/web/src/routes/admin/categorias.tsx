@@ -58,7 +58,7 @@ function AdminCategorias() {
   }
 
   const invalidateCategories = () => {
-    queryClient.invalidateQueries({
+    void queryClient.invalidateQueries({
       queryKey: trpc.categories.list.queryKey(),
     });
   };
@@ -125,7 +125,7 @@ function AdminCategorias() {
     setDialogOpen(true);
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = (e: React.SubmitEvent) => {
     e.preventDefault();
 
     if (editingId) {

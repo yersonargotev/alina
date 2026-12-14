@@ -20,7 +20,7 @@ export interface ShiftPaidOrder {
 
 export interface ShiftEncargoEvent {
   amount: number;
-  kind?: "payment" | "refund" | string;
+  kind?: "payment" | "refund";
   paymentMethod: string | null;
 }
 

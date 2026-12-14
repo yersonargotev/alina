@@ -71,7 +71,7 @@ async function main() {
   process.exit(0);
 }
 
-main().catch((error) => {
+main().catch((error: unknown) => {
   console.error("✗ Failed to seed test users:", error);
   process.exit(1);
 });

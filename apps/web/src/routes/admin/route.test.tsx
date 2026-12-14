@@ -48,7 +48,7 @@ describe("T1.1 — Desktop nav container gap classes", () => {
   });
 
   it("does NOT have a bare standalone gap-2 (without lg: prefix) in the desktop nav container", () => {
-    const desktopNavClassMatch = source.match(DESKTOP_NAV_CLASS_RE);
+    const desktopNavClassMatch = DESKTOP_NAV_CLASS_RE.exec(source);
     expect(desktopNavClassMatch).not.toBeNull();
     const desktopNavClass = desktopNavClassMatch?.[0] ?? "";
     expect(desktopNavClass).not.toMatch(BARE_GAP2_RE);
@@ -68,7 +68,7 @@ describe("T1.2 — navLinkClass padding classes", () => {
   });
 
   it("navLinkClass does NOT contain bare px-3 (without lg: prefix)", () => {
-    const navLinkClassMatch = source.match(NAV_LINK_CLASS_EXTRACT_RE);
+    const navLinkClassMatch = NAV_LINK_CLASS_EXTRACT_RE.exec(source);
     expect(navLinkClassMatch).not.toBeNull();
     const classValue = navLinkClassMatch?.[1] ?? "";
     expect(classValue).toContain("lg:px-3");
@@ -125,13 +125,13 @@ describe("T1.5 — Username span visibility breakpoint", () => {
 // ---------------------------------------------------------------------------
 describe("T1.6 — Active state preserved at medium desktop", () => {
   it("desktop nav links have activeProps with bg-accent", () => {
-    const desktopBlock = source.match(DESKTOP_NAV_BLOCK_RE)?.[0] ?? "";
+    const desktopBlock = DESKTOP_NAV_BLOCK_RE.exec(source)?.[0] ?? "";
     expect(desktopBlock).toMatch(ACTIVE_PROPS_RE);
   });
 
   it("active state classes are NOT behind a lg: breakpoint prefix", () => {
-    const desktopBlock = source.match(DESKTOP_NAV_BLOCK_RE)?.[0] ?? "";
-    const activeMatch = desktopBlock.match(ACTIVE_CLASS_EXTRACT_RE);
+    const desktopBlock = DESKTOP_NAV_BLOCK_RE.exec(source)?.[0] ?? "";
+    const activeMatch = ACTIVE_CLASS_EXTRACT_RE.exec(desktopBlock);
     expect(activeMatch).not.toBeNull();
     const activeClasses = activeMatch?.[1] ?? "";
     expect(activeClasses).not.toContain("lg:bg-accent");

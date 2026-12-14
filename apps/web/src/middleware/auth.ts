@@ -27,7 +27,7 @@ export const authMiddleware = createMiddleware().server(
     if (!session) {
       throw new Error(UNAUTHORIZED_MESSAGE);
     }
-    return next({
+    return await next({
       context: { session },
     });
   }

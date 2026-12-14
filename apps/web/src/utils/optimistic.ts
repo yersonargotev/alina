@@ -69,7 +69,7 @@ function createOptimisticHandlers<TData, TVariables>({
       }
     },
     onSettled: () => {
-      queryClient.invalidateQueries({ queryKey });
+      void queryClient.invalidateQueries({ queryKey });
     },
   };
 }
@@ -138,7 +138,7 @@ function createMultiKeyOptimisticHandlers<TVariables>(
     },
     onSettled: () => {
       for (const { queryClient, queryKey } of configs) {
-        queryClient.invalidateQueries({ queryKey });
+        void queryClient.invalidateQueries({ queryKey });
       }
     },
   };

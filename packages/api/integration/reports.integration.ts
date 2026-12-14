@@ -669,7 +669,7 @@ describe.serial("usage, variance, and material margins", () => {
     ).toHaveLength(0);
     expect(
       beforeComplete.fulfillmentEvents.some(
-        (row) => row.kind === "dispatch" && row.isProductSale === false
+        (row) => row.kind === "dispatch" && !row.isProductSale
       )
     ).toBe(true);
     await mesera.encargos.completeHandover({
@@ -689,7 +689,7 @@ describe.serial("usage, variance, and material margins", () => {
     expect(cash.some((row) => row.kind === "collection")).toBe(false);
     expect(cash.some((row) => row.kind === "refund")).toBe(true);
     expect(cash.some((row) => row.kind === "retention")).toBe(true);
-    expect(cash.every((row) => row.isProductSale === false)).toBe(true);
+    expect(cash.every((row) => !row.isProductSale)).toBe(true);
     expect(cash.every((row) => row.purpose === "evento_de_caja")).toBe(true);
     const yesterdayDate = daysFromToday(-1);
     const yesterdayReport = await admin.inventory.reports({

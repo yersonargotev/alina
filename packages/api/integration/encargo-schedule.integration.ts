@@ -322,10 +322,11 @@ test("two schedules racing for the last stock serialize to one reservation and o
     )
     .toSorted();
   expect(statuses).toEqual(["active", "shortage"]);
-  expect(scheduled.map((row) => row.preparation.covered).toSorted()).toEqual([
-    false,
-    true,
-  ]);
+  expect(
+    scheduled
+      .map((row) => row.preparation.covered)
+      .toSorted((a, b) => Number(a) - Number(b))
+  ).toEqual([false, true]);
   expect(await admin.inventory.detail({ id: flour.id })).toMatchObject({
     physicalQuantity: "20.000000",
     reservedQuantity: "20.000000",

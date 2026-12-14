@@ -192,7 +192,7 @@ beforeEach(async () => {
       onSetForm: (
         updater: (prev: Record<string, unknown>) => Record<string, unknown>
       ) => void;
-      onSubmit: (e: React.FormEvent) => void;
+      onSubmit: (e: React.SubmitEvent) => void;
       onPriceChangeReason: (reason: string) => void;
     }) =>
       open ? (
@@ -235,7 +235,7 @@ beforeEach(async () => {
           </button>
           <button
             onClick={() =>
-              onSubmit({ preventDefault: noop } as React.FormEvent)
+              onSubmit({ preventDefault: noop } as React.SubmitEvent)
             }
             type="button"
           >
