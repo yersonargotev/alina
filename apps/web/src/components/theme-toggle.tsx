@@ -1,55 +1,34 @@
 import { Button } from "@alina/ui/components/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@alina/ui/components/dropdown-menu";
-import { Monitor, Moon, Sun } from "lucide-react";
+import { Moon, Sun } from "lucide-react";
 import { useTheme } from "next-themes";
 
+/**
+ * The icon swap is pure CSS (`dark:`), so the server render and the first
+ * client render agree no matter which theme next-themes restores.
+ * Reduced motion keeps the crossfade and drops the scale and blur.
+ */
+const ICON =
+  "absolute size-[18px] transition-[opacity,transform,filter] duration-200 ease-out motion-reduce:transition-opacity";
+
 export function ThemeToggle() {
-  const { setTheme, theme } = useTheme();
+  const { resolvedTheme, setTheme } = useTheme();
 
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger
-        render={
-          <Button aria-label="Cambiar tema" size="icon" variant="ghost" />
-        }
-      >
-        <Sun
-          aria-hidden="true"
-          className="size-4 scale-100 rotate-0 transition-all dark:scale-0 dark:-rotate-90"
-        />
-        <Moon
-          aria-hidden="true"
-          className="absolute size-4 scale-0 rotate-90 transition-all dark:scale-100 dark:rotate-0"
-        />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end">
-        <DropdownMenuItem onClick={() => setTheme("light")}>
-          <Sun aria-hidden="true" className="mr-2 size-4" />
-          Claro
-          {theme === "light" ? (
-            <span className="text-primary ml-auto text-xs">✓</span>
-          ) : null}
-        </DropdownMenuItem>
-        <DropdownMenuItem onClick={() => setTheme("dark")}>
-          <Moon aria-hidden="true" className="mr-2 size-4" />
-          Oscuro
-          {theme === "dark" ? (
-            <span className="text-primary ml-auto text-xs">✓</span>
-          ) : null}
-        </DropdownMenuItem>
-        <DropdownMenuItem onClick={() => setTheme("system")}>
-          <Monitor aria-hidden="true" className="mr-2 size-4" />
-          Sistema
-          {theme === "system" ? (
-            <span className="text-primary ml-auto text-xs">✓</span>
-          ) : null}
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <Button
+      aria-label="Cambiar tema"
+      className="relative"
+      onClick={() => setTheme(resolvedTheme === "dark" ? "light" : "dark")}
+      size="icon"
+      variant="ghost"
+    >
+      <Sun
+        aria-hidden="true"
+        className={`${ICON} scale-100 opacity-100 blur-none dark:scale-50 dark:opacity-0 dark:blur-[2px]`}
+      />
+      <Moon
+        aria-hidden="true"
+        className={`${ICON} scale-50 opacity-0 blur-[2px] dark:scale-100 dark:opacity-100 dark:blur-none`}
+      />
+    </Button>
   );
 }
