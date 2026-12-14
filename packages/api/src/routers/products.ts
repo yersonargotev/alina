@@ -132,6 +132,7 @@ export const productsRouter = router({
 
   /** Create a product (admin only) */
   create: adminProcedure
+    .meta({ changes: ["product"] })
     .input(
       z.object({
         name: z.string().min(1).max(100),
@@ -193,6 +194,7 @@ export const productsRouter = router({
 
   /** Update a product (admin only) */
   update: adminProcedure
+    .meta({ changes: ["product"] })
     .input(
       z.object({
         id: z.string().uuid(),
@@ -258,6 +260,7 @@ export const productsRouter = router({
 
   /** Toggle product availability (admin only) */
   toggleAvailability: adminProcedure
+    .meta({ changes: ["product"] })
     .input(z.object({ id: z.string().uuid() }))
     .mutation(
       async ({ input }) =>
@@ -286,6 +289,7 @@ export const productsRouter = router({
 
   /** Update product stock (admin only) */
   updateStock: adminProcedure
+    .meta({ changes: ["product"] })
     .input(
       z.object({
         id: z.string().uuid(),
@@ -353,6 +357,7 @@ export const productsRouter = router({
 
   /** Create a modifier group (admin only) */
   createModifierGroup: adminProcedure
+    .meta({ changes: ["product"] })
     .input(
       z.object({
         productId: z.string().uuid(),
@@ -390,6 +395,7 @@ export const productsRouter = router({
 
   /** Update a modifier group (admin only) */
   updateModifierGroup: adminProcedure
+    .meta({ changes: ["product"] })
     .input(
       z.object({
         id: z.string().uuid(),
@@ -425,6 +431,7 @@ export const productsRouter = router({
 
   /** Delete a modifier group (admin only) — cascades to modifiers */
   deleteModifierGroup: adminProcedure
+    .meta({ changes: ["product"] })
     .input(z.object({ id: z.string().uuid() }))
     .mutation(async ({ input }) => {
       const existing = await db.query.modifierGroup.findFirst({
@@ -443,6 +450,7 @@ export const productsRouter = router({
 
   /** Create a modifier (admin only) */
   createModifier: adminProcedure
+    .meta({ changes: ["product"] })
     .input(
       z.object({
         groupId: z.string().uuid(),
@@ -495,6 +503,7 @@ export const productsRouter = router({
 
   /** Update a modifier (admin only) */
   updateModifier: adminProcedure
+    .meta({ changes: ["product"] })
     .input(
       z.object({
         id: z.string().uuid(),
@@ -555,6 +564,7 @@ export const productsRouter = router({
 
   /** Reorder modifier groups (admin only) */
   reorderModifierGroups: adminProcedure
+    .meta({ changes: ["product"] })
     .input(
       z.array(
         z.object({
@@ -576,6 +586,7 @@ export const productsRouter = router({
 
   /** Reorder modifiers (admin only) */
   reorderModifiers: adminProcedure
+    .meta({ changes: ["product"] })
     .input(
       z.array(
         z.object({
@@ -597,6 +608,7 @@ export const productsRouter = router({
 
   /** Delete a modifier (admin only) */
   deleteModifier: adminProcedure
+    .meta({ changes: ["product"] })
     .input(z.object({ id: z.string().uuid() }))
     .mutation(async ({ input }) => {
       const existing = await db.query.modifier.findFirst({

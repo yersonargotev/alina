@@ -24,6 +24,7 @@ export const settingsRouter = router({
 
   /** Upsert a setting by key (admin + caja) */
   update: cajaProcedure
+    .meta({ changes: ["store_settings"] })
     .input(z.object({ key: z.string(), value: z.unknown() }))
     .mutation(async ({ ctx, input }) => {
       const [row] = await db

@@ -18,6 +18,7 @@ export const categoriesRouter = router({
 
   /** Create a new category (admin only) */
   create: adminProcedure
+    .meta({ changes: ["product"] })
     .input(
       z.object({
         name: z.string().min(1).max(50),
@@ -43,6 +44,7 @@ export const categoriesRouter = router({
 
   /** Update a category (admin only) */
   update: adminProcedure
+    .meta({ changes: ["product"] })
     .input(
       z.object({
         id: z.string().uuid(),
@@ -79,6 +81,7 @@ export const categoriesRouter = router({
 
   /** Reorder categories (admin only) */
   reorder: adminProcedure
+    .meta({ changes: ["product"] })
     .input(
       z.array(
         z.object({

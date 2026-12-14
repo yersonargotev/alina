@@ -224,14 +224,23 @@ export const ordersMutations = {
           .insert(orderItem)
           .values(itemValues)
           .returning();
+        ctx.events.changed("order", "order_item");
+        ctx.events.order({
+          type: "order.created",
+          orderId: newOrder.id,
+          waitressId: newOrder.waitressId,
+        });
 
-        await insertModifiersAndDecrementStock(
+        const stockChanged = await insertModifiersAndDecrementStock(
           tx,
           input.items,
           orderItems,
           modifierMap,
           productMap
         );
+        if (stockChanged) {
+          ctx.events.changed("product");
+        }
 
         await reserveOrderItems(
           tx,
@@ -257,6 +266,13 @@ export const ordersMutations = {
             .update(order)
             .set({ status: derivedStatus })
             .where(eq(order.id, newOrder.id));
+          ctx.events.order({
+            type: "order.status_changed",
+            orderId: newOrder.id,
+            from: newOrder.status,
+            to: derivedStatus,
+            waitressId: newOrder.waitressId,
+          });
         }
 
         await recordOrderOperation(tx, input.operationId, input, {
@@ -368,14 +384,23 @@ export const ordersMutations = {
         });
 
         const items = await tx.insert(orderItem).values(itemValues).returning();
+        ctx.events.changed("order_item");
+        ctx.events.order({
+          type: "order.items_added",
+          orderId: input.orderId,
+          waitressId: locked.waitressId,
+        });
 
-        await insertModifiersAndDecrementStock(
+        const stockChanged = await insertModifiersAndDecrementStock(
           tx,
           input.items,
           items,
           modifierMap,
           productMap
         );
+        if (stockChanged) {
+          ctx.events.changed("product");
+        }
 
         await reserveOrderItems(
           tx,
@@ -406,6 +431,14 @@ export const ordersMutations = {
           .update(order)
           .set({ status: derivedStatus })
           .where(eq(order.id, input.orderId));
+        ctx.events.changed("order");
+        ctx.events.order({
+          type: "order.status_changed",
+          orderId: input.orderId,
+          from: locked.status,
+          to: derivedStatus,
+          waitressId: locked.waitressId,
+        });
 
         await recordOrderOperation(tx, input.operationId, input, items);
         return items;
@@ -572,6 +605,7 @@ export const ordersMutations = {
           .update(orderItem)
           .set({ removedAt: new Date() })
           .where(eq(orderItem.id, input.orderItemId));
+        ctx.events.changed("order_item");
 
         if (
           !mapping &&
@@ -588,6 +622,7 @@ export const ordersMutations = {
                 sql`${product.stockCount} IS NOT NULL`
               )
             );
+          ctx.events.changed("product");
         }
 
         const remainingItems = await tx.query.orderItem.findMany({
@@ -607,6 +642,14 @@ export const ordersMutations = {
           .update(order)
           .set({ status: derivedStatus })
           .where(eq(order.id, item.orderId));
+        ctx.events.changed("order");
+        ctx.events.order({
+          type: "order.status_changed",
+          orderId: item.orderId,
+          from: locked.status,
+          to: derivedStatus,
+          waitressId: locked.waitressId,
+        });
       });
     }),
 
@@ -691,6 +734,7 @@ export const ordersMutations = {
           .set({ preparationStatus: input.status })
           .where(eq(orderItem.id, input.itemId))
           .returning();
+        ctx.events.changed("order_item");
 
         const allItems = await tx.query.orderItem.findMany({
           where: and(
@@ -710,6 +754,14 @@ export const ordersMutations = {
           .update(order)
           .set({ status: derivedStatus })
           .where(eq(order.id, item.orderId));
+        ctx.events.changed("order");
+        ctx.events.order({
+          type: "order.status_changed",
+          orderId: item.orderId,
+          from: locked.status,
+          to: derivedStatus,
+          waitressId: locked.waitressId,
+        });
 
         return { ...updated, derivedStatus };
       });
@@ -823,6 +875,7 @@ export const ordersMutations = {
           .update(orderItem)
           .set({ deliveryStatus: "delivered" })
           .where(inArray(orderItem.id, deliverableIds));
+        ctx.events.changed("order_item");
 
         const allItems = await tx.query.orderItem.findMany({
           where: and(
@@ -847,6 +900,14 @@ export const ordersMutations = {
         if (!result) {
           throw new Error("Updated order missing");
         }
+        ctx.events.changed("order");
+        ctx.events.order({
+          type: "order.status_changed",
+          orderId: input.orderId,
+          from: locked.status,
+          to: derivedStatus,
+          waitressId: locked.waitressId,
+        });
         await recordOrderOperation(tx, input.operationId, input, result);
         return result;
       });
@@ -953,6 +1014,7 @@ export const ordersMutations = {
           .update(orderItem)
           .set({ deliveryStatus: "delivered" })
           .where(inArray(orderItem.id, input.itemIds));
+        ctx.events.changed("order_item");
 
         const allItems = await tx.query.orderItem.findMany({
           where: and(
@@ -972,6 +1034,14 @@ export const ordersMutations = {
           .update(order)
           .set({ status: derivedStatus })
           .where(eq(order.id, input.orderId));
+        ctx.events.changed("order");
+        ctx.events.order({
+          type: "order.status_changed",
+          orderId: input.orderId,
+          from: locked.status,
+          to: derivedStatus,
+          waitressId: locked.waitressId,
+        });
 
         const response = {
           items: allItems.filter((item) => input.itemIds.includes(item.id)),
@@ -1083,6 +1153,7 @@ export const ordersMutations = {
           .update(orderItem)
           .set({ deliveryStatus: "pending" })
           .where(inArray(orderItem.id, input.itemIds));
+        ctx.events.changed("order_item");
 
         const allItems = await tx.query.orderItem.findMany({
           where: and(
@@ -1102,6 +1173,14 @@ export const ordersMutations = {
           .update(order)
           .set({ status: derivedStatus })
           .where(eq(order.id, input.orderId));
+        ctx.events.changed("order");
+        ctx.events.order({
+          type: "order.status_changed",
+          orderId: input.orderId,
+          from: locked.status,
+          to: derivedStatus,
+          waitressId: locked.waitressId,
+        });
 
         return allItems;
       });
@@ -1176,6 +1255,14 @@ export const ordersMutations = {
           })
           .where(eq(order.id, input.orderId))
           .returning();
+        ctx.events.changed("order");
+        ctx.events.order({
+          type: "order.status_changed",
+          orderId: input.orderId,
+          from: locked.status,
+          to: "paid",
+          waitressId: locked.waitressId,
+        });
 
         return result;
       });
@@ -1294,6 +1381,14 @@ export const ordersMutations = {
           .set({ status: "cancelled" })
           .where(eq(order.id, input.orderId))
           .returning();
+        ctx.events.changed("order");
+        ctx.events.order({
+          type: "order.status_changed",
+          orderId: input.orderId,
+          from: locked.status,
+          to: "cancelled",
+          waitressId: locked.waitressId,
+        });
         return result;
       });
 
