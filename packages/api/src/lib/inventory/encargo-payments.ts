@@ -31,8 +31,7 @@ export async function lockOpenCashShift(
     const [shift] = await tx
       .select()
       .from(cashShift)
-      .where(eq(cashShift.id, cashShiftId))
-      .for("update");
+      .where(eq(cashShift.id, cashShiftId));
     if (!shift) {
       invalid("Turno de caja no encontrado");
     }
@@ -44,8 +43,7 @@ export async function lockOpenCashShift(
   const [shift] = await tx
     .select()
     .from(cashShift)
-    .where(eq(cashShift.status, "open"))
-    .for("update");
+    .where(eq(cashShift.status, "open"));
   if (!shift) {
     invalid("No hay un turno de caja abierto");
   }

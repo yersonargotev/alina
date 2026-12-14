@@ -447,11 +447,8 @@ test("failed movement persistence rolls back receipt, lots, balance and valuatio
     ],
   };
   // Fault injection is limited to this disposable database; observe only public operations.
-  await db.execute(
-    sql`CREATE FUNCTION reject_stock_movement() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'injected movement failure'; END $$`
-  );
-  await db.execute(
-    sql`CREATE TRIGGER reject_movement BEFORE INSERT ON stock_movement FOR EACH ROW EXECUTE FUNCTION reject_stock_movement()`
+  await db.run(
+    sql`CREATE TRIGGER reject_movement BEFORE INSERT ON stock_movement BEGIN SELECT RAISE(ABORT, 'injected movement failure'); END`
   );
   try {
     await expect(admin.inventory.receive(receipt)).rejects.toThrow();
@@ -464,8 +461,7 @@ test("failed movement persistence rolls back receipt, lots, balance and valuatio
       lots: [],
     });
   } finally {
-    await db.execute(sql`DROP TRIGGER reject_movement ON stock_movement`);
-    await db.execute(sql`DROP FUNCTION reject_stock_movement()`);
+    await db.run(sql`DROP TRIGGER reject_movement`);
   }
   await admin.inventory.receive(receipt);
   const result = await admin.inventory.detail({ id: item.id });
@@ -690,33 +686,4 @@ test("numeric JSON and array values cannot bypass the decimal-string procedure c
   const result = await admin.inventory.detail({ id: item.id });
   expect(result.physicalQuantity).toBe("0.000000");
   expect(result.receipts).toHaveLength(0);
-});
-
-test("direct unprivileged database readers cannot bypass inventory cost projection", async () => {
-  const { sql } = await import("drizzle-orm");
-  await db.execute(sql`CREATE ROLE alina_inventory_probe NOLOGIN`);
-  await db.execute(sql`GRANT USAGE ON SCHEMA public TO alina_inventory_probe`);
-  await db.execute(
-    sql`GRANT SELECT ON stock_item, stock_receipt, stock_lot, stock_movement TO alina_inventory_probe`
-  );
-  try {
-    await db.transaction(async (tx) => {
-      await tx.execute(sql`SET LOCAL ROLE alina_inventory_probe`);
-      // The public SQL permission boundary must return no rows even with table SELECT grants.
-      for (const table of [
-        "stock_item",
-        "stock_receipt",
-        "stock_lot",
-        "stock_movement",
-      ]) {
-        const result = await tx.execute(
-          sql`SELECT * FROM ${sql.identifier(table)}`
-        );
-        expect(result.rows).toEqual([]);
-      }
-    });
-  } finally {
-    await db.execute(sql`DROP OWNED BY alina_inventory_probe`);
-    await db.execute(sql`DROP ROLE alina_inventory_probe`);
-  }
 });

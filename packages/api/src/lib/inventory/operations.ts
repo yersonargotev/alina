@@ -7,7 +7,7 @@ import {
   stockRemoval,
 } from "@alina/db/schema";
 import { TRPCError } from "@trpc/server";
-import { eq, sql } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 
 import {
   costString,
@@ -31,11 +31,7 @@ async function lockStockLot(
   lotId: string,
   itemId: string
 ) {
-  const [lot] = await tx
-    .select()
-    .from(stockLot)
-    .where(eq(stockLot.id, lotId))
-    .for("update");
+  const [lot] = await tx.select().from(stockLot).where(eq(stockLot.id, lotId));
   if (!lot || lot.itemId !== itemId) {
     invalid("Lote incompatible con el artículo");
   }
@@ -172,10 +168,6 @@ async function addReceivedBalance(
 // One receipt operation owns its identity, snapshots, lot movements, and shared pool update.
 export async function receiveStock(input: ReceiptInput, actorId: string) {
   await db.transaction(async (tx) => {
-    // This also serializes conflicting retries that target different items.
-    await tx.execute(
-      sql`SELECT pg_advisory_xact_lock(hashtextextended(${input.operationId}, 0))`
-    );
     const [existing] = await tx
       .select()
       .from(stockReceipt)
@@ -328,10 +320,6 @@ export async function recordRemovalOn(
 // packaging, resale goods, and prepared stock: it never reruns a recipe.
 export async function recordRemoval(input: RemovalInput, actorId: string) {
   await db.transaction(async (tx) => {
-    // This also serializes conflicting retries that target different items.
-    await tx.execute(
-      sql`SELECT pg_advisory_xact_lock(hashtextextended(${input.operationId}, 0))`
-    );
     await recordRemovalOn(tx, input, actorId);
   });
   return { removalId: input.operationId, itemId: input.itemId };
@@ -376,9 +364,6 @@ export async function correctRemoval(
   let itemId = "";
   const correctionId = input.operationId;
   await db.transaction(async (tx) => {
-    await tx.execute(
-      sql`SELECT pg_advisory_xact_lock(hashtextextended(${input.operationId}, 0))`
-    );
     const [existing] = await tx
       .select()
       .from(stockRemoval)
@@ -468,10 +453,6 @@ async function resolveCorrectionTarget(
   tx: InventoryTransaction,
   input: RemovalCorrectionInput
 ) {
-  // Serialize concurrent corrections that target the same original removal.
-  await tx.execute(
-    sql`SELECT pg_advisory_xact_lock(hashtextextended(${input.removalId}, 0))`
-  );
   const [original] = await tx
     .select()
     .from(stockRemoval)

@@ -30,8 +30,7 @@ async function assignedProduction(
   const [row] = await tx
     .select()
     .from(production)
-    .where(eq(production.assignedOrderItemId, orderItemId))
-    .for("update");
+    .where(eq(production.assignedOrderItemId, orderItemId));
   return row ?? null;
 }
 

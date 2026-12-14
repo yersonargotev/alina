@@ -11,7 +11,7 @@ import {
   stockItem,
 } from "@alina/db/schema";
 import { TRPCError } from "@trpc/server";
-import { eq, inArray, sql } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 
 import { stockBalances } from "./balance";
 import { Exact, quantityString } from "./decimal";
@@ -23,7 +23,7 @@ import {
 import type { RecipeRevisionDemand } from "./demand";
 import { estimateMaterials } from "./estimate";
 import type { MaterialEstimate } from "./estimate";
-import type { InventoryTransaction } from "./stock-item";
+import type { InventoryReader, InventoryTransaction } from "./stock-item";
 import { invalid } from "./validation";
 import type {
   InventoryPolicyInput,
@@ -93,8 +93,7 @@ async function requireProduct(tx: InventoryTransaction, productId: string) {
   const [target] = await tx
     .select()
     .from(product)
-    .where(eq(product.id, productId))
-    .for("update");
+    .where(eq(product.id, productId));
   if (!target) {
     throw new TRPCError({
       code: "NOT_FOUND",
@@ -104,7 +103,7 @@ async function requireProduct(tx: InventoryTransaction, productId: string) {
   return target;
 }
 
-async function mappingFor(tx: InventoryTransaction, productId: string) {
+async function mappingFor(tx: InventoryReader, productId: string) {
   const [mapping] = await tx
     .select()
     .from(productStockMapping)
@@ -181,7 +180,7 @@ function matchesIncrement(
   }
 }
 
-async function loadItems(tx: InventoryTransaction, ids: string[]) {
+async function loadItems(tx: InventoryReader, ids: string[]) {
   if (ids.length === 0) {
     return new Map<string, typeof stockItem.$inferSelect>();
   }
@@ -254,7 +253,7 @@ function aggregateComponents(input: RecipePublishInput) {
   }));
 }
 
-async function productModifiers(tx: InventoryTransaction, productId: string) {
+async function productModifiers(tx: InventoryReader, productId: string) {
   const groups = await tx
     .select()
     .from(modifierGroup)
@@ -506,9 +505,6 @@ export async function publishRecipe(
   actorId: string
 ) {
   return await db.transaction(async (tx) => {
-    await tx.execute(
-      sql`select pg_advisory_xact_lock(hashtextextended(${input.operationId}, 0))`
-    );
     const [existing] = await tx
       .select()
       .from(recipeRevision)
@@ -529,7 +525,7 @@ export async function publishRecipe(
 }
 
 export async function loadRevisionDemand(
-  tx: InventoryTransaction,
+  tx: InventoryReader,
   revisionId: string
 ) {
   const [revision] = await tx
@@ -570,7 +566,7 @@ export async function loadRevisionDemand(
 }
 
 export async function currentRecipeDemand(
-  tx: InventoryTransaction,
+  tx: InventoryReader,
   productId: string
 ): Promise<RecipeRevisionDemand | null> {
   const [pointer] = await tx
@@ -627,7 +623,7 @@ function issuesFor(
 }
 
 export async function projectRecipe(
-  tx: InventoryTransaction,
+  tx: InventoryReader,
   productId: string,
   includeCosts: boolean
 ): Promise<RecipeProjection> {
@@ -746,60 +742,48 @@ export async function projectRecipe(
 }
 
 export async function recipeDetail(productId: string, includeCosts: boolean) {
-  return await db.transaction(
-    async (tx) => await projectRecipe(tx, productId, includeCosts),
-    { isolationLevel: "repeatable read", accessMode: "read only" }
-  );
+  return await projectRecipe(db, productId, includeCosts);
 }
 
 export async function previewRecipeDemand(input: RecipeDemandInput) {
-  return await db.transaction(
-    async (tx) => {
-      const revisions = new Map<string, RecipeRevisionDemand>();
-      for (const line of input.lines) {
-        const [target] = await tx
-          .select()
-          .from(product)
-          .where(eq(product.id, line.productId));
-        if (!target) {
-          throw new TRPCError({
-            code: "NOT_FOUND",
-            message: "Producto no encontrado",
-          });
-        }
-        const mapping = await mappingFor(tx, line.productId);
-        if (
-          offeringPolicy(target.inventoryPolicy, Boolean(mapping)) !== "recipe"
-        ) {
-          invalid("El producto no usa una receta");
-        }
-        const demand = await currentRecipeDemand(tx, line.productId);
-        if (!demand) {
-          invalid("Falta una receta publicada");
-        }
-        const items = await loadItems(tx, [
-          ...new Set(referencedItemIds(demand)),
-        ]);
-        const issues = issuesFor(demand, items);
-        if (issues.length) {
-          invalid(issues[0] ?? "La receta publicada no es válida");
-        }
-        revisions.set(line.productId, demand);
-      }
-      const aggregated = aggregateDemand(input.lines, revisions);
-      return {
-        demand: aggregated,
-        identities: input.lines.map((line) => ({
-          productId: line.productId,
-          compatibilityIdentity: compatibilityIdentity(
-            line.productId,
-            line.modifierIds
-          ),
-        })),
-      };
-    },
-    { isolationLevel: "repeatable read", accessMode: "read only" }
-  );
+  const revisions = new Map<string, RecipeRevisionDemand>();
+  for (const line of input.lines) {
+    const [target] = await db
+      .select()
+      .from(product)
+      .where(eq(product.id, line.productId));
+    if (!target) {
+      throw new TRPCError({
+        code: "NOT_FOUND",
+        message: "Producto no encontrado",
+      });
+    }
+    const mapping = await mappingFor(db, line.productId);
+    if (offeringPolicy(target.inventoryPolicy, Boolean(mapping)) !== "recipe") {
+      invalid("El producto no usa una receta");
+    }
+    const demand = await currentRecipeDemand(db, line.productId);
+    if (!demand) {
+      invalid("Falta una receta publicada");
+    }
+    const items = await loadItems(db, [...new Set(referencedItemIds(demand))]);
+    const issues = issuesFor(demand, items);
+    if (issues.length) {
+      invalid(issues[0] ?? "La receta publicada no es válida");
+    }
+    revisions.set(line.productId, demand);
+  }
+  const aggregated = aggregateDemand(input.lines, revisions);
+  return {
+    demand: aggregated,
+    identities: input.lines.map((line) => ({
+      productId: line.productId,
+      compatibilityIdentity: compatibilityIdentity(
+        line.productId,
+        line.modifierIds
+      ),
+    })),
+  };
 }
 
 export async function projectOfferings(
