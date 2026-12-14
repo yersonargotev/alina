@@ -1,32 +1,13 @@
-type Role = "admin" | "mesera" | "cocina" | "caja";
-type NotificationEvent =
-  | "order_created"
-  | "items_added"
-  | "order_cancelled"
-  | "order_in_progress"
-  | "order_ready"
-  | "order_partially_delivered"
-  | "order_delivered"
-  | "order_paid";
+import { notificationEvents } from "./schema/enums";
+import type { NotificationEvent, UserRole } from "./schema/enums";
 
 interface NotificationConfigDefault {
   ephemeral: boolean;
   event: NotificationEvent;
   persisted: boolean;
-  role: Role;
+  role: UserRole;
   sound: boolean;
 }
-
-const ALL_EVENTS: NotificationEvent[] = [
-  "order_created",
-  "items_added",
-  "order_cancelled",
-  "order_in_progress",
-  "order_ready",
-  "order_partially_delivered",
-  "order_delivered",
-  "order_paid",
-];
 
 export const NOTIFICATION_CONFIG_DEFAULTS: NotificationConfigDefault[] = [
   // Cocina: ephemeral + persisted + sound for order_created, items_added, order_cancelled
@@ -118,7 +99,7 @@ export const NOTIFICATION_CONFIG_DEFAULTS: NotificationConfigDefault[] = [
   ),
 
   // Admin: all false for all events
-  ...ALL_EVENTS.map(
+  ...notificationEvents.map(
     (event) =>
       ({
         role: "admin",
