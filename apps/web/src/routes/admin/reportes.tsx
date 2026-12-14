@@ -244,6 +244,7 @@ function TopProductosTab({
                   width={120}
                 />
                 <Tooltip formatter={formatChartTooltip} />
+                <Legend />
                 <Bar
                   dataKey="quantity"
                   fill={CHART_COLORS.periodA}
@@ -360,6 +361,7 @@ function IngresosHoraTab({
                 formatter={formatChartTooltip}
                 labelFormatter={(label) => `Hora: ${label}`}
               />
+              <Legend />
               <Bar
                 dataKey="totalRevenue"
                 fill={CHART_COLORS.periodA}
