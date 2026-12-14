@@ -8,7 +8,8 @@ import { loadCatalog, seedOrder } from "../../fixtures/db-helpers";
 import { authStatePath } from "../../fixtures/test-data";
 
 const CIERRE_URL = /\/caja\/cierre$/;
-const CHARGE_BUTTON_NAME = /Cobrar/i;
+// Anchored: the "Listos para cobrar" filter pill also says "cobrar"
+const CHARGE_BUTTON_NAME = /^Cobrar \$/;
 const CIERRE_HEADING_NAME = /Cierre de caja/;
 const OPENING_CASH_LABEL = /Fondo inicial/;
 const COUNTED_CASH_LABEL = /Conteo de efectivo/;
@@ -61,6 +62,12 @@ test("caja abre turno, cobra en efectivo y cierra sin diferencias", async ({
   await expect(page.getByText("sin diferencias")).toBeVisible();
 
   // 5. Closed shift appears in history
-  await expect(page.getByText("Historial de cierres")).toBeVisible();
-  await expect(page.getByText("Exacto")).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Historial de cierres" })
+  ).toBeVisible();
+  await expect(
+    page
+      .getByRole("table", { name: "Historial de cierres" })
+      .getByText("Exacto")
+  ).toBeVisible();
 });

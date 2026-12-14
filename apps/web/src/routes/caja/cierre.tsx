@@ -1,20 +1,19 @@
 import { useRealtimeTopic } from "@alina/realtime";
 import { Button } from "@alina/ui/components/button";
-import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-} from "@alina/ui/components/card";
-import { StatusBadge } from "@alina/ui/components/pos/status-badge";
-import { Separator } from "@alina/ui/components/separator";
+import { DataList, ToneBadge } from "@alina/ui/components/data-list";
+import type { DataListColumn } from "@alina/ui/components/data-list";
+import { Input } from "@alina/ui/components/input";
+import { Page, PageHeader } from "@alina/ui/components/page";
 import { CardGridSkeleton } from "@alina/ui/components/skeletons/card-grid-skeleton";
+import type { Tone } from "@alina/ui/lib/tone";
 import { formatPrice } from "@alina/ui/lib/utils";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
+import { History } from "lucide-react";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
 
+import { TodaySalesChip } from "@/components/today-sales-chip";
 import { useTRPC } from "@/utils/trpc";
 
 import {
@@ -62,15 +61,85 @@ interface HistoryEntry {
   };
 }
 
-const differenceBadgeClass = (kind: DifferenceKind): string => {
-  if (kind === "surplus") {
-    return "bg-info-soft text-info";
-  }
-  if (kind === "shortage") {
-    return "bg-destructive/10 text-destructive";
-  }
-  return "bg-success-soft text-success";
+const DIFFERENCE_TONES: Record<DifferenceKind, Tone> = {
+  exact: "success",
+  shortage: "destructive",
+  surplus: "info",
 };
+
+/** A section of the page: a white surface with a heading */
+const SURFACE =
+  "bg-card ring-border rounded-surface flex flex-col gap-4 p-4 shadow-sm ring-1 md:p-6";
+
+const signedDifference = (difference: number, kind: DifferenceKind) =>
+  difference === 0
+    ? differenceText(kind)
+    : `${difference > 0 ? "+" : "−"}$${formatPrice(Math.abs(difference))}`;
+
+const money = (cents: number | null) => `$${formatPrice(cents ?? 0)}`;
+
+const HISTORY_COLUMNS: DataListColumn<HistoryEntry>[] = [
+  {
+    key: "opened",
+    header: "Apertura",
+    cell: ({ shift }) => (
+      <span className="whitespace-nowrap">
+        {formatShiftDateTime(shift.openedAt)}
+        <span className="text-muted-foreground block text-xs">
+          {shift.openedBy?.name ?? "—"}
+        </span>
+      </span>
+    ),
+  },
+  {
+    key: "closed",
+    header: "Cierre",
+    cell: ({ shift }) => (
+      <span className="whitespace-nowrap">
+        {shift.closedAt ? formatShiftDateTime(shift.closedAt) : "—"}
+        <span className="text-muted-foreground block text-xs">
+          {shift.closedBy?.name ?? "—"}
+        </span>
+      </span>
+    ),
+  },
+  {
+    key: "orders",
+    header: "Órdenes",
+    align: "right",
+    hideBelow: "lg",
+    cell: ({ shift }) => shift.orderCount,
+  },
+  {
+    key: "expected",
+    header: "Esperado",
+    align: "right",
+    hideBelow: "lg",
+    cell: ({ shift }) => (
+      <span className="whitespace-nowrap">{money(shift.expectedCash)}</span>
+    ),
+  },
+  {
+    key: "counted",
+    header: "Contado",
+    align: "right",
+    cell: ({ shift }) => (
+      <span className="font-medium whitespace-nowrap">
+        {money(shift.closingCash)}
+      </span>
+    ),
+  },
+  {
+    key: "difference",
+    header: "Diferencia",
+    align: "right",
+    cell: ({ difference, kind }) => (
+      <ToneBadge tone={DIFFERENCE_TONES[kind]}>
+        {signedDifference(difference, kind)}
+      </ToneBadge>
+    ),
+  },
+];
 
 function getPreviewKind(diff: number | null): DifferenceKind | null {
   if (diff === null) {
@@ -102,21 +171,31 @@ function CajaCierre() {
     void queryClient.invalidateQueries({ queryKey: historyKey });
   });
 
+  const header = (
+    <PageHeader
+      actions={<TodaySalesChip />}
+      description="Turno actual, conteo de efectivo e historial de arqueos."
+      title="Cierre de caja"
+    />
+  );
+
   if (currentQuery.isLoading) {
     return (
-      <div className="p-3 md:p-4">
+      <Page>
+        {header}
         <CardGridSkeleton cards={3} />
-      </div>
+      </Page>
     );
   }
 
   if (currentQuery.error) {
     return (
-      <div className="flex items-center justify-center p-8">
-        <p className="text-destructive text-sm">
+      <Page>
+        {header}
+        <p className="text-destructive p-8 text-center text-sm">
           Error al cargar el turno. Intente de nuevo.
         </p>
-      </div>
+      </Page>
     );
   }
 
@@ -127,13 +206,8 @@ function CajaCierre() {
   const history = (historyQuery.data ?? []) as HistoryEntry[];
 
   return (
-    <div className="space-y-4 p-3 md:p-4">
-      <div className="flex flex-col gap-1">
-        <h1 className="text-xl font-bold md:text-2xl">Cierre de caja</h1>
-        <p className="text-muted-foreground text-sm">
-          Turno actual, conteo de efectivo e historial de arqueos.
-        </p>
-      </div>
+    <Page>
+      {header}
 
       {current ? (
         <OpenShiftPanel
@@ -153,7 +227,7 @@ function CajaCierre() {
       )}
 
       <HistoryPanel entries={history} isLoading={historyQuery.isLoading} />
-    </div>
+    </Page>
   );
 }
 
@@ -188,17 +262,21 @@ function OpenShiftForm({ onOpened }: { onOpened: () => void }) {
   };
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="text-base">Abrir turno</CardTitle>
-      </CardHeader>
-      <CardContent className="grid gap-3 sm:grid-cols-2">
-        <div className="grid gap-1.5">
+    <section aria-labelledby="cierre-open-title" className={SURFACE}>
+      <div>
+        <h2 className="text-lg font-semibold" id="cierre-open-title">
+          Abrir turno
+        </h2>
+        <p className="text-muted-foreground text-sm">
+          No hay un turno abierto. Cuenta el efectivo inicial para empezar.
+        </p>
+      </div>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid gap-2">
           <label className="text-sm font-medium" htmlFor="cierre-opening-cash">
             Fondo inicial (efectivo en caja)
           </label>
-          <input
-            className="bg-background focus-visible:ring-ring h-10 rounded-md border px-3 text-sm focus-visible:ring-2 focus-visible:outline-none"
+          <Input
             id="cierre-opening-cash"
             inputMode="decimal"
             placeholder="0.00"
@@ -206,25 +284,24 @@ function OpenShiftForm({ onOpened }: { onOpened: () => void }) {
             type="text"
           />
         </div>
-        <div className="grid gap-1.5">
+        <div className="grid gap-2">
           <label className="text-sm font-medium" htmlFor="cierre-open-notes">
             Notas (opcional)
           </label>
-          <input
-            className="bg-background focus-visible:ring-ring h-10 rounded-md border px-3 text-sm focus-visible:ring-2 focus-visible:outline-none"
+          <Input
             id="cierre-open-notes"
             placeholder="Ej. turno matutino"
             ref={notesRef}
             type="text"
           />
         </div>
-        <div className="sm:col-span-2">
-          <Button disabled={openShift.isPending} onClick={handleOpen}>
-            {openShift.isPending ? "Abriendo..." : "Abrir turno"}
-          </Button>
-        </div>
-      </CardContent>
-    </Card>
+      </div>
+      <div>
+        <Button disabled={openShift.isPending} onClick={handleOpen} size="lg">
+          {openShift.isPending ? "Abriendo..." : "Abrir turno"}
+        </Button>
+      </div>
+    </section>
   );
 }
 
@@ -297,52 +374,52 @@ function OpenShiftPanel({
   ];
 
   return (
-    <div className="space-y-4">
-      <Card className="border-success-line">
-        <CardHeader>
-          <div className="flex items-center justify-between gap-2">
-            <CardTitle className="text-base">
+    <>
+      <section aria-labelledby="cierre-current-title" className={SURFACE}>
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div className="min-w-0">
+            <h2 className="text-lg font-semibold" id="cierre-current-title">
               Turno abierto · {formatShiftDateTime(shift.openedAt)}
-            </CardTitle>
-            <StatusBadge status="in_progress" variant="order" />
-          </div>
-          <p className="text-muted-foreground text-xs">
-            Abierto por {shift.openedBy?.name ?? "—"}
-            {shift.notes ? ` · ${shift.notes}` : ""} · {summary.orderCount}{" "}
-            órdenes cobradas
-          </p>
-        </CardHeader>
-        <CardContent>
-          <dl className="grid grid-cols-2 gap-3 md:grid-cols-4">
-            {stats.map((stat) => (
-              <div className="rounded-md border px-3 py-2" key={stat.label}>
-                <dt className="text-muted-foreground text-xs">{stat.label}</dt>
-                <dd className="text-lg font-bold">
-                  ${formatPrice(stat.value)}
-                </dd>
-              </div>
-            ))}
-          </dl>
-          <div className="bg-success-soft text-success mt-3 rounded-md px-3 py-2">
-            <span className="text-xs">Efectivo esperado en caja</span>
-            <p className="text-2xl font-bold">
-              ${formatPrice(summary.expectedCash)}
+            </h2>
+            <p className="text-muted-foreground text-sm">
+              Abierto por {shift.openedBy?.name ?? "—"}
+              {shift.notes ? ` · ${shift.notes}` : ""} · {summary.orderCount}{" "}
+              órdenes cobradas
             </p>
           </div>
-        </CardContent>
-      </Card>
+          <ToneBadge tone="success">Abierto</ToneBadge>
+        </div>
+        <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          {stats.map((stat) => (
+            <div
+              className="bg-muted rounded-surface flex flex-col gap-1 p-4"
+              key={stat.label}
+            >
+              <dt className="text-muted-foreground text-sm">{stat.label}</dt>
+              <dd className="font-display text-xl font-semibold whitespace-nowrap tabular-nums md:text-2xl">
+                ${formatPrice(stat.value)}
+              </dd>
+            </div>
+          ))}
+        </dl>
+        <div className="bg-success-soft border-success-line text-success rounded-surface flex flex-col gap-1 border p-4 md:p-5">
+          <span className="text-sm">Efectivo esperado en caja</span>
+          <p className="font-display text-3xl font-semibold whitespace-nowrap tabular-nums md:text-4xl">
+            ${formatPrice(summary.expectedCash)}
+          </p>
+        </div>
+      </section>
 
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base">Cerrar turno</CardTitle>
-        </CardHeader>
-        <CardContent className="grid gap-3 sm:grid-cols-2">
-          <div className="grid gap-1.5">
+      <section aria-labelledby="cierre-close-title" className={SURFACE}>
+        <h2 className="text-lg font-semibold" id="cierre-close-title">
+          Cerrar turno
+        </h2>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid gap-2">
             <label className="text-sm font-medium" htmlFor="cierre-counted">
               Conteo de efectivo
             </label>
-            <input
-              className="bg-background focus-visible:ring-ring h-10 rounded-md border px-3 text-sm focus-visible:ring-2 focus-visible:outline-none"
+            <Input
               id="cierre-counted"
               inputMode="decimal"
               onChange={(e) =>
@@ -353,42 +430,43 @@ function OpenShiftPanel({
               type="text"
             />
           </div>
-          <div className="grid gap-1.5">
+          <div className="grid gap-2">
             <label className="text-sm font-medium" htmlFor="cierre-close-notes">
               Notas de cierre (opcional)
             </label>
-            <input
-              className="bg-background focus-visible:ring-ring h-10 rounded-md border px-3 text-sm focus-visible:ring-2 focus-visible:outline-none"
+            <Input
               id="cierre-close-notes"
               placeholder="Ej. faltante por..."
               ref={notesRef}
               type="text"
             />
           </div>
-          {previewKind ? (
-            <div className="sm:col-span-2">
-              <span
-                className={`inline-flex items-center rounded-full px-3 py-1 text-sm font-medium ${differenceBadgeClass(previewKind)}`}
-              >
-                {differenceText(previewKind)}
-                {previewDiff !== 0 && previewDiff !== null
-                  ? ` de $${formatPrice(Math.abs(previewDiff))}`
-                  : ""}
-              </span>
-            </div>
-          ) : null}
-          <div className="sm:col-span-2">
-            <Button
-              disabled={closeShift.isPending}
-              onClick={handleClose}
-              variant={previewKind === "shortage" ? "destructive" : "default"}
+        </div>
+        {previewKind ? (
+          <div>
+            <ToneBadge
+              className="h-8 px-3 text-sm"
+              tone={DIFFERENCE_TONES[previewKind]}
             >
-              {closeShift.isPending ? "Cerrando..." : "Cerrar turno"}
-            </Button>
+              {differenceText(previewKind)}
+              {previewDiff !== 0 && previewDiff !== null
+                ? ` de $${formatPrice(Math.abs(previewDiff))}`
+                : ""}
+            </ToneBadge>
           </div>
-        </CardContent>
-      </Card>
-    </div>
+        ) : null}
+        <div>
+          <Button
+            disabled={closeShift.isPending}
+            onClick={handleClose}
+            size="lg"
+            variant={previewKind === "shortage" ? "destructive" : "default"}
+          >
+            {closeShift.isPending ? "Cerrando..." : "Cerrar turno"}
+          </Button>
+        </div>
+      </section>
+    </>
   );
 }
 
@@ -399,94 +477,54 @@ function HistoryPanel({
   entries: HistoryEntry[];
   isLoading: boolean;
 }) {
-  if (isLoading) {
-    return (
-      <Card>
-        <CardContent className="text-muted-foreground py-8 text-center text-sm">
-          Cargando historial...
-        </CardContent>
-      </Card>
-    );
-  }
-
-  if (entries.length === 0) {
-    return (
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base">Historial de cierres</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <p className="text-muted-foreground py-4 text-center text-sm">
-            Aún no hay turnos cerrados.
-          </p>
-        </CardContent>
-      </Card>
-    );
-  }
-
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="text-base">Historial de cierres</CardTitle>
-      </CardHeader>
-      <CardContent className="p-0">
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="bg-muted/50 border-b">
-                <th className="px-4 py-3 text-left font-medium">Apertura</th>
-                <th className="px-4 py-3 text-left font-medium">Cierre</th>
-                <th className="px-4 py-3 text-right font-medium">Órdenes</th>
-                <th className="px-4 py-3 text-right font-medium">Esperado</th>
-                <th className="px-4 py-3 text-right font-medium">Contado</th>
-                <th className="px-4 py-3 text-right font-medium">Diferencia</th>
-              </tr>
-            </thead>
-            <tbody>
-              {entries.map(({ difference, kind, shift }) => (
-                <tr
-                  className="hover:bg-muted/30 border-b transition-colors last:border-0"
-                  key={shift.id}
-                >
-                  <td className="px-4 py-3">
-                    {formatShiftDateTime(shift.openedAt)}
-                    <span className="text-muted-foreground block text-xs">
-                      {shift.openedBy?.name ?? "—"}
-                    </span>
-                  </td>
-                  <td className="px-4 py-3">
-                    {shift.closedAt ? formatShiftDateTime(shift.closedAt) : "—"}
-                    <span className="text-muted-foreground block text-xs">
-                      {shift.closedBy?.name ?? "—"}
-                    </span>
-                  </td>
-                  <td className="px-4 py-3 text-right">{shift.orderCount}</td>
-                  <td className="px-4 py-3 text-right">
-                    ${formatPrice(shift.expectedCash ?? 0)}
-                  </td>
-                  <td className="px-4 py-3 text-right">
-                    ${formatPrice(shift.closingCash ?? 0)}
-                  </td>
-                  <td className="px-4 py-3 text-right">
-                    <span
-                      className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${differenceBadgeClass(kind)}`}
-                    >
-                      {difference === 0
-                        ? differenceText(kind)
-                        : `${difference > 0 ? "+" : "−"}$${formatPrice(Math.abs(difference))}`}
-                    </span>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        <Separator />
-        <p className="text-muted-foreground px-4 py-3 text-xs">
-          El esperado se calcula como fondo inicial + ventas en efectivo del
-          turno.
+    <section
+      aria-labelledby="cierre-history-title"
+      className="flex flex-col gap-3"
+    >
+      <h2 className="text-lg font-semibold" id="cierre-history-title">
+        Historial de cierres
+      </h2>
+      {isLoading ? (
+        <p className="text-muted-foreground py-8 text-center text-sm">
+          Cargando historial...
         </p>
-      </CardContent>
-    </Card>
+      ) : (
+        <DataList
+          aria-label="Historial de cierres"
+          card={({ difference, kind, shift }) => ({
+            amount: `Contado ${money(shift.closingCash)}`,
+            badge: (
+              <ToneBadge tone={DIFFERENCE_TONES[kind]}>
+                {signedDifference(difference, kind)}
+              </ToneBadge>
+            ),
+            meta: `${shift.orderCount} órdenes · Esperado ${money(shift.expectedCash)}`,
+            subtitle: `Abrió ${shift.openedBy?.name ?? "—"} · ${formatShiftDateTime(shift.openedAt)}`,
+            title: shift.closedAt
+              ? `Cierre ${formatShiftDateTime(shift.closedAt)}`
+              : "Sin cerrar",
+          })}
+          columns={HISTORY_COLUMNS}
+          empty={
+            <div className="text-center">
+              <History
+                aria-hidden="true"
+                className="text-muted-foreground mx-auto mb-3 size-10"
+              />
+              <p className="text-muted-foreground text-sm">
+                Aún no hay turnos cerrados.
+              </p>
+            </div>
+          }
+          rowKey={({ shift }) => shift.id}
+          rows={entries}
+        />
+      )}
+      <p className="text-muted-foreground text-xs">
+        El esperado se calcula como fondo inicial + ventas en efectivo del
+        turno.
+      </p>
+    </section>
   );
 }
