@@ -133,7 +133,7 @@ export const groupAdminOrders = (
 export const registerAdminOrdersRealtimeSubscriptions = (
   subscribe: (
     config: { table: "order" | "order_item" },
-    callback: (payload: unknown) => void
+    onChange: () => void
   ) => void,
   onInvalidate: () => void
 ) => {

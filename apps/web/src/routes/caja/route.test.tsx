@@ -71,11 +71,6 @@ beforeEach(async () => {
     NotificationBell: () => <div>Bell</div>,
   }));
 
-  mock.module("@/components/notification-provider", () => ({
-    NotificationProvider: ({ children }: { children?: React.ReactNode }) =>
-      children,
-  }));
-
   mock.module("@/components/theme-toggle", () => ({
     ThemeToggle: () => <div>Theme</div>,
   }));
