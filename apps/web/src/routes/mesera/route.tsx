@@ -28,6 +28,7 @@ import { ThemeToggle } from "@/components/theme-toggle";
 import { authClient } from "@/lib/auth-client";
 import { createRoleGuard } from "@/lib/role-guard";
 import { getPrivatePageHead } from "@/lib/seo";
+import { useOrderNotifications } from "@/utils/use-order-notifications";
 
 export const Route = createFileRoute("/mesera")({
   head: () => getPrivatePageHead("Mesera", "/mesera"),
@@ -70,6 +71,7 @@ function handleLogout() {
 function MeseraLayout() {
   const { session } = Route.useRouteContext();
   useRealtimeConnection();
+  useOrderNotifications({ role: "mesera", userId: session.user.id });
   const [sheetOpen, setSheetOpen] = useState(false);
   const matches = useMatches();
 

@@ -1,4 +1,4 @@
-import type { RealtimeTopic } from "./events";
+import type { OrderEvent, RealtimeTopic } from "./events";
 
 /**
  * Connection status of the realtime client. "idle" means not connected on
@@ -15,6 +15,12 @@ export type ConnectionStatus =
 export interface RealtimeProvider {
   connect: () => void;
   disconnect: () => void;
+  /**
+   * Calls listener with each order domain event the hub delivers while
+   * connected (none are replayed after a reconnect); returns the unsubscribe
+   * function
+   */
+  onOrderEvent: (listener: (event: OrderEvent) => void) => () => void;
   onStatusChange: (callback: (status: ConnectionStatus) => void) => () => void;
   status: () => ConnectionStatus;
   /**

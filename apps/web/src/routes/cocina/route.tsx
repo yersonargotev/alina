@@ -24,6 +24,7 @@ import { ThemeToggle } from "@/components/theme-toggle";
 import { authClient } from "@/lib/auth-client";
 import { createRoleGuard } from "@/lib/role-guard";
 import { getPrivatePageHead } from "@/lib/seo";
+import { useOrderNotifications } from "@/utils/use-order-notifications";
 
 export const Route = createFileRoute("/cocina")({
   head: () => getPrivatePageHead("Cocina", "/cocina"),
@@ -72,6 +73,7 @@ function handleLogout() {
 function CocinaLayout() {
   const { session } = Route.useRouteContext();
   useRealtimeConnection();
+  useOrderNotifications({ role: "cocina", userId: session.user.id });
   const [sheetOpen, setSheetOpen] = useState(false);
 
   return (

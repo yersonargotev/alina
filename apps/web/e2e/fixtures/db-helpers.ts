@@ -85,6 +85,8 @@ export async function loadCatalog(): Promise<CatalogHandles> {
 
 interface SeedOrderOptions {
   deliveryStatus?: "pending" | "delivered";
+  /** Item notes, shown on the kitchen card; tells the order apart */
+  notes?: string;
   preparationStatus?: "pending" | "preparing" | "ready";
   status: "pending" | "in_progress" | "ready" | "delivered";
 }
@@ -126,6 +128,7 @@ export async function seedOrder(
       quantity: 1,
       unitPrice: catalog.productPrice,
       productName: catalog.productName,
+      notes: opts.notes,
       fulfillmentMode: "kitchen_required",
       preparationStatus: opts.preparationStatus ?? "pending",
       deliveryStatus: opts.deliveryStatus ?? "pending",

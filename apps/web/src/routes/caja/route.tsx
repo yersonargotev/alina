@@ -36,6 +36,7 @@ import { authClient } from "@/lib/auth-client";
 import { createRoleGuard } from "@/lib/role-guard";
 import { getPrivatePageHead } from "@/lib/seo";
 import { useTRPC } from "@/utils/trpc";
+import { useOrderNotifications } from "@/utils/use-order-notifications";
 
 export const Route = createFileRoute("/caja")({
   head: () => getPrivatePageHead("Caja", "/caja"),
@@ -70,6 +71,7 @@ function handleLogout() {
 function CajaLayout() {
   const { session } = Route.useRouteContext();
   useRealtimeConnection();
+  useOrderNotifications({ role: "caja", userId: session.user.id });
   const trpc = useTRPC();
   const queryClient = useQueryClient();
   const [sheetOpen, setSheetOpen] = useState(false);

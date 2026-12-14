@@ -172,6 +172,54 @@ describe("realtime client", () => {
     attemptsAfter(1000);
   });
 
+  it("hands the hub's order events to order event listeners, in order", () => {
+    const { client, latest } = setup();
+    const received: RealtimeEvent[] = [];
+    client.onOrderEvent((event) => {
+      received.push(event);
+    });
+    client.connect();
+    latest().open();
+
+    latest().announce([
+      { type: "topic.changed", topic: "order" },
+      { type: "order.created", orderId: "order-1", waitressId: "waitress-1" },
+      {
+        type: "order.status_changed",
+        orderId: "order-1",
+        from: "pending",
+        to: "in_progress",
+        waitressId: "waitress-1",
+      },
+    ]);
+
+    expect(received).toEqual([
+      { type: "order.created", orderId: "order-1", waitressId: "waitress-1" },
+      {
+        type: "order.status_changed",
+        orderId: "order-1",
+        from: "pending",
+        to: "in_progress",
+        waitressId: "waitress-1",
+      },
+    ]);
+  });
+
+  it("stops handing order events to a listener after it unsubscribes", () => {
+    const { client, latest } = setup();
+    const onEvent = mock(() => {});
+    const unsubscribe = client.onOrderEvent(onEvent);
+    client.connect();
+    latest().open();
+
+    unsubscribe();
+    latest().announce([
+      { type: "order.items_added", orderId: "order-1", waitressId: "w-1" },
+    ]);
+
+    expect(onEvent).toHaveBeenCalledTimes(0);
+  });
+
   it("stops notifying a subscriber after it unsubscribes", () => {
     const { client, latest } = setup();
     const onOrder = mock(() => {});

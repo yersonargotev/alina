@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
 
-import type { RealtimeTopic } from "../events";
+import type { OrderEvent, RealtimeTopic } from "../events";
 import type { ConnectionStatus } from "../types";
 import { useRealtimeProvider } from "./provider";
 
@@ -53,6 +53,27 @@ export function useRealtimeTopic(
       callbackRef.current();
     });
   }, [provider, topic, enabled]);
+}
+
+/**
+ * Calls onEvent with each order domain event the hub delivers while the
+ * calling component is mounted. Events are not replayed after a reconnect.
+ */
+export function useOrderEvents(onEvent: (event: OrderEvent) => void): void {
+  const provider = useRealtimeProvider();
+  const callbackRef = useRef(onEvent);
+
+  useEffect(() => {
+    callbackRef.current = onEvent;
+  }, [onEvent]);
+
+  useEffect(
+    () =>
+      provider.onOrderEvent((event) => {
+        callbackRef.current(event);
+      }),
+    [provider]
+  );
 }
 
 /**

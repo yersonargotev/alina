@@ -1,4 +1,4 @@
-import type { RealtimeEvent, RealtimeTopic } from "./events";
+import type { OrderEvent, RealtimeEvent, RealtimeTopic } from "./events";
 import type { ConnectionStatus, RealtimeProvider } from "./types";
 
 const FIRST_RETRY_MS = 1000;
@@ -46,6 +46,7 @@ export const createRealtimeClient = ({
 }: RealtimeClientOptions): RealtimeProvider => {
   const subscribers = new Map<RealtimeTopic, Set<() => void>>();
   const statusListeners = new Set<(status: ConnectionStatus) => void>();
+  const orderEventListeners = new Set<(event: OrderEvent) => void>();
   let currentStatus: ConnectionStatus = "idle";
   let socket: RealtimeSocket | undefined;
   let retryTimer: ReturnType<typeof setTimeout> | undefined;
@@ -108,12 +109,20 @@ export const createRealtimeClient = ({
       }
       awaitingPong = false;
       const changed = new Set<RealtimeTopic>();
+      const orderEvents: OrderEvent[] = [];
       for (const realtimeEvent of parseEvents(event.data)) {
         if (realtimeEvent.type === "topic.changed") {
           changed.add(realtimeEvent.topic);
+        } else {
+          orderEvents.push(realtimeEvent);
         }
       }
       notify(changed);
+      for (const orderEvent of orderEvents) {
+        for (const listener of orderEventListeners) {
+          listener(orderEvent);
+        }
+      }
     });
     next.addEventListener("close", () => {
       if (socket === next) {
@@ -153,6 +162,13 @@ export const createRealtimeClient = ({
       statusListeners.add(callback);
       return () => {
         statusListeners.delete(callback);
+      };
+    },
+    onOrderEvent: (listener) => {
+      const callback = (event: OrderEvent) => listener(event);
+      orderEventListeners.add(callback);
+      return () => {
+        orderEventListeners.delete(callback);
       };
     },
     subscribe: (topic, onChange) => {

@@ -72,6 +72,10 @@ beforeEach(async () => {
     NotificationBell: () => <div>Bell</div>,
   }));
 
+  mock.module("@/utils/use-order-notifications", () => ({
+    useOrderNotifications: noop,
+  }));
+
   mock.module("@/components/theme-toggle", () => ({
     ThemeToggle: () => <div>Theme</div>,
   }));
