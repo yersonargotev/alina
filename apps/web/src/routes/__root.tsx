@@ -58,7 +58,7 @@ export const Route = createRootRouteWithContext<RouterAppContext>()({
 });
 
 async function loadReactGrab() {
-  await Promise.all([import("react-grab"), import("@react-grab/mcp/client")]);
+  await import("react-grab");
 }
 
 function RootDocument() {

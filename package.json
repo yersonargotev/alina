@@ -20,7 +20,10 @@
       "tailwindcss": "^4.1.18",
       "@trpc/client": "^11.7.2",
       "@types/react": "^19.2.10",
-      "@types/react-dom": "^19.2.3"
+      "@types/react-dom": "^19.2.3",
+      "drizzle-orm": "^0.45.1",
+      "pg": "^8.17.1",
+      "typescript": "^5.9.3"
     }
   },
   "type": "module",
@@ -50,7 +53,7 @@
     "oxfmt": "^0.80.0",
     "oxlint": "^1.95.0",
     "turbo": "^2.8.12",
-    "typescript": "^5",
+    "typescript": "catalog:",
     "ultracite": "8.3.2"
   },
   "lint-staged": {
