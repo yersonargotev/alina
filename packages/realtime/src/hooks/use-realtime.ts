@@ -1,64 +1,86 @@
 import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
 
-import type {
-  ConnectionStatus,
-  DbChangePayload,
-  TableChannelConfig,
-} from "../types";
+import type { OrderEvent, RealtimeTopic } from "../events";
+import type { ConnectionStatus } from "../types";
 import { useRealtimeProvider } from "./provider";
 
 /**
- * Subscribe to table changes via the realtime provider.
- * Designed to trigger TanStack Query invalidations.
+ * Keeps the realtime connection open while the calling component is
+ * mounted. Signed-in layouts call it; the hub refuses anonymous sockets.
+ */
+export const useRealtimeConnection = (): void => {
+  const provider = useRealtimeProvider();
+
+  useEffect(() => {
+    provider.connect();
+    return () => {
+      provider.disconnect();
+    };
+  }, [provider]);
+};
+
+/**
+ * Calls onChange whenever rows of the topic may have changed and after every
+ * (re)connect, to trigger TanStack Query invalidations.
  *
  * @example
  * ```ts
- * const orders = useQuery(trpc.orders.getActive.queryOptions());
- * useRealtimeTable(
- *   { table: 'order', event: 'UPDATE' },
- *   () => orders.refetch()
- * );
+ * useRealtimeTopic("order", () => {
+ *   queryClient.invalidateQueries({ queryKey: trpc.orders.getActive.queryKey() });
+ * });
  * ```
  */
-export function useRealtimeTable<T = Record<string, unknown>>(
-  config: TableChannelConfig,
-  onEvent: (payload: DbChangePayload<T>) => void,
+export const useRealtimeTopic = (
+  topic: RealtimeTopic,
+  onChange: () => void,
   options?: { enabled?: boolean }
-): void {
+): void => {
   const provider = useRealtimeProvider();
-  const callbackRef = useRef(onEvent);
+  const callbackRef = useRef(onChange);
   const enabled = options?.enabled ?? true;
 
   // Keep callback ref stable to avoid re-subscriptions
   useEffect(() => {
-    callbackRef.current = onEvent;
-  }, [onEvent]);
+    callbackRef.current = onChange;
+  }, [onChange]);
 
-  // Subscribe only on config property changes, not the config object reference
-  const { event, filter, schema, table } = config;
   useEffect(() => {
     if (!enabled) {
       return;
     }
 
-    const subscription = provider.subscribeToTable<T>(
-      { event, filter, schema, table },
-      (payload) => {
-        callbackRef.current(payload);
-      }
-    );
+    return provider.subscribe(topic, () => {
+      callbackRef.current();
+    });
+  }, [provider, topic, enabled]);
+};
 
-    return () => {
-      provider.unsubscribe(subscription);
-    };
-  }, [provider, table, schema, event, filter, enabled]);
-}
+/**
+ * Calls onEvent with each order domain event the hub delivers while the
+ * calling component is mounted. Events are not replayed after a reconnect.
+ */
+export const useOrderEvents = (onEvent: (event: OrderEvent) => void): void => {
+  const provider = useRealtimeProvider();
+  const callbackRef = useRef(onEvent);
+
+  useEffect(() => {
+    callbackRef.current = onEvent;
+  }, [onEvent]);
+
+  useEffect(
+    () =>
+      provider.onOrderEvent((event) => {
+        callbackRef.current(event);
+      }),
+    [provider]
+  );
+};
 
 /**
  * Reactive connection status hook.
  * Uses useSyncExternalStore for tear-free reads.
  */
-export function useRealtimeStatus(): ConnectionStatus {
+export const useRealtimeStatus = (): ConnectionStatus => {
   const provider = useRealtimeProvider();
 
   const subscribe = useCallback(
@@ -69,4 +91,4 @@ export function useRealtimeStatus(): ConnectionStatus {
   const getSnapshot = useCallback(() => provider.status(), [provider]);
 
   return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
-}
+};

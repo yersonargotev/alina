@@ -9,7 +9,9 @@
     "check-types": "tsc --noEmit",
     "test:e2e": "playwright test",
     "test:e2e:ui": "playwright test --ui",
-    "test:e2e:report": "playwright show-report"
+    "test:e2e:report": "playwright show-report",
+    "cf-typegen": "wrangler types",
+    "deploy": "vite build && wrangler deploy"
   },
   "dependencies": {
     "@alina/api": "workspace:*",
@@ -27,12 +29,9 @@
     "@trpc/server": "catalog:",
     "@trpc/tanstack-react-query": "catalog:",
     "better-auth": "catalog:",
-    "dotenv": "catalog:",
     "drizzle-orm": "catalog:",
     "lucide-react": "catalog:",
     "next-themes": "catalog:",
-    "nitro": "^3.0.260311-beta",
-    "pg": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:",
     "react-is": "catalog:",
@@ -43,6 +42,7 @@
   },
   "devDependencies": {
     "@alina/config": "workspace:*",
+    "@cloudflare/vite-plugin": "^1",
     "@playwright/test": "^1.66.0",
     "@tanstack/react-query-devtools": "^5.108.7",
     "@tanstack/react-router-devtools": "^1.167.5",
@@ -55,6 +55,7 @@
     "jsdom": "31.0.1",
     "react-grab": "^0.2.0",
     "typescript": "catalog:",
-    "vite": "^8.4.2"
+    "vite": "^8.4.2",
+    "wrangler": "^4"
   }
 }

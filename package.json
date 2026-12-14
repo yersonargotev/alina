@@ -24,7 +24,6 @@
       "@types/react": "^19.3.3",
       "@types/react-dom": "^19.3.0",
       "drizzle-orm": "^0.45.4",
-      "pg": "^8.17.1",
       "typescript": "^7.0.2"
     }
   },
@@ -44,7 +43,6 @@
   },
   "dependencies": {
     "@alina/env": "workspace:*",
-    "dotenv": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {
@@ -60,7 +58,7 @@
   },
   "lint-staged": {
     "*.{js,jsx,mjs,cjs,ts,tsx,mts,cts,json,jsonc,css,scss,less,vue,svelte,astro,html,md,mdx,yaml,yml,graphql,gql}": [
-      "bunx ultracite fix"
+      "bunx ultracite fix --no-error-on-unmatched-pattern"
     ]
   },
   "packageManager": "bun@1.4.5"

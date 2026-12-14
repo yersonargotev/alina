@@ -1,11 +1,12 @@
 import { relations } from "drizzle-orm";
-import { boolean, index, pgTable, text, timestamp } from "drizzle-orm/pg-core";
+import { index, sqliteTable, text } from "drizzle-orm/sqlite-core";
 
 import { user } from "./auth";
-import { notificationEventEnum, userRoleEnum } from "./enums";
+import { boolean, enumCheck, nowMs, timestamp } from "./columns";
+import { notificationEvents, userRoles } from "./enums";
 import { order } from "./orders";
 
-export const notification = pgTable(
+export const notification = sqliteTable(
   "notification",
   {
     id: text("id")
@@ -14,8 +15,8 @@ export const notification = pgTable(
     userId: text("user_id")
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
-    role: userRoleEnum("role").notNull(),
-    event: notificationEventEnum("event").notNull(),
+    role: text("role", { enum: userRoles }).notNull(),
+    event: text("event", { enum: notificationEvents }).notNull(),
     orderId: text("order_id").references(() => order.id, {
       onDelete: "cascade",
     }),
@@ -24,7 +25,7 @@ export const notification = pgTable(
     isRead: boolean("is_read").default(false).notNull(),
     readAt: timestamp("read_at"),
     expiresAt: timestamp("expires_at"),
-    createdAt: timestamp("created_at").defaultNow().notNull(),
+    createdAt: timestamp("created_at").default(nowMs).notNull(),
   },
   (table) => [
     index("notification_userId_isRead_idx").on(table.userId, table.isRead),
@@ -33,6 +34,8 @@ export const notification = pgTable(
       table.createdAt
     ),
     index("notification_orderId_idx").on(table.orderId),
+    enumCheck("notification_role_check", table.role, userRoles),
+    enumCheck("notification_event_check", table.event, notificationEvents),
   ]
 );
 

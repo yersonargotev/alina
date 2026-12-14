@@ -4,7 +4,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 
 const mockedEnv = {
-  VITE_SITE_URL: "https://alinareposteria.vercel.app/",
+  VITE_SITE_URL: "https://alina.example.workers.dev/",
 };
 
 mock.module("@alina/env/web", () => ({
@@ -24,13 +24,13 @@ const publicDir = path.resolve(import.meta.dir, "../../public");
 
 describe("seo helpers", () => {
   beforeEach(() => {
-    mockedEnv.VITE_SITE_URL = "https://alinareposteria.vercel.app/";
+    mockedEnv.VITE_SITE_URL = "https://alina.example.workers.dev/";
   });
 
   it("normalizes canonical URLs without duplicate slashes", () => {
-    expect(getCanonicalUrl("/")).toBe("https://alinareposteria.vercel.app");
+    expect(getCanonicalUrl("/")).toBe("https://alina.example.workers.dev");
     expect(getCanonicalUrl("/login")).toBe(
-      "https://alinareposteria.vercel.app/login"
+      "https://alina.example.workers.dev/login"
     );
   });
 
@@ -43,7 +43,7 @@ describe("seo helpers", () => {
     });
     expect(head.links).toContainEqual({
       rel: "canonical",
-      href: "https://alinareposteria.vercel.app/login",
+      href: "https://alina.example.workers.dev/login",
     });
   });
 
@@ -97,19 +97,19 @@ describe("seo helpers", () => {
     });
     expect(head.links).toContainEqual({
       rel: "canonical",
-      href: "https://alinareposteria.vercel.app/caja",
+      href: "https://alina.example.workers.dev/caja",
     });
   });
 
   it("builds robots.txt with login allowlist and sitemap", () => {
     expect(buildRobotsTxt()).toBe(
-      "User-agent: *\nAllow: /login\nDisallow: /\n\nSitemap: https://alinareposteria.vercel.app/sitemap.xml\n"
+      "User-agent: *\nAllow: /login\nDisallow: /\n\nSitemap: https://alina.example.workers.dev/sitemap.xml\n"
     );
   });
 
   it("builds sitemap.xml with the public login URL only", () => {
     expect(buildSitemapXml()).toContain(
-      "<loc>https://alinareposteria.vercel.app/login</loc>"
+      "<loc>https://alina.example.workers.dev/login</loc>"
     );
     expect(buildSitemapXml()).not.toContain("/admin");
   });

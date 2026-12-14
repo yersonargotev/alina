@@ -1,9 +1,11 @@
 import { db } from "@alina/db";
 import { encargoPayment, order, orderItem } from "@alina/db/schema";
+import { businessDate } from "@alina/db/store-time";
 import { TRPCError } from "@trpc/server";
 import { and, eq, gte, isNull, lt, notInArray } from "drizzle-orm";
 import { z } from "zod";
 
+import { bogotaPeriodBounds } from "../../lib/inventory/report-math";
 import { anyRoleProcedure, cajaProcedure } from "../../middleware/rbac";
 import { withKitchenFacts } from "./kitchen-board";
 
@@ -126,11 +128,13 @@ export const ordersQueries = {
       const conditions = [eq(order.status, "paid")];
 
       if (input.date) {
-        const dayStart = new Date(`${input.date}T00:00:00`);
-        const dayEnd = new Date(`${input.date}T23:59:59.999`);
+        const { start, endExclusive } = bogotaPeriodBounds(
+          input.date,
+          input.date
+        );
         conditions.push(
-          gte(order.createdAt, dayStart),
-          lt(order.createdAt, dayEnd)
+          gte(order.createdAt, start),
+          lt(order.createdAt, endExclusive)
         );
       }
 
@@ -172,27 +176,32 @@ export const ordersQueries = {
   getDailySummary: cajaProcedure
     .input(z.object({ date: z.string().date().optional() }))
     .query(async ({ input }) => {
-      const targetDate = input.date ?? new Date().toISOString().split("T")[0];
-      const dayStart = new Date(`${targetDate}T00:00:00`);
-      const dayEnd = new Date(`${targetDate}T23:59:59.999`);
+      const targetDate = input.date ?? businessDate();
+      const { start: dayStart, endExclusive: dayEnd } = bogotaPeriodBounds(
+        targetDate,
+        targetDate
+      );
 
-      const paidOrders = await db.query.order.findMany({
-        where: and(
-          eq(order.status, "paid"),
-          eq(order.kind, "table"),
-          gte(order.createdAt, dayStart),
-          lt(order.createdAt, dayEnd)
-        ),
-        with: {
-          items: true,
-        },
-      });
-      const encargoEvents = await db.query.encargoPayment.findMany({
-        where: and(
-          gte(encargoPayment.occurredAt, dayStart),
-          lt(encargoPayment.occurredAt, dayEnd)
-        ),
-      });
+      // One batch, so table sales and encargo payments describe the same moment
+      const [paidOrders, encargoEvents] = await db.batch([
+        db.query.order.findMany({
+          where: and(
+            eq(order.status, "paid"),
+            eq(order.kind, "table"),
+            gte(order.createdAt, dayStart),
+            lt(order.createdAt, dayEnd)
+          ),
+          with: {
+            items: true,
+          },
+        }),
+        db.query.encargoPayment.findMany({
+          where: and(
+            gte(encargoPayment.occurredAt, dayStart),
+            lt(encargoPayment.occurredAt, dayEnd)
+          ),
+        }),
+      ]);
 
       let totalSales = 0;
       const byPaymentMethod: Record<string, number> = {

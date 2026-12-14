@@ -7,11 +7,13 @@ import {
   stockReservation,
 } from "@alina/db/schema";
 import type { StockCorrectionSnapshot } from "@alina/db/schema";
+import { businessDate } from "@alina/db/store-time";
 import { TRPCError } from "@trpc/server";
+import type { Decimal } from "decimal.js";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 
-import { businessDate, stockBalance } from "./balance";
+import { stockBalance } from "./balance";
 import {
   costInput,
   costString,
@@ -79,17 +81,56 @@ async function correctionTarget(
   return item;
 }
 
+type Commitment = StockCorrectionSnapshot["commitments"][number];
+interface ReservationShare {
+  orderItemId: string;
+  lotId: string | null;
+  quantity: string;
+  status: (typeof stockReservation.$inferSelect)["status"];
+}
+
+// Shares arrive ordered by line, lot and status, so the groups keep that order.
+const sumCommitments = (shares: ReservationShare[]): Commitment[] => {
+  const groups = new Map<
+    string,
+    Omit<Commitment, "quantity"> & { total: Decimal }
+  >();
+  for (const { orderItemId, lotId, quantity, status } of shares) {
+    if (status !== "active" && status !== "shortage") {
+      continue;
+    }
+    const key = JSON.stringify([orderItemId, lotId, status]);
+    const group = groups.get(key);
+    if (group) {
+      group.total = group.total.add(quantity);
+    } else {
+      groups.set(key, {
+        orderItemId,
+        lotId,
+        status,
+        total: new Exact(quantity),
+      });
+    }
+  }
+  return [...groups.values()].map(({ orderItemId, lotId, status, total }) => ({
+    orderItemId,
+    lotId,
+    quantity: quantityString(total),
+    status,
+  }));
+};
+
 async function snapshot(
   tx: InventoryTransaction,
   itemId: string
 ): Promise<StockCorrectionSnapshot> {
   const item = await lockStockItem(tx, itemId);
   const balance = await stockBalance(tx, item);
-  const commitments = await tx
+  const reservations = await tx
     .select({
       orderItemId: stockReservation.orderItemId,
       lotId: stockReservation.lotId,
-      quantity: sql<string>`sum(${stockReservation.quantity})::text`,
+      quantity: stockReservation.quantity,
       status: stockReservation.status,
     })
     .from(stockReservation)
@@ -99,16 +140,14 @@ async function snapshot(
         inArray(stockReservation.status, ["active", "shortage"])
       )
     )
-    .groupBy(
-      stockReservation.orderItemId,
-      stockReservation.lotId,
-      stockReservation.status
-    )
     .orderBy(
       asc(stockReservation.orderItemId),
-      asc(stockReservation.lotId),
+      // SQLite sorts NULL first by default; unassigned lots stay last in the
+      // stored snapshot.
+      sql`${stockReservation.lotId} asc nulls last`,
       asc(stockReservation.status)
     );
+  const commitments = sumCommitments(reservations);
   return {
     physicalQuantity: balance.physicalQuantity,
     availableQuantity: balance.availableQuantity,
@@ -134,11 +173,7 @@ async function snapshot(
         eligibility,
       })
     ),
-    commitments: commitments.flatMap((row) =>
-      row.status === "active" || row.status === "shortage"
-        ? [{ ...row, status: row.status }]
-        : []
-    ),
+    commitments,
   };
 }
 
@@ -280,7 +315,7 @@ async function applyCorrection(
   await repairCommitments(tx, item.id, actorId);
 }
 
-// Run the posting and commitment repair under the same item lock, then discard all
+// Run the posting and commitment repair in one write transaction, then discard all
 // simulated writes. The confirmation repeats them only if the original cutoff is current.
 export async function previewCorrection(
   input: CorrectionInput,
@@ -289,10 +324,10 @@ export async function previewCorrection(
   return await db.transaction(async (tx) => {
     const item = await correctionTarget(tx, input);
     const before = await snapshot(tx, item.id);
-    await tx.execute(sql`SAVEPOINT correction_preview`);
+    await tx.run(sql`SAVEPOINT correction_preview`);
     await applyCorrection(tx, item, input, actorId);
     const after = await snapshot(tx, item.id);
-    await tx.execute(sql`ROLLBACK TO SAVEPOINT correction_preview`);
+    await tx.run(sql`ROLLBACK TO SAVEPOINT correction_preview`);
     return { version: input.version, before, after };
   });
 }
@@ -302,9 +337,6 @@ export async function correctStock(
   actorId: string
 ) {
   await db.transaction(async (tx) => {
-    await tx.execute(
-      sql`SELECT pg_advisory_xact_lock(hashtextextended(${input.operationId}, 0))`
-    );
     const [existing] = await tx
       .select()
       .from(stockCorrection)

@@ -1,321 +1,215 @@
 import { randomUUID } from "node:crypto";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-import { Glob, sleep, spawn, spawnSync } from "bun";
-import { z } from "zod";
+import { migrateDatabase } from "@alina/db/migrate";
+import { $, Glob, sleep, spawn } from "bun";
+import type { Subprocess } from "bun";
 
 const e2e = process.argv.includes("--e2e");
 const serve = process.argv.includes("--serve") || e2e;
+const suites = process.argv.slice(2).filter((arg) => !arg.startsWith("--"));
 const baseURL = serve ? "http://localhost:3104" : "http://localhost:3001";
 const root = path.resolve(import.meta.dir, "../../..");
 const name = `alina-procedure-${randomUUID()}`;
 const directory = await mkdtemp(`${tmpdir()}/alina-procedure-`);
-const database = "alina_disposable_test";
-const password = randomUUID();
-let containerId: string | undefined;
+const databaseFile = path.resolve(directory, "alina.db");
+const readinessAttempts = 60;
+const readinessDelayMs = 500;
+let tursoDev: Subprocess | undefined;
 
-async function command(args: string[], env?: Record<string, string>) {
-  const result = spawn(args, {
-    cwd: directory,
-    env: env ?? process.env,
-    stdout: "pipe",
-    stderr: "pipe",
-  });
-  const [stdout, stderr, exitCode] = await Promise.all([
-    new Response(result.stdout).text(),
-    new Response(result.stderr).text(),
-    result.exited,
-  ]);
-  if (exitCode !== 0) {
-    throw new Error(`${args[0]} failed: ${stderr}`);
-  }
-  return stdout.trim();
-}
-
-async function cleanup() {
-  if (containerId) {
-    const label = await command([
-      "docker",
-      "inspect",
-      "--format",
-      '{{ index .Config.Labels "alina.procedure-test" }}',
-      containerId,
-    ]);
-    if (label !== name) {
-      throw new Error(
-        "Refusing cleanup: disposable container identity did not match"
-      );
+const waitUntilReady = async (url: string, what: string) => {
+  for (let attempt = 0; attempt < readinessAttempts; attempt += 1) {
+    try {
+      if ((await fetch(url)).ok) {
+        return;
+      }
+    } catch {
+      // Not listening yet.
     }
-    await command(["docker", "stop", containerId]);
+    await sleep(readinessDelayMs);
   }
-  await rm(directory, { recursive: true, force: true });
-}
+  throw new Error(`${what} did not become ready`);
+};
+
+const freePort = () => {
+  const probe = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    fetch: () => new Response(null, { status: 204 }),
+  });
+  const { port } = probe;
+  probe.stop(true);
+  return port;
+};
+
+// Browser runs use the same libSQL HTTP path as local development: a
+// `turso dev` server whose database file lives in the temporary directory.
+const startTursoDev = async () => {
+  const port = freePort();
+  tursoDev = spawn(
+    ["turso", "dev", "--db-file", databaseFile, "--port", String(port)],
+    { cwd: directory, stdout: "ignore", stderr: "inherit" }
+  );
+  const url = `http://127.0.0.1:${port}`;
+  await waitUntilReady(`${url}/health`, "turso dev");
+  return url;
+};
+
+const isRunning = (pid: number) => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+// `turso dev` runs the database as a child `sqld` and leaves it running when
+// it is killed, so stop that child too and wait until it has exited.
+const stopTursoDev = async (turso: Subprocess) => {
+  const children = (await $`pgrep -P ${turso.pid}`.nothrow().text())
+    .split("\n")
+    .filter(Boolean)
+    .map(Number);
+  turso.kill();
+  await turso.exited;
+  for (const child of children) {
+    if (isRunning(child)) {
+      process.kill(child, "SIGTERM");
+    }
+  }
+  for (let attempt = 0; attempt < readinessAttempts; attempt += 1) {
+    if (!children.some(isRunning)) {
+      return;
+    }
+    await sleep(readinessDelayMs);
+  }
+  throw new Error(`sqld did not stop (pid ${children.join(", ")})`);
+};
+
+const cleanup = async () => {
+  try {
+    if (tursoDev) {
+      await stopTursoDev(tursoDev);
+    }
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+};
+
+const runBrowserSuite = async (env: Record<string, string>) => {
+  await waitUntilReady(`${baseURL}/login`, "Disposable web server");
+  const playwrightConfig = path.resolve(directory, "playwright.config.ts");
+  await writeFile(
+    playwrightConfig,
+    `import base from ${JSON.stringify(path.resolve(root, "apps/web/playwright.config.ts"))};
+export default { ...base, webServer: undefined, globalSetup: ${JSON.stringify(path.resolve(root, "apps/web/e2e/global-setup.ts"))}, testDir: ${JSON.stringify(path.resolve(root, "apps/web/e2e/specs"))}, projects: base.projects.map(p => p.name === 'setup' ? {...p, testDir: ${JSON.stringify(path.resolve(root, "apps/web/e2e/fixtures"))}} : p), use: {...base.use, baseURL: ${JSON.stringify(baseURL)}}, outputDir: ${JSON.stringify(path.resolve(directory, "test-results"))}, reporter: [['list']] };`
+  );
+  const tests = spawn(
+    [
+      "bun",
+      path.resolve(root, "apps/web/node_modules/@playwright/test/cli.js"),
+      "test",
+      "--config",
+      playwrightConfig,
+      ...suites,
+    ],
+    {
+      cwd: path.resolve(root, "apps/web"),
+      env,
+      stdout: "inherit",
+      stderr: "inherit",
+    }
+  );
+  return await tests.exited;
+};
+
+const runServer = async (env: Record<string, string>) => {
+  const fixtures = spawn(
+    ["bun", path.resolve(import.meta.dir, "browser-fixtures.ts")],
+    { cwd: directory, env, stdout: "inherit", stderr: "inherit" }
+  );
+  if ((await fixtures.exited) !== 0) {
+    throw new Error("Browser fixtures failed");
+  }
+  const server = spawn(
+    [
+      "bun",
+      "run",
+      "--cwd",
+      path.resolve(root, "apps/web"),
+      "dev",
+      "--port",
+      "3104",
+      "--strictPort",
+    ],
+    { cwd: directory, env, stdout: "inherit", stderr: "inherit" }
+  );
+  process.on("SIGINT", () => server.kill());
+  process.on("SIGTERM", () => server.kill());
+  process.stdout.write(
+    `Disposable browser verification: ${baseURL} (admin@alina.com / Alina.312)\n`
+  );
+  if (!e2e) {
+    return await server.exited;
+  }
+  try {
+    return await runBrowserSuite(env);
+  } finally {
+    server.kill();
+    await server.exited;
+  }
+};
+
+const runIntegrationSuites = async (env: Record<string, string>) => {
+  const files = [
+    ...new Glob("*.integration.ts").scanSync({
+      cwd: import.meta.dir,
+      absolute: true,
+    }),
+  ]
+    .filter(
+      (file) =>
+        suites.length === 0 ||
+        suites.some((suite) => path.basename(file).startsWith(suite))
+    )
+    .toSorted();
+  const run = spawn(["bun", "test", ...files], {
+    cwd: directory,
+    env,
+    stdout: "inherit",
+    stderr: "inherit",
+  });
+  return await run.exited;
+};
 
 try {
-  containerId = await command([
-    "docker",
-    "run",
-    "--detach",
-    "--rm",
-    "--name",
-    name,
-    "--label",
-    `alina.procedure-test=${name}`,
-    "-e",
-    `POSTGRES_PASSWORD=${password}`,
-    "-e",
-    `POSTGRES_DB=${database}`,
-    "-p",
-    "127.0.0.1::5432",
-    "postgres:17-alpine",
-  ]);
-  const [inspect] = z
-    .array(
-      z.object({
-        Config: z.object({ Labels: z.record(z.string(), z.string()) }),
-        NetworkSettings: z.object({
-          Ports: z.object({
-            "5432/tcp": z
-              .array(
-                z.object({
-                  HostIp: z.string(),
-                  HostPort: z.string().regex(/^\d+$/),
-                })
-              )
-              .nonempty(),
-          }),
-        }),
-      })
-    )
-    .nonempty()
-    .parse(JSON.parse(await command(["docker", "inspect", containerId])));
-  if (!inspect) {
-    throw new Error("Disposable container inspection was empty");
-  }
-  const [binding] = inspect.NetworkSettings.Ports["5432/tcp"];
-  if (
-    !binding ||
-    inspect.Config.Labels["alina.procedure-test"] !== name ||
-    binding.HostIp !== "127.0.0.1"
-  ) {
-    throw new Error(
-      "Refusing setup: disposable container identity did not match"
-    );
-  }
-  let ready = false;
-  for (let attempt = 0; attempt < 60; attempt += 1) {
-    const result = spawnSync([
-      "docker",
-      "exec",
-      containerId,
-      "pg_isready",
-      // The image starts a temporary socket-only server during initialization.
-      // TCP readiness identifies the final server after that bootstrap restarts.
-      "-h",
-      "127.0.0.1",
-      "-U",
-      "postgres",
-      "-d",
-      database,
-    ]);
-    if (result.exitCode === 0) {
-      ready = true;
-      break;
-    }
-    await sleep(500);
-  }
-  if (!ready) {
-    throw new Error("Disposable PostgreSQL did not become ready");
-  }
+  // Integration suites open the database file directly; nothing outside the
+  // temporary directory is read or written, so runs are parallel-safe.
+  const databaseURL = serve ? await startTursoDev() : `file:${databaseFile}`;
+  await migrateDatabase(databaseURL);
   const env = {
     PATH: process.env.PATH ?? "",
     HOME: process.env.HOME ?? "",
-    DATABASE_URL: `postgresql://postgres:${password}@127.0.0.1:${binding.HostPort}/${database}`,
+    TURSO_DATABASE_URL: databaseURL,
+    // The dev server runs the Worker in workerd, which sees only the vars
+    // Wrangler hands it; this hands it the variables set here.
+    CLOUDFLARE_INCLUDE_PROCESS_ENV: "true",
     ALINA_PROCEDURE_TEST: name,
     BETTER_AUTH_SECRET: "disposable-test-secret-at-least-32-characters",
     BETTER_AUTH_URL: baseURL,
     CORS_ORIGIN: baseURL,
     VITE_SITE_URL: baseURL,
-    VITE_SUPABASE_URL: "http://127.0.0.1:54321",
-    VITE_SUPABASE_ANON_KEY: "disposable-verification",
     NODE_ENV: "test",
     TZ: "UTC",
     ALINA_BROWSER_MODE: e2e ? "e2e" : "manual",
     ALINA_E2E_AUTH_DIR: path.resolve(directory, "auth"),
   };
-  const config = path.resolve(directory, "drizzle.config.ts");
-  await writeFile(
-    config,
-    `export default ${JSON.stringify({
-      schema: path.resolve(root, "packages/db/src/schema/!(*.test).ts"),
-      dialect: "postgresql",
-      dbCredentials: { url: env.DATABASE_URL },
-    })};`
-  );
-  await command(
-    [
-      "bun",
-      path.resolve(root, "packages/db/node_modules/drizzle-kit/bin.cjs"),
-      "push",
-      `--config=${config}`,
-      "--force",
-    ],
-    env
-  );
-  // Rehearse the actual deployment DDL from empty inventory tables, then its retry,
-  // inside the already verified disposable container before any fixtures are created.
-  const inventoryMigrations = [
-    "0007_stock_receipts.sql",
-    "0008_stock_removals.sql",
-    "0009_direct_stock.sql",
-    "0010_stock_corrections.sql",
-    "0011_recipes.sql",
-    "0012_production.sql",
-    "0013_encargos.sql",
-    "0014_recipe_service.sql",
-    "0015_portions.sql",
-    "0016_encargo_payments.sql",
-    "0017_encargo_schedule.sql",
-    "0018_encargo_refunds.sql",
-    "0019_encargo_revisions.sql",
-    "0020_encargo_prepared_disposition.sql",
-    "0021_encargo_handover.sql",
-    "0022_inventory_cutover.sql",
-  ].map(
-    async (file) =>
-      await readFile(
-        path.resolve(root, "packages/db/src/migrations", file),
-        "utf-8"
-      )
-  );
-  const inventoryMigration = (await Promise.all(inventoryMigrations)).join(
-    "\n"
-  );
-  await command([
-    "docker",
-    "exec",
-    containerId,
-    "psql",
-    "-U",
-    "postgres",
-    "-d",
-    database,
-    "-v",
-    "ON_ERROR_STOP=1",
-    "-c",
-    "DROP TABLE inventory_cutover_event, encargo_handover_event, encargo_disposition, encargo_payment, encargo_refund_authorization, encargo_requirement, encargo_agreement_line, encargo_agreement_revision, encargo, portion_conversion_output, portion_conversion_policy, portion_conversion, production_output, production_input, production, order_item_recipe, recipe_revision_option_effect, recipe_revision_component, recipe, recipe_revision, stock_movement, stock_correction, stock_reservation, product_stock_mapping, order_operation, stock_removal, stock_lot, stock_receipt, stock_item",
-  ]);
-  for (let attempt = 0; attempt < 2; attempt += 1) {
-    await command([
-      "docker",
-      "exec",
-      containerId,
-      "psql",
-      "-U",
-      "postgres",
-      "-d",
-      database,
-      "-v",
-      "ON_ERROR_STOP=1",
-      "-c",
-      inventoryMigration,
-    ]);
-  }
-  if (serve) {
-    await command(
-      ["bun", path.resolve(import.meta.dir, "browser-fixtures.ts")],
-      env
-    );
-    const server = spawn(
-      [
-        "bun",
-        "run",
-        "--cwd",
-        path.resolve(root, "apps/web"),
-        "dev",
-        "--port",
-        "3104",
-        "--strictPort",
-      ],
-      {
-        cwd: directory,
-        env,
-        stdout: "inherit",
-        stderr: "inherit",
-      }
-    );
-    process.on("SIGINT", () => server.kill());
-    process.on("SIGTERM", () => server.kill());
-    process.stdout.write(
-      `Disposable browser verification: ${baseURL} (admin@alina.com / Alina.312)\n`
-    );
-    if (e2e) {
-      try {
-        let available = false;
-        for (let attempt = 0; attempt < 60; attempt += 1) {
-          try {
-            available = (await fetch(`${baseURL}/login`)).ok;
-          } catch {
-            available = false;
-          }
-          if (available) {
-            break;
-          }
-          await sleep(500);
-        }
-        if (!available) {
-          throw new Error("Disposable web server did not become ready");
-        }
-        const playwrightConfig = path.resolve(
-          directory,
-          "playwright.config.ts"
-        );
-        await writeFile(
-          playwrightConfig,
-          `import base from ${JSON.stringify(path.resolve(root, "apps/web/playwright.config.ts"))};
-export default { ...base, webServer: undefined, globalSetup: ${JSON.stringify(path.resolve(root, "apps/web/e2e/global-setup.ts"))}, testDir: ${JSON.stringify(path.resolve(root, "apps/web/e2e/specs"))}, projects: base.projects.map(p => p.name === 'setup' ? {...p, testDir: ${JSON.stringify(path.resolve(root, "apps/web/e2e/fixtures"))}} : p), use: {...base.use, baseURL: ${JSON.stringify(baseURL)}}, outputDir: ${JSON.stringify(path.resolve(directory, "test-results"))}, reporter: [['list']] };`
-        );
-        const tests = spawn(
-          [
-            "bun",
-            path.resolve(root, "apps/web/node_modules/@playwright/test/cli.js"),
-            "test",
-            "--config",
-            playwrightConfig,
-          ],
-          {
-            cwd: path.resolve(root, "apps/web"),
-            env,
-            stdout: "inherit",
-            stderr: "inherit",
-          }
-        );
-        process.exitCode = await tests.exited;
-      } finally {
-        server.kill();
-        await server.exited;
-      }
-    } else {
-      process.exitCode = await server.exited;
-    }
-  } else {
-    const run = spawn(
-      [
-        "bun",
-        "test",
-        ...[
-          ...new Glob("*.integration.ts").scanSync({
-            cwd: import.meta.dir,
-            absolute: true,
-          }),
-        ].toSorted(),
-      ],
-      { cwd: directory, env, stdout: "inherit", stderr: "inherit" }
-    );
-    process.exitCode = await run.exited;
-  }
+  process.exitCode = serve
+    ? await runServer(env)
+    : await runIntegrationSuites(env);
 } finally {
   await cleanup();
 }

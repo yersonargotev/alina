@@ -17,6 +17,7 @@ let mockUpdateValues: unknown[] = [];
 let mockInsertValues: unknown[] = [];
 
 const mockDb = {
+  batch: (queries: unknown[]) => Promise.all(queries),
   query: {
     cashShift: {
       findFirst: mock(() =>
@@ -57,7 +58,17 @@ const mockDb = {
   })),
 };
 
-mock.module("@alina/db", () => ({ db: mockDb }));
+mock.module("@alina/env/server", () => ({
+  env: { BETTER_AUTH_URL: "http://localhost:3001" },
+}));
+
+mock.module("@alina/db", () => ({
+  db: {
+    ...mockDb,
+    transaction: async (callback: (tx: typeof mockDb) => Promise<unknown>) =>
+      await callback(mockDb),
+  },
+}));
 
 mock.module("@alina/db/schema", () => ({
   cashShift: {

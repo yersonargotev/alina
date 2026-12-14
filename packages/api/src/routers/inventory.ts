@@ -119,28 +119,34 @@ export const inventoryRouter = router({
     .input(mappingInput)
     .query(async ({ input }) => await activationPreview(input)),
   activateDirectStock: adminProcedure
+    .meta({ changes: ["product"] })
     .input(mappingInput.extend({ operationId: z.string().uuid() }))
     .mutation(async ({ input }) => await activateDirectStock(input)),
   cutoverReview: adminProcedure.query(async () => await cutoverReview()),
   finalizeCutover: adminProcedure
+    .meta({ changes: ["product"] })
     .input(cutoverOperationInput)
     .mutation(
       async ({ input, ctx }) =>
         await finalizeCutover(input, ctx.session.user.id)
     ),
   rollbackCutover: adminProcedure
+    .meta({ changes: ["product"] })
     .input(cutoverOperationInput)
     .mutation(
       async ({ input, ctx }) =>
         await rollbackCutover(input, ctx.session.user.id)
     ),
   rollbackDirectStock: adminProcedure
+    .meta({ changes: ["product"] })
     .input(rollbackMappingInput)
     .mutation(async ({ input }) => await rollbackDirectStock(input)),
   setInventoryPolicy: adminProcedure
+    .meta({ changes: ["product"] })
     .input(inventoryPolicyInput)
     .mutation(async ({ input }) => await setInventoryPolicy(input)),
   publishRecipe: adminProcedure
+    .meta({ changes: ["product"] })
     .input(recipePublishInput)
     .mutation(
       async ({ input, ctx }) => await publishRecipe(input, ctx.session.user.id)
@@ -236,7 +242,14 @@ export const inventoryRouter = router({
   create: adminProcedure.input(configuration).mutation(async ({ input }) => {
     const [item] = await db
       .insert(stockItem)
-      .values(prepareConfiguration(input))
+      .values({
+        ...prepareConfiguration(input),
+        // An empty pool starts at canonical exact zero; the column defaults are
+        // the bare string "0".
+        physicalQuantity: "0.000000",
+        stockValue: "0.0000000000",
+        averageCost: "0.0000000000",
+      })
       .returning();
     if (!item) {
       throw new Error("Stock item insert returned no row");
@@ -250,8 +263,7 @@ export const inventoryRouter = router({
         const [item] = await tx
           .select()
           .from(stockItem)
-          .where(eq(stockItem.id, input.id))
-          .for("update");
+          .where(eq(stockItem.id, input.id));
         if (!item) {
           throw new TRPCError({ code: "NOT_FOUND" });
         }
@@ -299,8 +311,7 @@ export const inventoryRouter = router({
         const [existing] = await tx
           .select()
           .from(stockItem)
-          .where(eq(stockItem.id, input.id))
-          .for("update");
+          .where(eq(stockItem.id, input.id));
         if (!existing) {
           throw new TRPCError({ code: "NOT_FOUND" });
         }

@@ -25,6 +25,7 @@ import { asc, desc, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 
 import { validateModifiersAndComputePrices } from "../../routers/orders/helpers";
+import type { EventRecorder } from "../realtime-events";
 import { stockBalances } from "./balance";
 import { Exact, quantityString } from "./decimal";
 import { aggregateDemand, compatibilityIdentity } from "./demand";
@@ -37,7 +38,7 @@ import {
 import { currentRecipeDemand, offeringPolicy } from "./recipes";
 import { lockProducts } from "./reservations";
 import { lockStockItem } from "./stock-item";
-import type { InventoryTransaction } from "./stock-item";
+import type { InventoryReader, InventoryTransaction } from "./stock-item";
 import { invalid } from "./validation";
 import type { EncargoConfirmInput } from "./validation";
 
@@ -491,7 +492,7 @@ export async function latestPriceHistoryIds(
     .select()
     .from(priceHistory)
     .where(inArray(priceHistory.productId, productIds))
-    .orderBy(desc(priceHistory.recordedAt), desc(priceHistory.id));
+    .orderBy(desc(priceHistory.recordedAt), desc(priceHistory.sequence));
   const latest = new Map<string, string>();
   for (const row of rows) {
     if (row.modifierId !== null) {
@@ -765,10 +766,7 @@ function sumByItem(
   return totals;
 }
 
-async function loadEncargoReservations(
-  tx: InventoryTransaction,
-  orderId: string
-) {
+async function loadEncargoReservations(tx: InventoryReader, orderId: string) {
   const rows = await tx
     .select({
       id: stockReservation.id,
@@ -805,7 +803,7 @@ async function loadEncargoReservations(
 }
 
 async function mapProductionRows(
-  tx: InventoryTransaction,
+  tx: InventoryReader,
   rows: (typeof production.$inferSelect)[]
 ) {
   const productIds = [...new Set(rows.map((row) => row.productId))];
@@ -832,7 +830,7 @@ async function mapProductionRows(
 }
 
 async function loadEncargoProductions(
-  tx: InventoryTransaction,
+  tx: InventoryReader,
   orderItemIds: string[]
 ) {
   if (!orderItemIds.length) {
@@ -846,7 +844,7 @@ async function loadEncargoProductions(
 }
 
 export async function projectEncargoTx(
-  tx: InventoryTransaction,
+  tx: InventoryReader,
   row: typeof encargo.$inferSelect
 ) {
   const lines = await tx
@@ -872,7 +870,7 @@ export async function projectEncargoTx(
     .where(eq(encargoRefundAuthorization.encargoId, row.id))
     .orderBy(
       asc(encargoRefundAuthorization.authorizedAt),
-      asc(encargoRefundAuthorization.id)
+      asc(encargoRefundAuthorization.sequence)
     );
   const handoverEvents = await tx
     .select()
@@ -880,7 +878,7 @@ export async function projectEncargoTx(
     .where(eq(encargoHandoverEvent.encargoId, row.id))
     .orderBy(
       asc(encargoHandoverEvent.occurredAt),
-      asc(encargoHandoverEvent.id)
+      asc(encargoHandoverEvent.sequence)
     );
   const reservations = await loadEncargoReservations(tx, row.orderId);
   const orderItems = await tx
@@ -911,7 +909,10 @@ export async function projectEncargoTx(
     .innerJoin(stockItem, eq(stockItem.id, encargoDisposition.itemId))
     .leftJoin(stockLot, eq(stockLot.id, encargoDisposition.lotId))
     .where(eq(encargoDisposition.encargoId, row.id))
-    .orderBy(asc(encargoDisposition.recordedAt), asc(encargoDisposition.id));
+    .orderBy(
+      asc(encargoDisposition.recordedAt),
+      asc(encargoDisposition.sequence)
+    );
   const extraProductionIds = dispositionRows
     .map((entry) => entry.productionId)
     .filter((id): id is string => Boolean(id))
@@ -1046,11 +1047,7 @@ export async function projectEncargoTx(
 }
 
 export async function lockEncargo(tx: InventoryTransaction, id: string) {
-  const [row] = await tx
-    .select()
-    .from(encargo)
-    .where(eq(encargo.id, id))
-    .for("update");
+  const [row] = await tx.select().from(encargo).where(eq(encargo.id, id));
   if (!row) {
     throw new TRPCError({
       code: "NOT_FOUND",
@@ -1061,120 +1058,108 @@ export async function lockEncargo(tx: InventoryTransaction, id: string) {
 }
 
 export async function projectEncargo(id: string) {
-  return await db.transaction(
-    async (tx) => {
-      const [row] = await tx.select().from(encargo).where(eq(encargo.id, id));
-      if (!row) {
-        throw new TRPCError({
-          code: "NOT_FOUND",
-          message: "Encargo no encontrado",
-        });
-      }
-      return await projectEncargoTx(tx, row);
-    },
-    { isolationLevel: "repeatable read", accessMode: "read only" }
-  );
+  const [row] = await db.select().from(encargo).where(eq(encargo.id, id));
+  if (!row) {
+    throw new TRPCError({
+      code: "NOT_FOUND",
+      message: "Encargo no encontrado",
+    });
+  }
+  return await projectEncargoTx(db, row);
 }
 
 export async function listEncargos() {
-  return await db.transaction(
-    async (tx) => {
-      const rows = await tx
+  const rows = await db
+    .select()
+    .from(encargo)
+    .orderBy(desc(encargo.fulfillmentDate), desc(encargo.createdAt));
+  const orderIds = rows.map((row) => row.orderId);
+  const encargoIds = rows.map((row) => row.id);
+  const shortageByOrder = new Set<string>();
+  if (orderIds.length) {
+    const open = await db
+      .select({
+        orderId: orderItem.orderId,
+        status: stockReservation.status,
+      })
+      .from(stockReservation)
+      .innerJoin(orderItem, eq(orderItem.id, stockReservation.orderItemId))
+      .where(inArray(orderItem.orderId, orderIds));
+    for (const row of open) {
+      if (row.status === "shortage") {
+        shortageByOrder.add(row.orderId);
+      }
+    }
+  }
+  const events = encargoIds.length
+    ? await db
         .select()
-        .from(encargo)
-        .orderBy(desc(encargo.fulfillmentDate), desc(encargo.createdAt));
-      const orderIds = rows.map((row) => row.orderId);
-      const encargoIds = rows.map((row) => row.id);
-      const shortageByOrder = new Set<string>();
-      if (orderIds.length) {
-        const open = await tx
-          .select({
-            orderId: orderItem.orderId,
-            status: stockReservation.status,
-          })
-          .from(stockReservation)
-          .innerJoin(orderItem, eq(orderItem.id, stockReservation.orderItemId))
-          .where(inArray(orderItem.orderId, orderIds));
-        for (const row of open) {
-          if (row.status === "shortage") {
-            shortageByOrder.add(row.orderId);
-          }
-        }
-      }
-      const events = encargoIds.length
-        ? await tx
-            .select()
-            .from(encargoPayment)
-            .where(inArray(encargoPayment.encargoId, encargoIds))
-        : [];
-      const authorizations = encargoIds.length
-        ? await tx
-            .select()
-            .from(encargoRefundAuthorization)
-            .where(inArray(encargoRefundAuthorization.encargoId, encargoIds))
-        : [];
-      const eventsByEncargo = new Map<
-        string,
-        z.infer<typeof encargoPaymentEventSnapshot>[]
-      >();
-      for (const event of events) {
-        const list = eventsByEncargo.get(event.encargoId) ?? [];
-        list.push(toPaymentEvent(event));
-        eventsByEncargo.set(event.encargoId, list);
-      }
-      const authByEncargo = new Map<
-        string,
-        (typeof encargoRefundAuthorization.$inferSelect)[]
-      >();
-      for (const row of authorizations) {
-        const list = authByEncargo.get(row.encargoId) ?? [];
-        list.push(row);
-        authByEncargo.set(row.encargoId, list);
-      }
-      return rows.map((row) => {
-        const current = currentRefundAuthorization(
-          authByEncargo.get(row.id) ?? []
-        );
-        return {
-          id: row.id,
-          orderId: row.orderId,
-          customerName: row.customerName,
-          customerPhone: row.customerPhone,
-          fulfillmentDate: row.fulfillmentDate,
-          fulfillmentChannel: row.fulfillmentChannel,
-          confirmation: {
-            status: "confirmed" as const,
-            at: row.confirmedAt,
-          },
-          preparation: {
-            status: row.preparationStatus,
-            covered: !shortageByOrder.has(row.orderId),
-          },
-          handover: {
-            status: row.handoverStatus,
-            dispatchedAt: row.dispatchedAt,
-            dispatchedBy: row.dispatchedBy,
-            completedAt: row.completedAt,
-            completedBy: row.completedBy,
-            events: [],
-          },
-          cancellation: cancellationOf(row),
-          refundAuthorization: current ? toRefundAuthorization(current) : null,
-          payment: {
-            ...paymentProjection(
-              row.totalAmount,
-              eventsByEncargo.get(row.id) ?? [],
-              Boolean(row.cancelledAt),
-              current?.status === "pending" ? current.amount : 0,
-              row.cancelledAt ? 0 : (current?.retainedAmount ?? 0)
-            ),
-            events: [],
-          },
-        };
-      });
-    },
-    { isolationLevel: "repeatable read", accessMode: "read only" }
-  );
+        .from(encargoPayment)
+        .where(inArray(encargoPayment.encargoId, encargoIds))
+    : [];
+  const authorizations = encargoIds.length
+    ? await db
+        .select()
+        .from(encargoRefundAuthorization)
+        .where(inArray(encargoRefundAuthorization.encargoId, encargoIds))
+    : [];
+  const eventsByEncargo = new Map<
+    string,
+    z.infer<typeof encargoPaymentEventSnapshot>[]
+  >();
+  for (const event of events) {
+    const list = eventsByEncargo.get(event.encargoId) ?? [];
+    list.push(toPaymentEvent(event));
+    eventsByEncargo.set(event.encargoId, list);
+  }
+  const authByEncargo = new Map<
+    string,
+    (typeof encargoRefundAuthorization.$inferSelect)[]
+  >();
+  for (const row of authorizations) {
+    const list = authByEncargo.get(row.encargoId) ?? [];
+    list.push(row);
+    authByEncargo.set(row.encargoId, list);
+  }
+  return rows.map((row) => {
+    const current = currentRefundAuthorization(authByEncargo.get(row.id) ?? []);
+    return {
+      id: row.id,
+      orderId: row.orderId,
+      customerName: row.customerName,
+      customerPhone: row.customerPhone,
+      fulfillmentDate: row.fulfillmentDate,
+      fulfillmentChannel: row.fulfillmentChannel,
+      confirmation: {
+        status: "confirmed" as const,
+        at: row.confirmedAt,
+      },
+      preparation: {
+        status: row.preparationStatus,
+        covered: !shortageByOrder.has(row.orderId),
+      },
+      handover: {
+        status: row.handoverStatus,
+        dispatchedAt: row.dispatchedAt,
+        dispatchedBy: row.dispatchedBy,
+        completedAt: row.completedAt,
+        completedBy: row.completedBy,
+        events: [],
+      },
+      cancellation: cancellationOf(row),
+      refundAuthorization: current ? toRefundAuthorization(current) : null,
+      payment: {
+        ...paymentProjection(
+          row.totalAmount,
+          eventsByEncargo.get(row.id) ?? [],
+          Boolean(row.cancelledAt),
+          current?.status === "pending" ? current.amount : 0,
+          row.cancelledAt ? 0 : (current?.retainedAmount ?? 0)
+        ),
+        events: [],
+      },
+    };
+  });
 }
 
 type ModifierLookup = Map<
@@ -1352,7 +1337,8 @@ async function buildAgreementLines(
 async function confirmEncargoTx(
   tx: InventoryTransaction,
   input: EncargoConfirmInput,
-  actorId: string
+  actorId: string,
+  realtime: EventRecorder
 ) {
   const retry = await beginOrderOperation(tx, input.operationId, input);
   if (retry) {
@@ -1383,6 +1369,11 @@ async function confirmEncargoTx(
     itemPrices,
     modifierMap
   );
+  realtime.order({
+    type: "order.created",
+    orderId: created.orderId,
+    waitressId: actorId,
+  });
   const agreementLines = await buildAgreementLines(
     tx,
     input,
@@ -1443,13 +1434,14 @@ async function confirmEncargoTx(
 
 export async function confirmEncargo(
   input: EncargoConfirmInput,
-  actorId: string
+  actorId: string,
+  realtime: EventRecorder
 ) {
   const previous = await previousOrderOperation(input.operationId, input);
   if (previous) {
     return encargoSnapshot.parse(previous);
   }
   return await db.transaction(
-    async (tx) => await confirmEncargoTx(tx, input, actorId)
+    async (tx) => await confirmEncargoTx(tx, input, actorId, realtime)
   );
 }

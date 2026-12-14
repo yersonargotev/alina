@@ -19,11 +19,11 @@ import {
 import { useState } from "react";
 
 import { NotificationBell } from "@/components/notification-bell";
-import { NotificationProvider } from "@/components/notification-provider";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { authClient } from "@/lib/auth-client";
 import { createRoleGuard } from "@/lib/role-guard";
 import { getPrivatePageHead } from "@/lib/seo";
+import { useLiveSession } from "@/utils/use-live-session";
 
 export const Route = createFileRoute("/cocina")({
   head: () => getPrivatePageHead("Cocina", "/cocina"),
@@ -71,12 +71,11 @@ function handleLogout() {
 
 function CocinaLayout() {
   const { session } = Route.useRouteContext();
+  useLiveSession({ role: "cocina", userId: session.user.id });
   const [sheetOpen, setSheetOpen] = useState(false);
 
   return (
     <div className="bg-background flex h-full flex-col">
-      <NotificationProvider userId={session.user.id} userRole="cocina" />
-
       <nav className="bg-card flex items-center justify-between border-b px-3 py-2 md:px-4 md:py-3">
         {/* Mobile nav */}
         <div className="flex items-center gap-2 md:hidden">

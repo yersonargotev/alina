@@ -1,15 +1,22 @@
 import { describe, expect, it, mock } from "bun:test";
 
-const createContext = mock(({ headers }: { headers: Headers }) => ({
-  headers,
-}));
+const createContext = mock(
+  ({ headers, publisher }: { headers: Headers; publisher: unknown }) => ({
+    headers,
+    publisher,
+  })
+);
+
+const hubPublisher = { publish: () => Promise.resolve() };
 
 const fetchRequestHandler = mock((options: Record<string, unknown>) =>
   Response.json({ options })
 );
 
 interface FetchHandlerOptions {
-  createContext: (input: { req: Request }) => Promise<{ headers: Headers }>;
+  createContext: (input: {
+    req: Request;
+  }) => Promise<{ headers: Headers; publisher: unknown }>;
   endpoint: string;
   req: Request;
 }
@@ -26,10 +33,12 @@ mock.module("@trpc/server/adapters/fetch", () => ({
   fetchRequestHandler,
 }));
 
+mock.module("./realtime-route", () => ({ hubPublisher }));
+
 const { handleTrpcRequest } = await import("./trpc-route");
 
 describe("handleTrpcRequest", () => {
-  it("uses the shared app router and request headers", async () => {
+  it("uses the shared app router, request headers and the realtime hub", async () => {
     const request = new Request("https://example.com/trpc/healthCheck", {
       headers: {
         cookie: "session=abc",
@@ -54,5 +63,6 @@ describe("handleTrpcRequest", () => {
     expect(createContext).toHaveBeenCalledTimes(1);
     expect(context.headers.get("cookie")).toBe("session=abc");
     expect(context.headers.get("x-test")).toBe("1");
+    expect(context.publisher).toBe(hubPublisher);
   });
 });

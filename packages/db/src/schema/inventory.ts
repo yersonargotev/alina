@@ -1,23 +1,30 @@
 import { sql } from "drizzle-orm";
 import {
-  boolean,
-  date,
+  check,
   index,
   integer,
-  jsonb,
-  numeric,
-  pgTable,
+  sqliteTable,
   text,
-  timestamp,
   uniqueIndex,
-} from "drizzle-orm/pg-core";
-import type { AnyPgColumn } from "drizzle-orm/pg-core";
+} from "drizzle-orm/sqlite-core";
+import type { AnySQLiteColumn } from "drizzle-orm/sqlite-core";
 
+import {
+  boolean,
+  date,
+  exactNumber,
+  exactlyOneSet,
+  json,
+  money,
+  nowMs,
+  quantity,
+  randomRevision,
+  sequence,
+  timestamp,
+} from "./columns";
 import { orderItem } from "./orders";
 
-const quantity = (name: string) => numeric(name, { precision: 20, scale: 6 });
-const money = (name: string) => numeric(name, { precision: 28, scale: 10 });
-export const stockItem = pgTable("stock_item", {
+export const stockItem = sqliteTable("stock_item", {
   id: text("id")
     .primaryKey()
     .$defaultFn(() => crypto.randomUUID()),
@@ -28,21 +35,17 @@ export const stockItem = pgTable("stock_item", {
   lotTracked: boolean("lot_tracked").notNull(),
   expiryTracked: boolean("expiry_tracked").notNull(),
   expiryAlertDays: integer("expiry_alert_days").notNull(),
-  purchaseUnits: jsonb("purchase_units")
+  purchaseUnits: json("purchase_units")
     .$type<{ name: string; factor: string }[]>()
     .notNull(),
   archived: boolean("archived").notNull().default(false),
   physicalQuantity: quantity("physical_quantity").notNull().default("0"),
   stockValue: money("stock_value").default("0"),
   averageCost: money("average_cost").default("0"),
-  revision: text("revision")
-    .notNull()
-    .default(sql`gen_random_uuid()::text`),
-  createdAt: timestamp("created_at", { withTimezone: true })
-    .notNull()
-    .defaultNow(),
-}).enableRLS();
-export const stockReceipt = pgTable(
+  revision: text("revision").notNull().default(randomRevision),
+  createdAt: timestamp("created_at").notNull().default(nowMs),
+});
+export const stockReceipt = sqliteTable(
   "stock_receipt",
   {
     id: text("id").primaryKey(),
@@ -57,18 +60,18 @@ export const stockReceipt = pgTable(
     totalCost: money("total_cost"),
     unitCost: money("unit_cost"),
     currency: text("currency").notNull().default("USD"),
-    effectiveAt: timestamp("effective_at", { withTimezone: true })
-      .notNull()
-      .defaultNow(),
+    effectiveAt: timestamp("effective_at").notNull().default(nowMs),
     source: text("source").notNull(),
     actorId: text("actor_id").notNull(),
-    recordedAt: timestamp("recorded_at", { withTimezone: true })
-      .notNull()
-      .default(sql`clock_timestamp()`),
+    recordedAt: timestamp("recorded_at").notNull().default(nowMs),
+    sequence: sequence(),
   },
-  (table) => [index("stock_receipt_item_idx").on(table.itemId)]
-).enableRLS();
-export const stockLot = pgTable(
+  (table) => [
+    uniqueIndex("stock_receipt_sequence_uidx").on(table.sequence),
+    index("stock_receipt_item_idx").on(table.itemId),
+  ]
+);
+export const stockLot = sqliteTable(
   "stock_lot",
   {
     id: text("id")
@@ -91,9 +94,13 @@ export const stockLot = pgTable(
     index("stock_lot_receipt_idx").on(table.receiptId),
     index("stock_lot_production_idx").on(table.productionId),
     index("stock_lot_conversion_idx").on(table.conversionId),
+    check(
+      "stock_lot_origin_check",
+      exactlyOneSet(table.receiptId, table.productionId, table.conversionId)
+    ),
   ]
-).enableRLS();
-export const stockRemoval = pgTable(
+);
+export const stockRemoval = sqliteTable(
   "stock_removal",
   {
     id: text("id").primaryKey(),
@@ -107,18 +114,16 @@ export const stockRemoval = pgTable(
     unitCost: money("unit_cost"),
     value: money("value"),
     currency: text("currency").notNull().default("USD"),
-    effectiveAt: timestamp("effective_at", { withTimezone: true })
-      .notNull()
-      .defaultNow(),
+    effectiveAt: timestamp("effective_at").notNull().default(nowMs),
     correctsRemovalId: text("corrects_removal_id").references(
-      (): AnyPgColumn => stockRemoval.id
+      (): AnySQLiteColumn => stockRemoval.id
     ),
     actorId: text("actor_id").notNull(),
-    recordedAt: timestamp("recorded_at", { withTimezone: true })
-      .notNull()
-      .default(sql`clock_timestamp()`),
+    recordedAt: timestamp("recorded_at").notNull().default(nowMs),
+    sequence: sequence(),
   },
   (table) => [
+    uniqueIndex("stock_removal_sequence_uidx").on(table.sequence),
     index("stock_removal_item_idx").on(table.itemId),
     index("stock_removal_lot_idx").on(table.lotId),
     // One audited correction per removal; NULL (ordinary removals) stays unrestricted.
@@ -126,7 +131,7 @@ export const stockRemoval = pgTable(
       table.correctsRemovalId
     ),
   ]
-).enableRLS();
+);
 export interface StockCorrectionSnapshot {
   availableQuantity: string;
   averageCost: string | null;
@@ -151,7 +156,7 @@ export interface StockCorrectionSnapshot {
   unknownEligibilityQuantity: string;
 }
 
-export const stockCorrection = pgTable(
+export const stockCorrection = sqliteTable(
   "stock_correction",
   {
     id: text("id").primaryKey(),
@@ -163,17 +168,31 @@ export const stockCorrection = pgTable(
     payload: text("payload").notNull(),
     reason: text("reason").notNull(),
     source: text("source").notNull(),
-    before: jsonb("before").$type<StockCorrectionSnapshot>().notNull(),
-    after: jsonb("after").$type<StockCorrectionSnapshot>().notNull(),
+    before: json("before").$type<StockCorrectionSnapshot>().notNull(),
+    after: json("after").$type<StockCorrectionSnapshot>().notNull(),
     actorId: text("actor_id").notNull(),
-    recordedAt: timestamp("recorded_at", { withTimezone: true })
-      .notNull()
-      .default(sql`clock_timestamp()`),
+    recordedAt: timestamp("recorded_at").notNull().default(nowMs),
+    sequence: sequence(),
   },
-  (table) => [index("stock_correction_item_idx").on(table.itemId)]
-).enableRLS();
+  (table) => [
+    uniqueIndex("stock_correction_sequence_uidx").on(table.sequence),
+    index("stock_correction_item_idx").on(table.itemId),
+    check(
+      "stock_correction_kind_check",
+      sql`${table.kind} in ('count', 'lot_dates', 'valuation')`
+    ),
+    check(
+      "stock_correction_reason_check",
+      sql`length(trim(${table.reason})) > 0`
+    ),
+    check(
+      "stock_correction_source_check",
+      sql`length(trim(${table.source})) > 0`
+    ),
+  ]
+);
 
-export const stockReservation = pgTable(
+export const stockReservation = sqliteTable(
   "stock_reservation",
   {
     id: text("id")
@@ -186,29 +205,35 @@ export const stockReservation = pgTable(
       .notNull()
       .references(() => stockItem.id),
     lotId: text("lot_id").references(() => stockLot.id),
-    quantity: numeric("quantity", { precision: 20, scale: 6 }).notNull(),
+    quantity: quantity("quantity").notNull(),
     status: text("status")
       .$type<"active" | "released" | "consumed" | "shortage">()
       .notNull(),
     actorId: text("actor_id").notNull(),
-    resolvedAt: timestamp("resolved_at", { withTimezone: true }),
+    resolvedAt: timestamp("resolved_at"),
     resolvedBy: text("resolved_by"),
     resolutionReason: text("resolution_reason"),
     replacesReservationId: text("replaces_reservation_id").references(
-      (): AnyPgColumn => stockReservation.id
+      (): AnySQLiteColumn => stockReservation.id
     ),
-    plannedUseDate: date("planned_use_date", { mode: "string" }),
-    createdAt: timestamp("created_at", { withTimezone: true })
-      .notNull()
-      .defaultNow(),
+    plannedUseDate: date("planned_use_date"),
+    createdAt: timestamp("created_at").notNull().default(nowMs),
   },
   (table) => [
     index("stock_reservation_item_idx").on(table.itemId),
     index("stock_reservation_order_item_idx").on(table.orderItemId),
+    check(
+      "stock_reservation_quantity_check",
+      sql`${exactNumber(table.quantity)} > 0`
+    ),
+    check(
+      "stock_reservation_status_check",
+      sql`${table.status} in ('active', 'released', 'consumed', 'shortage')`
+    ),
   ]
-).enableRLS();
+);
 
-export const stockMovement = pgTable(
+export const stockMovement = sqliteTable(
   "stock_movement",
   {
     id: text("id")
@@ -222,7 +247,7 @@ export const stockMovement = pgTable(
     removalId: text("removal_id").references(() => stockRemoval.id),
     orderItemId: text("order_item_id").references(() => orderItem.id),
     reservationId: text("reservation_id").references(
-      (): AnyPgColumn => stockReservation.id
+      (): AnySQLiteColumn => stockReservation.id
     ),
     productionId: text("production_id"),
     conversionId: text("conversion_id"),
@@ -231,16 +256,14 @@ export const stockMovement = pgTable(
     unitCost: money("unit_cost"),
     currency: text("currency").notNull().default("USD"),
     lotId: text("lot_id").references(() => stockLot.id),
-    effectiveAt: timestamp("effective_at", { withTimezone: true })
-      .notNull()
-      .defaultNow(),
+    effectiveAt: timestamp("effective_at").notNull().default(nowMs),
     reason: text("reason").notNull().default("receipt"),
     actorId: text("actor_id").notNull(),
-    recordedAt: timestamp("recorded_at", { withTimezone: true })
-      .notNull()
-      .default(sql`clock_timestamp()`),
+    recordedAt: timestamp("recorded_at").notNull().default(nowMs),
+    sequence: sequence(),
   },
   (table) => [
+    uniqueIndex("stock_movement_sequence_uidx").on(table.sequence),
     uniqueIndex("stock_movement_reservation_idx").on(table.reservationId),
     index("stock_movement_correction_idx").on(table.correctionId),
     index("stock_movement_item_idx").on(table.itemId),
@@ -249,5 +272,16 @@ export const stockMovement = pgTable(
     index("stock_movement_lot_idx").on(table.lotId),
     index("stock_movement_production_idx").on(table.productionId),
     index("stock_movement_conversion_idx").on(table.conversionId),
+    check(
+      "stock_movement_source_check",
+      exactlyOneSet(
+        table.receiptId,
+        table.removalId,
+        table.orderItemId,
+        table.correctionId,
+        table.productionId,
+        table.conversionId
+      )
+    ),
   ]
-).enableRLS();
+);

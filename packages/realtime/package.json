@@ -13,8 +13,9 @@
     "check-types": "tsc --noEmit"
   },
   "dependencies": {
-    "@supabase/supabase-js": "^2.49.8",
-    "react": "catalog:"
+    "@alina/db": "workspace:*",
+    "react": "catalog:",
+    "zod": "catalog:"
   },
   "devDependencies": {
     "@alina/config": "workspace:*",

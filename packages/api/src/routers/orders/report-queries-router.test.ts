@@ -67,6 +67,7 @@ const createSelectChain = (): Record<string, unknown> => {
 };
 
 const mockDb = {
+  batch: (queries: unknown[]) => Promise.all(queries),
   query: {
     order: {
       findMany: mock(() => Promise.resolve(mockOrderMany)),
@@ -74,6 +75,10 @@ const mockDb = {
   },
   select: mock((): Record<string, unknown> => createSelectChain()),
 };
+
+mock.module("@alina/env/server", () => ({
+  env: { BETTER_AUTH_URL: "http://localhost:3001" },
+}));
 
 mock.module("@alina/db", () => ({
   db: mockDb,
@@ -184,8 +189,24 @@ describe("orders.getTopProducts", () => {
 
 describe("orders.getRevenueByHour", () => {
   it("returns exactly 24 entries (S1 — distribución horaria completa)", async () => {
-    // Only hour 12 has data
-    mockSelectRows = [{ hour: 12, orderCount: 5, totalRevenue: 25_000 }];
+    // Only hour 12 Bogota (17:00 UTC) has data; o1 has two category lines
+    mockSelectRows = [
+      {
+        orderId: "o1",
+        createdAt: new Date("2026-01-02T17:05:00Z"),
+        revenue: 2000,
+      },
+      {
+        orderId: "o1",
+        createdAt: new Date("2026-01-02T17:05:00Z"),
+        revenue: 3000,
+      },
+      ...["o2", "o3", "o4", "o5"].map((orderId) => ({
+        orderId,
+        createdAt: new Date("2026-01-03T17:40:00Z"),
+        revenue: 5000,
+      })),
+    ];
 
     const caller = createCaller("admin");
     const result = await caller.orders.getRevenueByHour({
@@ -199,7 +220,18 @@ describe("orders.getRevenueByHour", () => {
   });
 
   it("fills hours without sales with revenue=0 (S2)", async () => {
-    mockSelectRows = [{ hour: 14, orderCount: 2, totalRevenue: 10_000 }];
+    mockSelectRows = [
+      {
+        orderId: "o1",
+        createdAt: new Date("2026-01-02T19:00:00Z"),
+        revenue: 4000,
+      },
+      {
+        orderId: "o2",
+        createdAt: new Date("2026-01-04T19:59:59Z"),
+        revenue: 6000,
+      },
+    ];
 
     const caller = createCaller("caja");
     const result = await caller.orders.getRevenueByHour({
@@ -207,6 +239,11 @@ describe("orders.getRevenueByHour", () => {
       dateTo: "2026-01-07",
     });
 
+    expect(result[14]).toEqual({
+      hour: 14,
+      orderCount: 2,
+      totalRevenue: 10_000,
+    });
     const zeroHours = result.filter((r) => r.hour !== 14);
     expect(zeroHours.every((r) => r.totalRevenue === 0)).toBe(true);
     expect(zeroHours.every((r) => r.orderCount === 0)).toBe(true);

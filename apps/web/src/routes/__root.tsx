@@ -1,9 +1,9 @@
 import type { AppRouter } from "@alina/api/routers/index";
-import { env } from "@alina/env/web";
 import {
+  createRealtimeClient,
   RealtimeProviderComponent,
-  SupabaseRealtimeAdapter,
 } from "@alina/realtime";
+import { REALTIME_PATH } from "@alina/realtime/protocol";
 import { ConnectionBanner } from "@alina/ui/components/pos/connection-banner";
 import { Toaster } from "@alina/ui/components/sonner";
 import type { QueryClient } from "@tanstack/react-query";
@@ -57,6 +57,12 @@ export const Route = createRootRouteWithContext<RouterAppContext>()({
   component: RootDocument,
 });
 
+/** The hub's socket, on the page's own origin so the session cookie goes along */
+const realtimeUrl = () => {
+  const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
+  return `${protocol}//${window.location.host}${REALTIME_PATH}`;
+};
+
 async function loadReactGrab() {
   await import("react-grab");
 }
@@ -73,11 +79,7 @@ function RootDocument() {
   }, []);
 
   const realtimeProvider = useMemo(
-    () =>
-      new SupabaseRealtimeAdapter({
-        anonKey: env.VITE_SUPABASE_ANON_KEY,
-        url: env.VITE_SUPABASE_URL,
-      }),
+    () => createRealtimeClient({ url: realtimeUrl }),
     []
   );
 

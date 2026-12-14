@@ -5,7 +5,7 @@ if (!process.env.ALINA_PROCEDURE_TEST?.startsWith("alina-procedure-")) {
 }
 
 const { db } = await import("@alina/db");
-const { user } = await import("@alina/db/schema");
+const { stockReservation, user } = await import("@alina/db/schema");
 const { appRouter } = await import("../src/routers");
 
 function required<T>(value: T | null | undefined): T {
@@ -105,6 +105,125 @@ async function offering() {
   );
   return { product, item, table };
 }
+
+// Fractional quantities and a repeating average cost exercise exact decimals
+// at full scale: 6 places for quantities and 10 for money.
+const preciseOffering = async () => {
+  const category = required(
+    await admin.categories.create({ name: "Precise stock" })
+  );
+  const product = required(
+    await admin.products.create({
+      name: "Syrup shot",
+      price: 900,
+      categoryId: category.id,
+      fulfillmentMode: "ready_to_serve",
+    })
+  );
+  const item = await admin.inventory.create({
+    name: "Syrup",
+    canonicalUnit: "ml",
+    increment: "0.000001",
+    lowStockThreshold: "0",
+    lotTracked: true,
+    expiryTracked: true,
+    expiryAlertDays: 7,
+    purchaseUnits: [{ name: "ml", factor: "1" }],
+  });
+  await admin.inventory.receive({
+    operationId: crypto.randomUUID(),
+    itemId: item.id,
+    purchaseUnit: "ml",
+    quantity: "3",
+    totalCost: "10",
+    source: "Supplier",
+    lots: [
+      {
+        label: "Bottle",
+        quantity: "3",
+        receivedDate: "2026-01-01",
+        expiryDate: "2031-01-01",
+      },
+    ],
+  });
+  await admin.inventory.activateDirectStock({
+    operationId: crypto.randomUUID(),
+    productId: product.id,
+    itemId: item.id,
+    quantityPerUnit: "1.234567",
+  });
+  const table = required(
+    await admin.tables.create({
+      number: Math.floor(Math.random() * 1_000_000) + 1000,
+    })
+  );
+  return { product, item, table };
+};
+
+test("handover consumes the exact lot quantity at full decimal scale", async () => {
+  const { product, item, table } = await preciseOffering();
+  const created = await admin.orders.create({
+    operationId: crypto.randomUUID(),
+    tableId: table.id,
+    items: [{ productId: product.id, quantity: 1 }],
+  });
+  await admin.orders.markItemsDelivered({
+    operationId: crypto.randomUUID(),
+    orderId: created.id,
+    itemIds: created.items.map((line) => line.id),
+  });
+  const after = await admin.inventory.detail({ id: item.id });
+  expect(after).toMatchObject({
+    physicalQuantity: "1.765433",
+    valuation: { stockValue: "5.8847766668" },
+  });
+  expect(after.lots).toMatchObject([{ remainingQuantity: "1.765433" }]);
+  expect(after.movements.filter((row) => row.reason === "sale")).toMatchObject([
+    { quantity: "-1.234567", value: "-4.1152233332" },
+  ]);
+});
+
+test("correction snapshot sums an order line's reservations on one lot exactly", async () => {
+  const { product, item, table } = await preciseOffering();
+  const created = await admin.orders.create({
+    operationId: crypto.randomUUID(),
+    tableId: table.id,
+    items: [{ productId: product.id, quantity: 1 }],
+  });
+  const [reservation] = await admin.inventory.orderCommitments({
+    orderId: created.id,
+  });
+  const { orderItemId, lotId } = required(reservation);
+  // A second active share of the same line and lot, as left by earlier repairs.
+  await db.insert(stockReservation).values({
+    orderItemId,
+    itemId: item.id,
+    lotId,
+    quantity: "0.000002",
+    status: "active",
+    actorId: adminId,
+  });
+  const detail = await admin.inventory.detail({ id: item.id });
+  const preview = await admin.inventory.previewCorrection({
+    itemId: item.id,
+    kind: "count",
+    lotId: required(lotId),
+    version: required(detail.correctionVersion),
+    countedQuantity: "2.999999",
+    reason: "Recount",
+    source: "Count sheet",
+  });
+  expect(preview.before.commitments).toEqual([
+    { orderItemId, lotId, quantity: "1.234569", status: "active" },
+  ]);
+  expect(preview.after).toMatchObject({
+    physicalQuantity: "2.999999",
+    stockValue: "9.9999966667",
+    commitments: [
+      { orderItemId, lotId, quantity: "1.234569", status: "active" },
+    ],
+  });
+});
 
 test("direct order reserves FEFO across lots without consuming physical stock", async () => {
   const { product, item, table } = await offering();

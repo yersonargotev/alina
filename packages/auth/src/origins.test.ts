@@ -9,13 +9,13 @@ describe("getBetterAuthAllowedHosts", () => {
   it("adds local defaults and trims duplicates", () => {
     expect(
       getBetterAuthAllowedHosts(
-        " alinareposteria.vercel.app, *.vercel.app , alinareposteria.vercel.app "
+        " alina.example.workers.dev, *.alina.example , alina.example.workers.dev "
       )
     ).toEqual([
       "localhost",
       "127.0.0.1",
-      "alinareposteria.vercel.app",
-      "*.vercel.app",
+      "alina.example.workers.dev",
+      "*.alina.example",
     ]);
   });
 });
@@ -24,16 +24,16 @@ describe("getBetterAuthTrustedOrigins", () => {
   it("includes canonical and local origins without duplicates", () => {
     expect(
       getBetterAuthTrustedOrigins(
-        "https://alinareposteria.vercel.app",
-        "https://alinareposteria-git-main-yersons-projects-bc657f62.vercel.app,http://localhost:3001"
+        "https://alina.example.workers.dev",
+        "https://staging.alina.example.workers.dev,http://localhost:3001"
       )
     ).toEqual([
-      "https://alinareposteria.vercel.app",
+      "https://alina.example.workers.dev",
       "http://localhost:3000",
       "http://127.0.0.1:3000",
       "http://localhost:3001",
       "http://127.0.0.1:3001",
-      "https://alinareposteria-git-main-yersons-projects-bc657f62.vercel.app",
+      "https://staging.alina.example.workers.dev",
     ]);
   });
 });

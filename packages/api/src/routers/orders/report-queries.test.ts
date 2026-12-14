@@ -1,5 +1,9 @@
 import { describe, expect, it, mock } from "bun:test";
 
+mock.module("@alina/env/server", () => ({
+  env: { BETTER_AUTH_URL: "http://localhost:3001" },
+}));
+
 // Mock db before any imports that trigger @alina/db module evaluation
 mock.module("@alina/db", () => ({
   db: {},

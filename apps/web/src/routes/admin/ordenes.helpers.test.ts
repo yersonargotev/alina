@@ -113,8 +113,8 @@ describe("admin orders helpers", () => {
     registerAdminOrdersRealtimeSubscriptions(subscribe, onInvalidate);
 
     expect(subscribe).toHaveBeenCalledTimes(2);
-    expect(subscribe.mock.calls[0]?.[0]).toEqual({ table: "order" });
-    expect(subscribe.mock.calls[1]?.[0]).toEqual({ table: "order_item" });
+    expect(subscribe.mock.calls[0]?.[0]).toBe("order");
+    expect(subscribe.mock.calls[1]?.[0]).toBe("order_item");
 
     const firstCallback = subscribe.mock.calls[0]?.[1] as
       | (() => void)

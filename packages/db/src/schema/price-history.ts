@@ -1,9 +1,15 @@
-import { sql } from "drizzle-orm";
-import { index, integer, pgTable, text, timestamp } from "drizzle-orm/pg-core";
+import {
+  index,
+  integer,
+  sqliteTable,
+  text,
+  uniqueIndex,
+} from "drizzle-orm/sqlite-core";
 
+import { nowMs, sequence, timestamp } from "./columns";
 import { product } from "./pos";
 
-export const priceHistory = pgTable(
+export const priceHistory = sqliteTable(
   "price_history",
   {
     id: text("id")
@@ -19,17 +25,15 @@ export const priceHistory = pgTable(
     currency: text("currency").notNull().default("USD"),
     actorId: text("actor_id"),
     reason: text("reason"),
-    effectiveAt: timestamp("effective_at", { withTimezone: true })
-      .notNull()
-      .default(sql`clock_timestamp()`),
-    recordedAt: timestamp("recorded_at", { withTimezone: true })
-      .notNull()
-      .default(sql`clock_timestamp()`),
+    effectiveAt: timestamp("effective_at").notNull().default(nowMs),
+    recordedAt: timestamp("recorded_at").notNull().default(nowMs),
+    sequence: sequence(),
   },
   (table) => [
+    uniqueIndex("price_history_sequence_uidx").on(table.sequence),
     index("price_history_product_recorded_idx").on(
       table.productId,
       table.recordedAt
     ),
   ]
-).enableRLS();
+);

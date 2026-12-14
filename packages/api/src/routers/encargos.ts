@@ -61,14 +61,17 @@ export const encargosRouter = router({
     .input(z.object({ id: z.uuid() }))
     .query(async ({ input }) => await projectEncargo(input.id)),
   confirm: encargoProcedure
+    .meta({ changes: ["order", "order_item"] })
     .input(encargoConfirmInput)
     .mutation(
-      async ({ input, ctx }) => await confirmEncargo(input, ctx.session.user.id)
+      async ({ input, ctx }) =>
+        await confirmEncargo(input, ctx.session.user.id, ctx.events)
     ),
   quoteRevision: cajaProcedure
     .input(encargoQuoteInput)
     .query(async ({ input }) => await quoteEncargoRevision(input)),
   revise: cajaProcedure
+    .meta({ changes: ["order", "order_item"] })
     .input(encargoReviseInput)
     .mutation(
       async ({ input, ctx }) => await reviseEncargo(input, ctx.session.user.id)
@@ -81,16 +84,18 @@ export const encargosRouter = router({
       )
     ),
   cancelUnprepared: adminProcedure
+    .meta({ changes: ["order", "order_item"] })
     .input(encargoCancelUnpreparedInput)
     .mutation(
       async ({ input, ctx }) =>
-        await cancelUnpreparedEncargo(input, ctx.session.user.id)
+        await cancelUnpreparedEncargo(input, ctx.session.user.id, ctx.events)
     ),
   cancelPrepared: adminProcedure
+    .meta({ changes: ["order", "order_item"] })
     .input(encargoCancelPreparedInput)
     .mutation(
       async ({ input, ctx }) =>
-        await cancelPreparedEncargo(input, ctx.session.user.id)
+        await cancelPreparedEncargo(input, ctx.session.user.id, ctx.events)
     ),
   authorizeRefund: adminProcedure
     .input(encargoAuthorizeRefundInput)
@@ -106,30 +111,35 @@ export const encargosRouter = router({
       )
     ),
   schedule: cocinaProcedure
+    .meta({ changes: ["order_item"] })
     .input(encargoScheduleInput)
     .mutation(
       async ({ input, ctx }) =>
         await scheduleEncargo(input, ctx.session.user.id)
     ),
   revalidate: cocinaProcedure
+    .meta({ changes: ["order_item"] })
     .input(encargoRevalidateInput)
     .mutation(
       async ({ input, ctx }) =>
         await revalidateEncargo(input, ctx.session.user.id)
     ),
   startPreparation: cocinaProcedure
+    .meta({ changes: ["order_item"] })
     .input(encargoStartPreparationInput)
     .mutation(
       async ({ input, ctx }) =>
         await startEncargoPreparation(input, ctx.session.user.id)
     ),
   completePreparation: cocinaProcedure
+    .meta({ changes: ["order_item"] })
     .input(encargoCompletePreparationInput)
     .mutation(
       async ({ input, ctx }) =>
         await completeEncargoPreparation(input, ctx.session.user.id)
     ),
   recordProduction: cocinaProcedure
+    .meta({ changes: ["order_item"] })
     .input(encargoRecordProductionInput)
     .mutation(
       async ({ input, ctx }) =>
@@ -142,9 +152,10 @@ export const encargosRouter = router({
         await dispatchEncargo(input, ctx.session.user.id)
     ),
   completeHandover: meseraProcedure
+    .meta({ changes: ["order", "order_item"] })
     .input(encargoCompleteHandoverInput)
     .mutation(
       async ({ input, ctx }) =>
-        await completeEncargoHandover(input, ctx.session.user.id)
+        await completeEncargoHandover(input, ctx.session.user.id, ctx.events)
     ),
 });

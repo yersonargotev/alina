@@ -1,4 +1,4 @@
-import { useRealtimeTable } from "@alina/realtime";
+import { useRealtimeTopic } from "@alina/realtime";
 import { Button } from "@alina/ui/components/button";
 import { Label } from "@alina/ui/components/label";
 import {
@@ -31,12 +31,12 @@ import { useState } from "react";
 import { toast } from "sonner";
 
 import { NotificationBell } from "@/components/notification-bell";
-import { NotificationProvider } from "@/components/notification-provider";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { authClient } from "@/lib/auth-client";
 import { createRoleGuard } from "@/lib/role-guard";
 import { getPrivatePageHead } from "@/lib/seo";
 import { useTRPC } from "@/utils/trpc";
+import { useLiveSession } from "@/utils/use-live-session";
 
 export const Route = createFileRoute("/caja")({
   head: () => getPrivatePageHead("Caja", "/caja"),
@@ -70,6 +70,7 @@ function handleLogout() {
 
 function CajaLayout() {
   const { session } = Route.useRouteContext();
+  useLiveSession({ role: "caja", userId: session.user.id });
   const trpc = useTRPC();
   const queryClient = useQueryClient();
   const [sheetOpen, setSheetOpen] = useState(false);
@@ -86,7 +87,7 @@ function CajaLayout() {
     key: "caja_can_manage_orders",
   });
 
-  useRealtimeTable({ table: "store_settings" }, () => {
+  useRealtimeTopic("store_settings", () => {
     queryClient.invalidateQueries({
       queryKey: settingsQueryKey,
     });
@@ -142,8 +143,6 @@ function CajaLayout() {
 
   return (
     <div className="flex h-full flex-col">
-      <NotificationProvider userId={session.user.id} userRole="caja" />
-
       <nav className="flex items-center justify-between border-b px-3 py-2 md:px-4">
         {/* Mobile nav */}
         <div className="flex items-center gap-2 md:hidden">

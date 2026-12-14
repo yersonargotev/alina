@@ -1,5 +1,9 @@
 import { describe, expect, it, mock } from "bun:test";
 
+mock.module("@alina/env/server", () => ({
+  env: { BETTER_AUTH_URL: "http://localhost:3001" },
+}));
+
 // Mock @alina/db and @alina/db/schema BEFORE importing the router.
 // This file runs in the same bun process as notification-service.test.ts,
 // which registers its own mock — we override it here to include expiresAt.

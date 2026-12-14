@@ -12,10 +12,10 @@ import {
   stockMovement,
   stockReservation,
 } from "@alina/db/schema";
+import { businessDate } from "@alina/db/store-time";
 import { TRPCError } from "@trpc/server";
-import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 
-import { businessDate } from "./balance";
 import {
   Exact,
   quantityString,
@@ -36,11 +36,7 @@ function conflict(message: string): never {
 }
 
 export async function lockOrder(tx: InventoryTransaction, id: string) {
-  const [found] = await tx
-    .select()
-    .from(order)
-    .where(eq(order.id, id))
-    .for("update");
+  const [found] = await tx.select().from(order).where(eq(order.id, id));
   if (!found) {
     throw new TRPCError({ code: "NOT_FOUND", message: "Orden no encontrada" });
   }
@@ -52,8 +48,7 @@ export async function lockProducts(tx: InventoryTransaction, ids: string[]) {
     .select()
     .from(product)
     .where(inArray(product.id, [...new Set(ids)].toSorted()))
-    .orderBy(asc(product.id))
-    .for("update");
+    .orderBy(asc(product.id));
 }
 
 export interface ReservableOrderLine {
@@ -552,10 +547,19 @@ async function consumeAllocation(
     actorId,
   });
   if (reservation.lotId) {
+    const [lot] = await tx
+      .select({ remainingQuantity: stockLot.remainingQuantity })
+      .from(stockLot)
+      .where(eq(stockLot.id, reservation.lotId));
+    if (!lot) {
+      conflict("Stock elegible insuficiente para entregar");
+    }
     await tx
       .update(stockLot)
       .set({
-        remainingQuantity: sql`${stockLot.remainingQuantity} - ${reservation.quantity}`,
+        remainingQuantity: quantityString(
+          new Exact(lot.remainingQuantity).sub(reservation.quantity)
+        ),
       })
       .where(eq(stockLot.id, reservation.lotId));
   }

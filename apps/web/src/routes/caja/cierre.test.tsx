@@ -87,7 +87,7 @@ beforeEach(async () => {
   setQueryData(HISTORY_KEY, []);
 
   mock.module("@alina/realtime", () => ({
-    useRealtimeTable: noop,
+    useRealtimeTopic: noop,
   }));
 
   mock.module("sonner", () => ({

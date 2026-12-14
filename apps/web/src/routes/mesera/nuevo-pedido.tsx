@@ -1,4 +1,4 @@
-import { useRealtimeTable } from "@alina/realtime";
+import { useRealtimeTopic } from "@alina/realtime";
 import { Button } from "@alina/ui/components/button";
 import {
   Card,
@@ -85,7 +85,7 @@ function NuevoPedido() {
   );
 
   // Realtime: refresh products availability
-  useRealtimeTable({ table: "product" }, () => {
+  useRealtimeTopic("product", () => {
     queryClient.invalidateQueries({
       queryKey: trpc.products.list.queryKey(),
     });

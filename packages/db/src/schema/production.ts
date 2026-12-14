@@ -1,27 +1,31 @@
 import { sql } from "drizzle-orm";
 import {
+  check,
   index,
-  jsonb,
-  numeric,
-  pgTable,
+  sqliteTable,
   text,
-  timestamp,
   uniqueIndex,
-} from "drizzle-orm/pg-core";
+} from "drizzle-orm/sqlite-core";
 
+import {
+  exactNumber,
+  json,
+  money,
+  nowMs,
+  quantity,
+  sequence,
+  timestamp,
+} from "./columns";
 import { stockItem, stockLot, stockReservation } from "./inventory";
 import { orderItem } from "./orders";
 import { product } from "./pos";
 import { recipeRevision } from "./recipes";
 import type { RecipeUnitFactor } from "./recipes";
 
-const quantity = (name: string) => numeric(name, { precision: 20, scale: 6 });
-const money = (name: string) => numeric(name, { precision: 28, scale: 10 });
-
 export type ProductionStatus = "in_progress" | "completed";
 export type ProductionValuationStatus = "complete" | "incomplete";
 
-export const production = pgTable(
+export const production = sqliteTable(
   "production",
   {
     id: text("id").primaryKey(),
@@ -35,7 +39,7 @@ export const production = pgTable(
       .notNull()
       .references(() => stockItem.id),
     compatibilityIdentity: text("compatibility_identity").notNull(),
-    modifierIds: jsonb("modifier_ids").$type<string[]>().notNull(),
+    modifierIds: json("modifier_ids").$type<string[]>().notNull(),
     quantity: quantity("quantity").notNull(),
     theoreticalOutput: quantity("theoretical_output").notNull(),
     status: text("status").$type<ProductionStatus>().notNull(),
@@ -50,16 +54,16 @@ export const production = pgTable(
       .$type<ProductionValuationStatus>()
       .notNull(),
     actorId: text("actor_id").notNull(),
-    recordedAt: timestamp("recorded_at", { withTimezone: true })
-      .notNull()
-      .default(sql`clock_timestamp()`),
-    completedAt: timestamp("completed_at", { withTimezone: true }),
+    recordedAt: timestamp("recorded_at").notNull().default(nowMs),
+    completedAt: timestamp("completed_at"),
     completedBy: text("completed_by"),
     assignedOrderItemId: text("assigned_order_item_id").references(
       () => orderItem.id
     ),
+    sequence: sequence(),
   },
   (table) => [
+    uniqueIndex("production_sequence_uidx").on(table.sequence),
     index("production_product_idx").on(table.productId),
     index("production_status_idx").on(table.status),
     index("production_assigned_order_item_idx").on(table.assignedOrderItemId),
@@ -69,10 +73,23 @@ export const production = pgTable(
     uniqueIndex("production_assigned_order_item_uidx")
       .on(table.assignedOrderItemId)
       .where(sql`${table.assignedOrderItemId} is not null`),
+    check("production_quantity_check", sql`${exactNumber(table.quantity)} > 0`),
+    check(
+      "production_theoretical_output_check",
+      sql`${exactNumber(table.theoreticalOutput)} > 0`
+    ),
+    check(
+      "production_status_check",
+      sql`${table.status} in ('in_progress', 'completed')`
+    ),
+    check(
+      "production_valuation_status_check",
+      sql`${table.valuationStatus} in ('complete', 'incomplete')`
+    ),
   ]
-).enableRLS();
+);
 
-export const orderItemRecipe = pgTable("order_item_recipe", {
+export const orderItemRecipe = sqliteTable("order_item_recipe", {
   orderItemId: text("order_item_id")
     .primaryKey()
     .references(() => orderItem.id),
@@ -80,9 +97,9 @@ export const orderItemRecipe = pgTable("order_item_recipe", {
     .notNull()
     .references(() => recipeRevision.id),
   compatibilityIdentity: text("compatibility_identity").notNull(),
-}).enableRLS();
+});
 
-export const productionInput = pgTable(
+export const productionInput = sqliteTable(
   "production_input",
   {
     id: text("id")
@@ -99,16 +116,20 @@ export const productionInput = pgTable(
     role: text("role").notNull(),
     unitCost: money("unit_cost"),
     value: money("value"),
-    unitFactor: jsonb("unit_factor").$type<RecipeUnitFactor | null>(),
+    unitFactor: json("unit_factor").$type<RecipeUnitFactor | null>(),
     reservationId: text("reservation_id").references(() => stockReservation.id),
   },
   (table) => [
     index("production_input_production_idx").on(table.productionId),
     index("production_input_item_idx").on(table.itemId),
+    check(
+      "production_input_quantity_check",
+      sql`${exactNumber(table.quantity)} > 0`
+    ),
   ]
-).enableRLS();
+);
 
-export const productionOutput = pgTable(
+export const productionOutput = sqliteTable(
   "production_output",
   {
     id: text("id")
@@ -125,10 +146,14 @@ export const productionOutput = pgTable(
     unitCost: money("unit_cost"),
     value: money("value"),
     compatibilityIdentity: text("compatibility_identity").notNull(),
-    sourceLotIds: jsonb("source_lot_ids").$type<string[]>().notNull(),
+    sourceLotIds: json("source_lot_ids").$type<string[]>().notNull(),
   },
   (table) => [
     index("production_output_production_idx").on(table.productionId),
     index("production_output_item_idx").on(table.itemId),
+    check(
+      "production_output_quantity_check",
+      sql`${exactNumber(table.quantity)} > 0`
+    ),
   ]
-).enableRLS();
+);

@@ -1,4 +1,4 @@
-import { useRealtimeTable } from "@alina/realtime";
+import { useRealtimeTopic } from "@alina/realtime";
 import { Button } from "@alina/ui/components/button";
 import {
   Card,
@@ -94,10 +94,10 @@ function CajaCierre() {
   const currentKey = trpc.cashShifts.getCurrent.queryKey();
   const historyKey = trpc.cashShifts.getHistory.queryKey({ limit: 20 });
 
-  useRealtimeTable({ table: "order" }, () => {
+  useRealtimeTopic("order", () => {
     queryClient.invalidateQueries({ queryKey: currentKey });
   });
-  useRealtimeTable({ table: "cash_shift" }, () => {
+  useRealtimeTopic("cash_shift", () => {
     queryClient.invalidateQueries({ queryKey: currentKey });
     queryClient.invalidateQueries({ queryKey: historyKey });
   });

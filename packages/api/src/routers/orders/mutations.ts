@@ -42,6 +42,7 @@ import {
   productionLotInput,
 } from "../../lib/inventory/validation";
 import { emitNotification } from "../../lib/notification-service";
+import type { EmitNotificationParams } from "../../lib/notification-service";
 import {
   canCancel,
   canEditOrder,
@@ -62,6 +63,17 @@ import {
   insertModifiersAndDecrementStock,
   validateModifiersAndComputePrices,
 } from "./helpers";
+
+/** Stores an order's notifications after its transaction committed; a failure is logged and never fails the order */
+const notifyAfterCommit = async (
+  params: EmitNotificationParams
+): Promise<void> => {
+  try {
+    await emitNotification(params);
+  } catch (error) {
+    console.error("Order notification failed", error);
+  }
+};
 
 /** Shared zod schema for order item input with optional modifiers */
 export const orderItemInput = z.object({
@@ -224,14 +236,23 @@ export const ordersMutations = {
           .insert(orderItem)
           .values(itemValues)
           .returning();
+        ctx.events.changed("order", "order_item");
+        ctx.events.order({
+          type: "order.created",
+          orderId: newOrder.id,
+          waitressId: newOrder.waitressId,
+        });
 
-        await insertModifiersAndDecrementStock(
+        const stockChanged = await insertModifiersAndDecrementStock(
           tx,
           input.items,
           orderItems,
           modifierMap,
           productMap
         );
+        if (stockChanged) {
+          ctx.events.changed("product");
+        }
 
         await reserveOrderItems(
           tx,
@@ -257,6 +278,7 @@ export const ordersMutations = {
             .update(order)
             .set({ status: derivedStatus })
             .where(eq(order.id, newOrder.id));
+          ctx.events.orderStatusChanged(newOrder.id, newOrder, derivedStatus);
         }
 
         await recordOrderOperation(tx, input.operationId, input, {
@@ -267,9 +289,9 @@ export const ordersMutations = {
         return { ...newOrder, status: derivedStatus, items: orderItems };
       });
 
-      // Fire-and-forget: notify cocina + admin about new order
+      // A failed notification never fails the order: notify cocina + admin about new order
       if (tableLabel) {
-        emitNotification({
+        await notifyAfterCommit({
           event: "order_created",
           orderId: result.id,
           actorUserId: ctx.session.user.id,
@@ -277,7 +299,7 @@ export const ordersMutations = {
             tableLabel,
             waitressId: ctx.session.user.id,
           },
-        }).catch(console.error);
+        });
       }
 
       return result;
@@ -368,14 +390,23 @@ export const ordersMutations = {
         });
 
         const items = await tx.insert(orderItem).values(itemValues).returning();
+        ctx.events.changed("order_item");
+        ctx.events.order({
+          type: "order.items_added",
+          orderId: input.orderId,
+          waitressId: locked.waitressId,
+        });
 
-        await insertModifiersAndDecrementStock(
+        const stockChanged = await insertModifiersAndDecrementStock(
           tx,
           input.items,
           items,
           modifierMap,
           productMap
         );
+        if (stockChanged) {
+          ctx.events.changed("product");
+        }
 
         await reserveOrderItems(
           tx,
@@ -406,19 +437,20 @@ export const ordersMutations = {
           .update(order)
           .set({ status: derivedStatus })
           .where(eq(order.id, input.orderId));
+        ctx.events.orderStatusChanged(input.orderId, locked, derivedStatus);
 
         await recordOrderOperation(tx, input.operationId, input, items);
         return items;
       });
 
-      // Fire-and-forget: notify cocina + admin about items added
+      // A failed notification never fails the order: notify cocina + admin about items added
       const orderWithTable = await db.query.order.findFirst({
         where: eq(order.id, input.orderId),
         with: { table: true },
       });
 
       if (orderWithTable) {
-        emitNotification({
+        await notifyAfterCommit({
           event: "items_added",
           orderId: input.orderId,
           actorUserId: ctx.session.user.id,
@@ -426,7 +458,7 @@ export const ordersMutations = {
             tableLabel: getTableLabel(orderWithTable.table),
             waitressId: orderWithTable.waitressId,
           },
-        }).catch(console.error);
+        });
       }
 
       return newItems;
@@ -572,6 +604,7 @@ export const ordersMutations = {
           .update(orderItem)
           .set({ removedAt: new Date() })
           .where(eq(orderItem.id, input.orderItemId));
+        ctx.events.changed("order_item");
 
         if (
           !mapping &&
@@ -588,6 +621,7 @@ export const ordersMutations = {
                 sql`${product.stockCount} IS NOT NULL`
               )
             );
+          ctx.events.changed("product");
         }
 
         const remainingItems = await tx.query.orderItem.findMany({
@@ -607,6 +641,7 @@ export const ordersMutations = {
           .update(order)
           .set({ status: derivedStatus })
           .where(eq(order.id, item.orderId));
+        ctx.events.orderStatusChanged(item.orderId, locked, derivedStatus);
       });
     }),
 
@@ -691,6 +726,7 @@ export const ordersMutations = {
           .set({ preparationStatus: input.status })
           .where(eq(orderItem.id, input.itemId))
           .returning();
+        ctx.events.changed("order_item");
 
         const allItems = await tx.query.orderItem.findMany({
           where: and(
@@ -710,6 +746,7 @@ export const ordersMutations = {
           .update(order)
           .set({ status: derivedStatus })
           .where(eq(order.id, item.orderId));
+        ctx.events.orderStatusChanged(item.orderId, locked, derivedStatus);
 
         return { ...updated, derivedStatus };
       });
@@ -730,7 +767,7 @@ export const ordersMutations = {
           }
 
           if (event) {
-            emitNotification({
+            await notifyAfterCommit({
               event,
               orderId,
               actorUserId: ctx.session.user.id,
@@ -738,7 +775,7 @@ export const ordersMutations = {
                 tableLabel: getTableLabel(orderWithTable.table),
                 waitressId,
               },
-            }).catch(console.error);
+            });
           }
         }
       }
@@ -823,6 +860,7 @@ export const ordersMutations = {
           .update(orderItem)
           .set({ deliveryStatus: "delivered" })
           .where(inArray(orderItem.id, deliverableIds));
+        ctx.events.changed("order_item");
 
         const allItems = await tx.query.orderItem.findMany({
           where: and(
@@ -847,17 +885,18 @@ export const ordersMutations = {
         if (!result) {
           throw new Error("Updated order missing");
         }
+        ctx.events.orderStatusChanged(input.orderId, locked, derivedStatus);
         await recordOrderOperation(tx, input.operationId, input, result);
         return result;
       });
 
       if (notificationContext) {
-        emitNotification({
+        await notifyAfterCommit({
           event: "order_delivered",
           orderId: input.orderId,
           actorUserId: ctx.session.user.id,
           orderContext: notificationContext,
-        }).catch(console.error);
+        });
       }
 
       return updated;
@@ -953,6 +992,7 @@ export const ordersMutations = {
           .update(orderItem)
           .set({ deliveryStatus: "delivered" })
           .where(inArray(orderItem.id, input.itemIds));
+        ctx.events.changed("order_item");
 
         const allItems = await tx.query.orderItem.findMany({
           where: and(
@@ -972,6 +1012,7 @@ export const ordersMutations = {
           .update(order)
           .set({ status: derivedStatus })
           .where(eq(order.id, input.orderId));
+        ctx.events.orderStatusChanged(input.orderId, locked, derivedStatus);
 
         const response = {
           items: allItems.filter((item) => input.itemIds.includes(item.id)),
@@ -990,12 +1031,12 @@ export const ordersMutations = {
           result.derivedStatus === "delivered"
             ? "order_delivered"
             : "order_partially_delivered";
-        emitNotification({
+        await notifyAfterCommit({
           event,
           orderId: input.orderId,
           actorUserId: ctx.session.user.id,
           orderContext: notificationContext,
-        }).catch(console.error);
+        });
       }
 
       return result.items.filter((i) => input.itemIds.includes(i.id));
@@ -1083,6 +1124,7 @@ export const ordersMutations = {
           .update(orderItem)
           .set({ deliveryStatus: "pending" })
           .where(inArray(orderItem.id, input.itemIds));
+        ctx.events.changed("order_item");
 
         const allItems = await tx.query.orderItem.findMany({
           where: and(
@@ -1102,6 +1144,7 @@ export const ordersMutations = {
           .update(order)
           .set({ status: derivedStatus })
           .where(eq(order.id, input.orderId));
+        ctx.events.orderStatusChanged(input.orderId, locked, derivedStatus);
 
         return allItems;
       });
@@ -1176,18 +1219,19 @@ export const ordersMutations = {
           })
           .where(eq(order.id, input.orderId))
           .returning();
+        ctx.events.orderStatusChanged(input.orderId, locked, "paid");
 
         return result;
       });
 
-      // Fire-and-forget: notify mesera + admin about payment
+      // A failed notification never fails the order: notify mesera + admin about payment
       const orderWithTable = await db.query.order.findFirst({
         where: eq(order.id, input.orderId),
         with: { table: true },
       });
 
       if (orderWithTable) {
-        emitNotification({
+        await notifyAfterCommit({
           event: "order_paid",
           orderId: input.orderId,
           actorUserId: ctx.session.user.id,
@@ -1195,7 +1239,7 @@ export const ordersMutations = {
             tableLabel: getTableLabel(orderWithTable.table),
             waitressId: orderWithTable.waitressId,
           },
-        }).catch(console.error);
+        });
       }
 
       return updated;
@@ -1294,11 +1338,12 @@ export const ordersMutations = {
           .set({ status: "cancelled" })
           .where(eq(order.id, input.orderId))
           .returning();
+        ctx.events.orderStatusChanged(input.orderId, locked, "cancelled");
         return result;
       });
 
-      // Fire-and-forget: notify cocina + admin about cancellation
-      emitNotification({
+      // A failed notification never fails the order: notify cocina + admin about cancellation
+      await notifyAfterCommit({
         event: "order_cancelled",
         orderId: input.orderId,
         actorUserId: ctx.session.user.id,
@@ -1306,7 +1351,7 @@ export const ordersMutations = {
           tableLabel: getTableLabel(existingOrder.table),
           waitressId: existingOrder.waitressId,
         },
-      }).catch(console.error);
+      });
 
       return updated;
     }),

@@ -2,11 +2,13 @@
  * DB helpers for E2E tests.
  *
  * These helpers run server-side (Node context) from Playwright test hooks.
- * Depends on DATABASE_URL being available via apps/web/.env.
+ * Depends on TURSO_DATABASE_URL being available via apps/web/.env.
  */
 
 import { db } from "@alina/db";
+import { clearOrders } from "@alina/db/clear-orders";
 import {
+  cashShift,
   category,
   order,
   orderItem,
@@ -15,17 +17,15 @@ import {
   storeTable,
   user,
 } from "@alina/db/schema";
-import { and, eq, sql } from "drizzle-orm";
+import { and, count, eq } from "drizzle-orm";
 
 /**
- * Removes all orders and their children. CASCADE clears order_item and
- * order_item_modifier via FK onDelete rules.
+ * Removes all orders with every row that depends on them, then cash shifts.
  */
-export async function truncateTransactionalTables(): Promise<void> {
-  await db.execute(
-    sql`TRUNCATE TABLE "order_item_modifier", "order_item", "order", "cash_shift" RESTART IDENTITY CASCADE`
-  );
-}
+export const clearTransactionalTables = async (): Promise<void> => {
+  await clearOrders();
+  await db.delete(cashShift);
+};
 
 export interface CatalogHandles {
   categoryId: string;
@@ -85,6 +85,8 @@ export async function loadCatalog(): Promise<CatalogHandles> {
 
 interface SeedOrderOptions {
   deliveryStatus?: "pending" | "delivered";
+  /** Item notes, shown on the kitchen card; tells the order apart */
+  notes?: string;
   preparationStatus?: "pending" | "preparing" | "ready";
   status: "pending" | "in_progress" | "ready" | "delivered";
 }
@@ -126,6 +128,7 @@ export async function seedOrder(
       quantity: 1,
       unitPrice: catalog.productPrice,
       productName: catalog.productName,
+      notes: opts.notes,
       fulfillmentMode: "kitchen_required",
       preparationStatus: opts.preparationStatus ?? "pending",
       deliveryStatus: opts.deliveryStatus ?? "pending",
@@ -181,7 +184,7 @@ export async function countItemsWithStatus(
   status: "pending" | "preparing" | "ready"
 ): Promise<number> {
   const [row] = await db
-    .select({ count: sql<number>`count(*)::int` })
+    .select({ count: count() })
     .from(orderItem)
     .where(
       and(

@@ -11,10 +11,11 @@
  * their orders via FK cleanup) so password and role are guaranteed fresh.
  *
  * Environment:
- *   Reads DATABASE_URL from apps/web/.env via dotenv.
+ *   Reads TURSO_DATABASE_URL (and TURSO_AUTH_TOKEN) from apps/web/.env via
+ *   dotenv; variables already set in the environment win.
  *
- * WARNING: Destructive. Do NOT run in production — it truncates the `order`
- * table to allow user deletion.
+ * WARNING: Destructive. Do NOT run in production — it deletes every order
+ * and the rows that depend on it to allow user deletion.
  */
 
 import dotenv from "dotenv";
@@ -36,19 +37,18 @@ async function main() {
   const { auth } = await import("../../auth/src/index");
   const { db } = await import("../src/index");
   const { user } = await import("../src/schema/auth");
-  const { inArray, sql } = await import("drizzle-orm");
+  const { clearOrders } = await import("../src/clear-orders");
+  const { inArray } = await import("drizzle-orm");
 
   const emails = TEST_USERS.map((u) => u.email);
 
   // Clean up orders first — `order.waitress_id` / `cashier_id` block user deletion.
-  await db.execute(
-    sql`TRUNCATE TABLE "order_item_modifier", "order_item", "order" RESTART IDENTITY CASCADE`
-  );
-  console.log("✓ Truncated order tables");
+  await clearOrders();
+  console.log("✓ Cleared order tables");
 
   // Delete existing test users (cascade clears session + account).
   const deleted = await db.delete(user).where(inArray(user.email, emails));
-  console.log(`✓ Removed ${deleted.rowCount ?? 0} existing test users`);
+  console.log(`✓ Removed ${deleted.rowsAffected} existing test users`);
 
   for (const testUser of TEST_USERS) {
     await auth.api.createUser({

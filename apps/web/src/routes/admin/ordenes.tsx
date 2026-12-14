@@ -1,4 +1,4 @@
-import { useRealtimeTable } from "@alina/realtime";
+import { useRealtimeTopic } from "@alina/realtime";
 import { Button } from "@alina/ui/components/button";
 import {
   Card,
@@ -55,7 +55,7 @@ const GROUP_HEADER_STYLES: Record<AdminOrderGroup["status"], string> = {
 };
 
 export function useAdminOrdersRealtimeSync(onInvalidate: () => void) {
-  registerAdminOrdersRealtimeSubscriptions(useRealtimeTable, onInvalidate);
+  registerAdminOrdersRealtimeSubscriptions(useRealtimeTopic, onInvalidate);
 }
 
 interface AdminOrdersViewProps {
@@ -292,7 +292,7 @@ function AdminOrdersPage() {
 
   useAdminOrdersRealtimeSync(invalidateActiveOrders);
 
-  useRealtimeTable({ table: "store_settings" }, () => {
+  useRealtimeTopic("store_settings", () => {
     queryClient.invalidateQueries({
       queryKey: settingsQueryKey,
     });

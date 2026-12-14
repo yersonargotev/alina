@@ -64,16 +64,15 @@ beforeEach(async () => {
   setQueryData(SUMMARY_KEY, { totalSales: 0 });
 
   mock.module("@alina/realtime", () => ({
-    useRealtimeTable: noop,
+    useRealtimeTopic: noop,
   }));
 
   mock.module("@/components/notification-bell", () => ({
     NotificationBell: () => <div>Bell</div>,
   }));
 
-  mock.module("@/components/notification-provider", () => ({
-    NotificationProvider: ({ children }: { children?: React.ReactNode }) =>
-      children,
+  mock.module("@/utils/use-live-session", () => ({
+    useLiveSession: noop,
   }));
 
   mock.module("@/components/theme-toggle", () => ({

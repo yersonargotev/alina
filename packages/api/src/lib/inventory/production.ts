@@ -14,10 +14,10 @@ import {
   stockReservation,
 } from "@alina/db/schema";
 import type { RecipeUnitFactor } from "@alina/db/schema";
+import { businessDate } from "@alina/db/store-time";
 import { TRPCError } from "@trpc/server";
-import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray } from "drizzle-orm";
 
-import { businessDate } from "./balance";
 import {
   costString,
   Exact,
@@ -36,7 +36,7 @@ import { allocateProductionValue } from "./production-value";
 import { loadRevisionDemand, offeringPolicy } from "./recipes";
 import { repairCommitments } from "./reservations";
 import { lockStockItem, priceRemoval } from "./stock-item";
-import type { InventoryTransaction } from "./stock-item";
+import type { InventoryReader, InventoryTransaction } from "./stock-item";
 import { invalid } from "./validation";
 import type {
   CompletedProductionInput,
@@ -104,11 +104,7 @@ async function lockLot(
   lotId: string,
   itemId: string
 ) {
-  const [lot] = await tx
-    .select()
-    .from(stockLot)
-    .where(eq(stockLot.id, lotId))
-    .for("update");
+  const [lot] = await tx.select().from(stockLot).where(eq(stockLot.id, lotId));
   if (!lot || lot.itemId !== itemId) {
     invalid("Lote incompatible con el artículo");
   }
@@ -130,8 +126,7 @@ async function resolveRecipe(
   const [offering] = await tx
     .select()
     .from(product)
-    .where(eq(product.id, input.productId))
-    .for("update");
+    .where(eq(product.id, input.productId));
   if (!offering) {
     throw new TRPCError({
       code: "NOT_FOUND",
@@ -345,8 +340,7 @@ async function planInputTakes(
       .select()
       .from(stockLot)
       .where(eq(stockLot.itemId, item.id))
-      .orderBy(asc(stockLot.expiryDate), asc(stockLot.id))
-      .for("update");
+      .orderBy(asc(stockLot.expiryDate), asc(stockLot.id));
     takes.push(
       ...takesFromLots(
         item,
@@ -679,7 +673,7 @@ function withCosts(
 }
 
 async function projectProduction(
-  tx: InventoryTransaction,
+  tx: InventoryReader,
   id: string,
   includeCosts: boolean
 ): Promise<ProductionProjection> {
@@ -978,8 +972,7 @@ export async function startProductionOn(
     const [assigned] = await tx
       .select()
       .from(production)
-      .where(eq(production.assignedOrderItemId, input.assignedOrderItemId))
-      .for("update");
+      .where(eq(production.assignedOrderItemId, input.assignedOrderItemId));
     if (assigned) {
       return assigned.id;
     }
@@ -1006,8 +999,7 @@ export async function completeProductionOn(
   const [existing] = await tx
     .select()
     .from(production)
-    .where(eq(production.id, input.productionId))
-    .for("update");
+    .where(eq(production.id, input.productionId));
   if (!existing) {
     throw new TRPCError({
       code: "NOT_FOUND",
@@ -1033,9 +1025,6 @@ export async function startProduction(
   includeCosts: boolean
 ) {
   return await db.transaction(async (tx) => {
-    await tx.execute(
-      sql`SELECT pg_advisory_xact_lock(hashtextextended(${input.operationId}, 0))`
-    );
     const id = await startProductionOn(tx, input, actorId);
     return await projectProduction(tx, id, includeCosts);
   });
@@ -1047,9 +1036,6 @@ export async function completeProduction(
   includeCosts: boolean
 ) {
   return await db.transaction(async (tx) => {
-    await tx.execute(
-      sql`SELECT pg_advisory_xact_lock(hashtextextended(${input.operationId}, 0))`
-    );
     const id = await completeProductionOn(tx, input, actorId);
     return await projectProduction(tx, id, includeCosts);
   });
@@ -1061,14 +1047,10 @@ export async function recordCompletedProduction(
   includeCosts: boolean
 ) {
   return await db.transaction(async (tx) => {
-    await tx.execute(
-      sql`SELECT pg_advisory_xact_lock(hashtextextended(${input.operationId}, 0))`
-    );
     const [existing] = await tx
       .select()
       .from(production)
-      .where(eq(production.id, input.operationId))
-      .for("update");
+      .where(eq(production.id, input.operationId));
     if (existing) {
       if (
         existing.startPayload !== JSON.stringify(input) ||
@@ -1095,8 +1077,7 @@ export async function recordCompletedProduction(
     const [created] = await tx
       .select()
       .from(production)
-      .where(eq(production.id, input.operationId))
-      .for("update");
+      .where(eq(production.id, input.operationId));
     if (!created) {
       throw new Error("Production insert returned no row");
     }
@@ -1123,25 +1104,17 @@ export async function recordCompletedProduction(
 }
 
 export async function productionDetail(id: string, includeCosts: boolean) {
-  return await db.transaction(
-    async (tx) => await projectProduction(tx, id, includeCosts),
-    { isolationLevel: "repeatable read", accessMode: "read only" }
-  );
+  return await projectProduction(db, id, includeCosts);
 }
 
 export async function listProductions(includeCosts: boolean) {
-  return await db.transaction(
-    async (tx) => {
-      const rows = await tx
-        .select({ id: production.id })
-        .from(production)
-        .orderBy(desc(production.recordedAt), desc(production.id));
-      const projections: ProductionProjection[] = [];
-      for (const row of rows) {
-        projections.push(await projectProduction(tx, row.id, includeCosts));
-      }
-      return projections;
-    },
-    { isolationLevel: "repeatable read", accessMode: "read only" }
-  );
+  const rows = await db
+    .select({ id: production.id })
+    .from(production)
+    .orderBy(desc(production.recordedAt), desc(production.sequence));
+  const projections: ProductionProjection[] = [];
+  for (const row of rows) {
+    projections.push(await projectProduction(db, row.id, includeCosts));
+  }
+  return projections;
 }

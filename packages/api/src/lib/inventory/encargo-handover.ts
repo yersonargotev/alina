@@ -9,6 +9,7 @@ import { TRPCError } from "@trpc/server";
 import { and, eq, inArray, isNull } from "drizzle-orm";
 
 import { deriveOrderStatus } from "../order-state-machine";
+import type { EventRecorder } from "../realtime-events";
 import {
   assertRevisionCurrent,
   encargoSnapshot,
@@ -48,8 +49,8 @@ async function replayOrLock(
     return { snapshot: encargoSnapshot.parse(retry), row: null };
   }
   const row = await lockEncargo(tx, encargoId);
-  await lockOrder(tx, row.orderId);
-  return { snapshot: null, row };
+  const locked = await lockOrder(tx, row.orderId);
+  return { snapshot: null, row, locked };
 }
 
 function outputItemIds(
@@ -141,9 +142,11 @@ async function repairAssignedStock(
 
 async function markCurrentLinesDelivered(
   tx: InventoryTransaction,
-  orderId: string,
-  orderItemIds: string[]
+  locked: typeof order.$inferSelect,
+  orderItemIds: string[],
+  realtime: EventRecorder
 ) {
+  const orderId = locked.id;
   if (orderItemIds.length) {
     await tx
       .update(orderItem)
@@ -163,6 +166,7 @@ async function markCurrentLinesDelivered(
     .update(order)
     .set({ status: derivedStatus, updatedAt: new Date() })
     .where(eq(order.id, orderId));
+  realtime.orderStatusChanged(orderId, locked, derivedStatus);
 }
 
 async function insertHandoverEvent(
@@ -268,7 +272,8 @@ export async function dispatchEncargo(
 async function completeEncargoHandoverTx(
   tx: InventoryTransaction,
   input: EncargoCompleteHandoverInput,
-  actorId: string
+  actorId: string,
+  realtime: EventRecorder
 ) {
   const replay = await replayOrLock(
     tx,
@@ -305,8 +310,9 @@ async function completeEncargoHandoverTx(
   await consumeEligibleReservations(tx, targets, actorId);
   await markCurrentLinesDelivered(
     tx,
-    row.orderId,
-    snapshot.agreement.lines.map((line) => line.orderItemId)
+    replay.locked,
+    snapshot.agreement.lines.map((line) => line.orderItemId),
+    realtime
   );
   await insertHandoverEvent(tx, {
     actorId,
@@ -337,13 +343,14 @@ async function completeEncargoHandoverTx(
 
 export async function completeEncargoHandover(
   input: EncargoCompleteHandoverInput,
-  actorId: string
+  actorId: string,
+  realtime: EventRecorder
 ) {
   const previous = await previousOrderOperation(input.operationId, input);
   if (previous) {
     return encargoSnapshot.parse(previous);
   }
   return await db.transaction(
-    async (tx) => await completeEncargoHandoverTx(tx, input, actorId)
+    async (tx) => await completeEncargoHandoverTx(tx, input, actorId, realtime)
   );
 }

@@ -51,6 +51,7 @@ export const notificationConfigRouter = router({
 
   /** Batch update config rows — admin only */
   upsertMany: adminProcedure
+    .meta({ changes: ["notification_config"] })
     .input(z.object({ configs: z.array(configBooleans).min(1) }))
     .mutation(async ({ input }) => {
       const results: (typeof notificationConfig.$inferSelect)[] = [];
@@ -80,11 +81,15 @@ export const notificationConfigRouter = router({
     }),
 
   /** Reset all config to defaults — admin only */
-  resetDefaults: adminProcedure.mutation(async () => {
-    await db.delete(notificationConfig);
+  resetDefaults: adminProcedure
+    .meta({ changes: ["notification_config"] })
+    .mutation(async () => {
+      // A batch runs atomically: the table is never left empty.
+      await db.batch([
+        db.delete(notificationConfig),
+        db.insert(notificationConfig).values(NOTIFICATION_CONFIG_DEFAULTS),
+      ]);
 
-    await db.insert(notificationConfig).values(NOTIFICATION_CONFIG_DEFAULTS);
-
-    return { success: true, rowCount: NOTIFICATION_CONFIG_DEFAULTS.length };
-  }),
+      return { success: true, rowCount: NOTIFICATION_CONFIG_DEFAULTS.length };
+    }),
 });

@@ -6,15 +6,18 @@ import {
   product,
   productStockMapping,
   stockItem,
+  stockLot,
+  stockReservation,
 } from "@alina/db/schema";
 import { priceHistory } from "@alina/db/schema/price-history";
+import { businessDate } from "@alina/db/store-time";
 import { TRPCError } from "@trpc/server";
 import { and, desc, eq } from "drizzle-orm";
 import type { SQL } from "drizzle-orm";
 import { z } from "zod";
 
 import { router } from "../index";
-import { stockBalances } from "../lib/inventory/balance";
+import { projectBalances } from "../lib/inventory/balance";
 import {
   cutoverIsFinalized,
   refuseLegacyStockWrite,
@@ -35,7 +38,7 @@ export const productsRouter = router({
           .select()
           .from(priceHistory)
           .where(eq(priceHistory.productId, input.productId))
-          .orderBy(desc(priceHistory.recordedAt), desc(priceHistory.id))
+          .orderBy(desc(priceHistory.recordedAt), desc(priceHistory.sequence))
     ),
   /** List products with optional filters */
   list: anyRoleProcedure
@@ -58,87 +61,95 @@ export const productsRouter = router({
         conditions.push(eq(product.isAvailable, true));
       }
 
-      return await db.transaction(
-        async (tx) => {
-          const products = await tx.query.product.findMany({
-            where: conditions.length > 0 ? and(...conditions) : undefined,
-            with: {
-              category: true,
-              modifierGroups: {
-                with: { modifiers: true },
-                orderBy: (mg, { asc }) => [asc(mg.sortOrder)],
-              },
+      // One batch reads the products, their stock mappings and the stock
+      // balances from a single snapshot, so available units match the
+      // catalog (ADR 0006: no read-only transactions).
+      const [products, mappings, items, lots, reservations] = await db.batch([
+        db.query.product.findMany({
+          where: conditions.length > 0 ? and(...conditions) : undefined,
+          with: {
+            category: true,
+            modifierGroups: {
+              with: { modifiers: true },
+              orderBy: (mg, { asc }) => [asc(mg.sortOrder)],
             },
-            orderBy: (p, { asc }) => [asc(p.sortOrder)],
-          });
-          const offerings = await projectOfferings(
-            tx,
-            products,
-            ctx.userRole === "admin"
-          );
-          const items = await tx.select().from(stockItem);
-          const mappedItemIds = new Set(
-            offerings.flatMap((offering) =>
-              offering.mapping ? [offering.mapping.itemId] : []
-            )
-          );
-          const balances = await stockBalances(
-            tx,
-            items.filter((item) => mappedItemIds.has(item.id)),
-            undefined,
-            false
-          );
-          const balancesByItem = new Map(
-            balances.map((balance) => [balance.id, balance])
-          );
-          return products.map((entry, index) => {
-            const offering = offerings[index];
-            if (!offering) {
-              throw new Error("Offering projection missing product");
-            }
-            if (
-              offering.inventoryPolicy === "direct_stock" &&
-              offering.mapping
-            ) {
-              const balance = balancesByItem.get(offering.mapping.itemId);
-              return {
-                ...entry,
-                inventoryPolicy: offering.inventoryPolicy,
-                recipeStatus: null,
-                recipe: null,
-                availableUnits:
-                  balance && !balance.archived
-                    ? new Exact(balance.availableQuantity)
-                        .div(offering.mapping.quantityPerUnit)
-                        .floor()
-                        .toFixed(0)
-                    : "0",
-                stockMapping: {
-                  itemId: offering.mapping.itemId,
-                  quantityPerUnit: offering.mapping.quantityPerUnit,
-                },
-              };
-            }
-            return {
-              ...entry,
-              inventoryPolicy: offering.inventoryPolicy,
-              recipeStatus: offering.recipeStatus,
-              recipe: offering.recipe,
-              availableUnits:
-                offering.inventoryPolicy === "recipe" &&
-                offering.recipeStatus !== "valid"
-                  ? "0"
-                  : null,
-              stockMapping: null,
-            };
-          });
-        },
-        { isolationLevel: "repeatable read", accessMode: "read only" }
+          },
+          orderBy: (p, { asc }) => [asc(p.sortOrder)],
+        }),
+        db.select().from(productStockMapping),
+        db.select().from(stockItem),
+        db.select().from(stockLot),
+        db
+          .select()
+          .from(stockReservation)
+          .where(eq(stockReservation.status, "active")),
+      ]);
+      // Recipe projections read the current recipes after the snapshot; they
+      // decide only a recipe product's status, never its stock balance.
+      const offerings = await projectOfferings(
+        db,
+        products,
+        mappings,
+        ctx.userRole === "admin"
       );
+      const mappedItemIds = new Set(
+        offerings.flatMap((offering) =>
+          offering.mapping ? [offering.mapping.itemId] : []
+        )
+      );
+      const balances = projectBalances(
+        items.filter((item) => mappedItemIds.has(item.id)),
+        lots,
+        reservations,
+        businessDate(),
+        false
+      );
+      const balancesByItem = new Map(
+        balances.map((balance) => [balance.id, balance])
+      );
+      return products.map((entry, index) => {
+        const offering = offerings[index];
+        if (!offering) {
+          throw new Error("Offering projection missing product");
+        }
+        if (offering.inventoryPolicy === "direct_stock" && offering.mapping) {
+          const balance = balancesByItem.get(offering.mapping.itemId);
+          return {
+            ...entry,
+            inventoryPolicy: offering.inventoryPolicy,
+            recipeStatus: null,
+            recipe: null,
+            availableUnits:
+              balance && !balance.archived
+                ? new Exact(balance.availableQuantity)
+                    .div(offering.mapping.quantityPerUnit)
+                    .floor()
+                    .toFixed(0)
+                : "0",
+            stockMapping: {
+              itemId: offering.mapping.itemId,
+              quantityPerUnit: offering.mapping.quantityPerUnit,
+            },
+          };
+        }
+        return {
+          ...entry,
+          inventoryPolicy: offering.inventoryPolicy,
+          recipeStatus: offering.recipeStatus,
+          recipe: offering.recipe,
+          availableUnits:
+            offering.inventoryPolicy === "recipe" &&
+            offering.recipeStatus !== "valid"
+              ? "0"
+              : null,
+          stockMapping: null,
+        };
+      });
     }),
 
   /** Create a product (admin only) */
   create: adminProcedure
+    .meta({ changes: ["product"] })
     .input(
       z.object({
         name: z.string().min(1).max(100),
@@ -200,6 +211,7 @@ export const productsRouter = router({
 
   /** Update a product (admin only) */
   update: adminProcedure
+    .meta({ changes: ["product"] })
     .input(
       z.object({
         id: z.string().uuid(),
@@ -221,8 +233,7 @@ export const productsRouter = router({
         const [existing] = await tx
           .select()
           .from(product)
-          .where(eq(product.id, id))
-          .for("update");
+          .where(eq(product.id, id));
 
         if (!existing) {
           throw new TRPCError({
@@ -266,30 +277,36 @@ export const productsRouter = router({
 
   /** Toggle product availability (admin only) */
   toggleAvailability: adminProcedure
+    .meta({ changes: ["product"] })
     .input(z.object({ id: z.string().uuid() }))
-    .mutation(async ({ input }) => {
-      const existing = await db.query.product.findFirst({
-        where: eq(product.id, input.id),
-      });
+    .mutation(
+      async ({ input }) =>
+        // Read and flip in one write transaction so toggles never get lost.
+        await db.transaction(async (tx) => {
+          const existing = await tx.query.product.findFirst({
+            where: eq(product.id, input.id),
+          });
 
-      if (!existing) {
-        throw new TRPCError({
-          code: "NOT_FOUND",
-          message: "Producto no encontrado",
-        });
-      }
+          if (!existing) {
+            throw new TRPCError({
+              code: "NOT_FOUND",
+              message: "Producto no encontrado",
+            });
+          }
 
-      const [updated] = await db
-        .update(product)
-        .set({ isAvailable: !existing.isAvailable })
-        .where(eq(product.id, input.id))
-        .returning();
+          const [updated] = await tx
+            .update(product)
+            .set({ isAvailable: !existing.isAvailable })
+            .where(eq(product.id, input.id))
+            .returning();
 
-      return updated;
-    }),
+          return updated;
+        })
+    ),
 
   /** Update product stock (admin only) */
   updateStock: adminProcedure
+    .meta({ changes: ["product"] })
     .input(
       z.object({
         id: z.string().uuid(),
@@ -303,8 +320,7 @@ export const productsRouter = router({
           const [existing] = await tx
             .select()
             .from(product)
-            .where(eq(product.id, input.id))
-            .for("update");
+            .where(eq(product.id, input.id));
           const [mapping] = await tx
             .select()
             .from(productStockMapping)
@@ -358,6 +374,7 @@ export const productsRouter = router({
 
   /** Create a modifier group (admin only) */
   createModifierGroup: adminProcedure
+    .meta({ changes: ["product"] })
     .input(
       z.object({
         productId: z.string().uuid(),
@@ -395,6 +412,7 @@ export const productsRouter = router({
 
   /** Update a modifier group (admin only) */
   updateModifierGroup: adminProcedure
+    .meta({ changes: ["product"] })
     .input(
       z.object({
         id: z.string().uuid(),
@@ -430,6 +448,7 @@ export const productsRouter = router({
 
   /** Delete a modifier group (admin only) — cascades to modifiers */
   deleteModifierGroup: adminProcedure
+    .meta({ changes: ["product"] })
     .input(z.object({ id: z.string().uuid() }))
     .mutation(async ({ input }) => {
       const existing = await db.query.modifierGroup.findFirst({
@@ -448,6 +467,7 @@ export const productsRouter = router({
 
   /** Create a modifier (admin only) */
   createModifier: adminProcedure
+    .meta({ changes: ["product"] })
     .input(
       z.object({
         groupId: z.string().uuid(),
@@ -500,6 +520,7 @@ export const productsRouter = router({
 
   /** Update a modifier (admin only) */
   updateModifier: adminProcedure
+    .meta({ changes: ["product"] })
     .input(
       z.object({
         id: z.string().uuid(),
@@ -516,8 +537,7 @@ export const productsRouter = router({
         const [existing] = await tx
           .select()
           .from(modifier)
-          .where(eq(modifier.id, id))
-          .for("update");
+          .where(eq(modifier.id, id));
 
         if (!existing) {
           throw new TRPCError({
@@ -561,6 +581,7 @@ export const productsRouter = router({
 
   /** Reorder modifier groups (admin only) */
   reorderModifierGroups: adminProcedure
+    .meta({ changes: ["product"] })
     .input(
       z.array(
         z.object({
@@ -582,6 +603,7 @@ export const productsRouter = router({
 
   /** Reorder modifiers (admin only) */
   reorderModifiers: adminProcedure
+    .meta({ changes: ["product"] })
     .input(
       z.array(
         z.object({
@@ -603,6 +625,7 @@ export const productsRouter = router({
 
   /** Delete a modifier (admin only) */
   deleteModifier: adminProcedure
+    .meta({ changes: ["product"] })
     .input(z.object({ id: z.string().uuid() }))
     .mutation(async ({ input }) => {
       const existing = await db.query.modifier.findFirst({

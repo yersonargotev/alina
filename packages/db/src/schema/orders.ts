@@ -1,16 +1,23 @@
-import { relations } from "drizzle-orm";
-import { index, integer, pgTable, text, timestamp } from "drizzle-orm/pg-core";
+import { relations, sql } from "drizzle-orm";
+import {
+  check,
+  index,
+  integer,
+  sqliteTable,
+  text,
+} from "drizzle-orm/sqlite-core";
 
 import { user } from "./auth";
+import { enumCheck, nowMs, timestamp } from "./columns";
 import {
-  deliveryStatusEnum,
-  fulfillmentModeEnum,
-  orderStatusEnum,
-  preparationStatusEnum,
+  deliveryStatuses,
+  fulfillmentModes,
+  orderStatuses,
+  preparationStatuses,
 } from "./enums";
 import { modifier, product, storeTable } from "./pos";
 
-export const order = pgTable(
+export const order = sqliteTable(
   "order",
   {
     id: text("id")
@@ -18,7 +25,9 @@ export const order = pgTable(
       .$defaultFn(() => crypto.randomUUID()),
     tableId: text("table_id").references(() => storeTable.id),
     kind: text("kind").$type<"table" | "encargo">().notNull().default("table"),
-    status: orderStatusEnum("status").default("pending").notNull(),
+    status: text("status", { enum: orderStatuses })
+      .default("pending")
+      .notNull(),
     waitressId: text("waitress_id")
       .notNull()
       .references(() => user.id),
@@ -27,9 +36,9 @@ export const order = pgTable(
     paidAt: timestamp("paid_at"),
     notes: text("notes"),
     totalAmount: integer("total_amount"),
-    createdAt: timestamp("created_at").defaultNow().notNull(),
+    createdAt: timestamp("created_at").default(nowMs).notNull(),
     updatedAt: timestamp("updated_at")
-      .defaultNow()
+      .default(nowMs)
       .$onUpdate(() => new Date())
       .notNull(),
   },
@@ -39,10 +48,16 @@ export const order = pgTable(
     index("order_kind_idx").on(table.kind),
     index("order_waitressId_idx").on(table.waitressId),
     index("order_createdAt_idx").on(table.createdAt),
+    check("order_kind_check", sql`${table.kind} in ('table', 'encargo')`),
+    enumCheck("order_status_check", table.status, orderStatuses),
+    check(
+      "order_kind_table_check",
+      sql`(${table.kind} = 'table' and ${table.tableId} is not null) or (${table.kind} = 'encargo' and ${table.tableId} is null)`
+    ),
   ]
 );
 
-export const orderItem = pgTable(
+export const orderItem = sqliteTable(
   "order_item",
   {
     id: text("id")
@@ -57,28 +72,45 @@ export const orderItem = pgTable(
     quantity: integer("quantity").notNull().default(1),
     unitPrice: integer("unit_price").notNull(),
     currency: text("currency").notNull().default("USD"),
-    removedAt: timestamp("removed_at", { withTimezone: true }),
+    removedAt: timestamp("removed_at"),
     productName: text("product_name"),
     productDescription: text("product_description"),
-    fulfillmentMode: fulfillmentModeEnum("fulfillment_mode")
+    fulfillmentMode: text("fulfillment_mode", { enum: fulfillmentModes })
       .default("kitchen_required")
       .notNull(),
-    preparationStatus: preparationStatusEnum("preparation_status")
+    preparationStatus: text("preparation_status", {
+      enum: preparationStatuses,
+    })
       .default("pending")
       .notNull(),
-    deliveryStatus: deliveryStatusEnum("delivery_status")
+    deliveryStatus: text("delivery_status", { enum: deliveryStatuses })
       .default("pending")
       .notNull(),
     notes: text("notes"),
-    createdAt: timestamp("created_at").defaultNow().notNull(),
+    createdAt: timestamp("created_at").default(nowMs).notNull(),
   },
   (table) => [
     index("orderItem_orderId_idx").on(table.orderId),
     index("orderItem_preparationStatus_idx").on(table.preparationStatus),
+    enumCheck(
+      "order_item_fulfillment_mode_check",
+      table.fulfillmentMode,
+      fulfillmentModes
+    ),
+    enumCheck(
+      "order_item_preparation_status_check",
+      table.preparationStatus,
+      preparationStatuses
+    ),
+    enumCheck(
+      "order_item_delivery_status_check",
+      table.deliveryStatus,
+      deliveryStatuses
+    ),
   ]
 );
 
-export const orderItemModifier = pgTable(
+export const orderItemModifier = sqliteTable(
   "order_item_modifier",
   {
     id: text("id")
@@ -92,7 +124,7 @@ export const orderItemModifier = pgTable(
     }),
     name: text("name").notNull(),
     priceDelta: integer("price_delta").notNull(),
-    createdAt: timestamp("created_at").defaultNow().notNull(),
+    createdAt: timestamp("created_at").default(nowMs).notNull(),
   },
   (table) => [index("orderItemModifier_orderItemId_idx").on(table.orderItemId)]
 );

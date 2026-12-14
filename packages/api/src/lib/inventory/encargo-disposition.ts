@@ -7,10 +7,10 @@ import {
   stockLot,
 } from "@alina/db/schema";
 import type { EncargoPreparedEffect } from "@alina/db/schema";
+import { businessDate } from "@alina/db/store-time";
 import { TRPCError } from "@trpc/server";
 import { eq } from "drizzle-orm";
 
-import { businessDate } from "./balance";
 import { Exact, quantityString } from "./decimal";
 import { lotEligibility } from "./eligibility";
 import type { EncargoSnapshot } from "./encargos";
@@ -347,8 +347,7 @@ async function applyAllocations(
   const [outputItem] = await tx
     .select()
     .from(stockItem)
-    .where(eq(stockItem.id, assigned.outputItemId))
-    .for("update");
+    .where(eq(stockItem.id, assigned.outputItemId));
   if (!outputItem) {
     throw new TRPCError({
       code: "NOT_FOUND",
@@ -458,8 +457,7 @@ export async function applyPreparedChanges(
     await tx
       .select({ id: stockItem.id })
       .from(stockItem)
-      .where(eq(stockItem.id, itemId))
-      .for("update");
+      .where(eq(stockItem.id, itemId));
   }
   let needsProduction = false;
   for (const [orderItemId, remaining] of remainingByItem) {

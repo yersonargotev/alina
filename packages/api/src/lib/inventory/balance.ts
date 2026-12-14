@@ -8,25 +8,17 @@ import {
   stockRemoval,
   stockReservation,
 } from "@alina/db/schema";
+import { businessDate } from "@alina/db/store-time";
 import { TRPCError } from "@trpc/server";
 import { and, asc, desc, eq, inArray } from "drizzle-orm";
 
 import { Exact, quantityString } from "./decimal";
 import { lotEligibility } from "./eligibility";
-import type { InventoryTransaction } from "./stock-item";
-
-export function businessDate(now = new Date()): string {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: "America/Bogota",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(now);
-}
+import type { InventoryReader } from "./stock-item";
 
 // Shared availability boundary. Future reservations subtract here, never from physical stock.
 export async function stockBalance(
-  tx: InventoryTransaction,
+  tx: InventoryReader,
   item: typeof stockItem.$inferSelect,
   asOf = businessDate(),
   includeCosts = true
@@ -38,30 +30,14 @@ export async function stockBalance(
   return balance;
 }
 
-export async function stockBalances(
-  tx: InventoryTransaction,
+// Groups lots and active reservations by item; rows of other items are ignored.
+export const projectBalances = (
   items: (typeof stockItem.$inferSelect)[],
-  asOf = businessDate(),
-  includeCosts = true
-) {
-  if (!items.length) {
-    return [];
-  }
-  const ids = items.map((item) => item.id);
-  const lots = await tx
-    .select()
-    .from(stockLot)
-    .where(inArray(stockLot.itemId, ids))
-    .orderBy(asc(stockLot.expiryDate), asc(stockLot.id));
-  const reservations = await tx
-    .select()
-    .from(stockReservation)
-    .where(
-      and(
-        inArray(stockReservation.itemId, ids),
-        eq(stockReservation.status, "active")
-      )
-    );
+  lots: (typeof stockLot.$inferSelect)[],
+  reservations: (typeof stockReservation.$inferSelect)[],
+  asOf: string,
+  includeCosts: boolean
+) => {
   const lotsByItem = new Map<string, (typeof stockLot.$inferSelect)[]>();
   const reservationsByItem = new Map<
     string,
@@ -86,6 +62,35 @@ export async function stockBalances(
       reservationsByItem.get(item.id) ?? []
     )
   );
+};
+
+const lotOrder = [asc(stockLot.expiryDate), asc(stockLot.id)];
+
+export async function stockBalances(
+  tx: InventoryReader,
+  items: (typeof stockItem.$inferSelect)[],
+  asOf = businessDate(),
+  includeCosts = true
+) {
+  if (!items.length) {
+    return [];
+  }
+  const ids = items.map((item) => item.id);
+  const lots = await tx
+    .select()
+    .from(stockLot)
+    .where(inArray(stockLot.itemId, ids))
+    .orderBy(...lotOrder);
+  const reservations = await tx
+    .select()
+    .from(stockReservation)
+    .where(
+      and(
+        inArray(stockReservation.itemId, ids),
+        eq(stockReservation.status, "active")
+      )
+    );
+  return projectBalances(items, lots, reservations, asOf, includeCosts);
 }
 
 function projectBalance(
@@ -158,40 +163,73 @@ function projectBalance(
       : null,
   };
 }
-async function readDetail(
-  tx: InventoryTransaction,
-  id: string,
-  includeCosts: boolean
-) {
-  const [item] = await tx.select().from(stockItem).where(eq(stockItem.id, id));
+// One batch reads the item, its lots, commitments and history from a single
+// snapshot, so balances, history and the correction version agree.
+export async function stockDetail(id: string, includeCosts = true) {
+  const [
+    [item],
+    lots,
+    reservations,
+    corrections,
+    receipts,
+    movements,
+    removals,
+  ] = await db.batch([
+    db.select().from(stockItem).where(eq(stockItem.id, id)),
+    db
+      .select()
+      .from(stockLot)
+      .where(eq(stockLot.itemId, id))
+      .orderBy(...lotOrder),
+    db
+      .select()
+      .from(stockReservation)
+      .where(
+        and(
+          eq(stockReservation.itemId, id),
+          eq(stockReservation.status, "active")
+        )
+      ),
+    db
+      .select()
+      .from(stockCorrection)
+      .where(eq(stockCorrection.itemId, id))
+      .orderBy(
+        desc(stockCorrection.recordedAt),
+        desc(stockCorrection.sequence)
+      ),
+    db
+      .select()
+      .from(stockReceipt)
+      .where(eq(stockReceipt.itemId, id))
+      .orderBy(desc(stockReceipt.recordedAt), desc(stockReceipt.sequence)),
+    db
+      .select()
+      .from(stockMovement)
+      .where(eq(stockMovement.itemId, id))
+      .orderBy(desc(stockMovement.recordedAt), desc(stockMovement.sequence)),
+    db
+      .select()
+      .from(stockRemoval)
+      .where(eq(stockRemoval.itemId, id))
+      .orderBy(desc(stockRemoval.recordedAt), desc(stockRemoval.sequence)),
+  ]);
   if (!item) {
     throw new TRPCError({
       code: "NOT_FOUND",
       message: "Artículo no encontrado",
     });
   }
-  const corrections = includeCosts
-    ? await tx
-        .select()
-        .from(stockCorrection)
-        .where(eq(stockCorrection.itemId, id))
-        .orderBy(desc(stockCorrection.recordedAt))
-    : [];
-  const receipts = await tx
-    .select()
-    .from(stockReceipt)
-    .where(eq(stockReceipt.itemId, id))
-    .orderBy(desc(stockReceipt.recordedAt));
-  const movements = await tx
-    .select()
-    .from(stockMovement)
-    .where(eq(stockMovement.itemId, id))
-    .orderBy(desc(stockMovement.recordedAt));
-  const removals = await tx
-    .select()
-    .from(stockRemoval)
-    .where(eq(stockRemoval.itemId, id))
-    .orderBy(desc(stockRemoval.recordedAt));
+  const [balance] = projectBalances(
+    [item],
+    lots,
+    reservations,
+    businessDate(),
+    includeCosts
+  );
+  if (!balance) {
+    throw new Error("Stock balance projection returned no item");
+  }
   const correctedByRemovalId = new Map<string, string>();
   for (const removal of removals) {
     if (removal.correctsRemovalId !== null) {
@@ -199,11 +237,11 @@ async function readDetail(
     }
   }
   return {
-    ...(await stockBalance(tx, item, businessDate(), includeCosts)),
+    ...balance,
     correctionVersion: includeCosts
       ? `${item.revision}:${businessDate()}`
       : null,
-    corrections: corrections.map(
+    corrections: (includeCosts ? corrections : []).map(
       ({ payload: _payload, ...correction }) => correction
     ),
     receipts: receipts.map(
@@ -282,23 +320,28 @@ async function readDetail(
   };
 }
 
-// A repeatable-read snapshot keeps item, lot, and operation projections mutually consistent.
-export async function stockDetail(id: string, includeCosts = true) {
-  return await db.transaction(
-    async (tx) => await readDetail(tx, id, includeCosts),
-    { isolationLevel: "repeatable read", accessMode: "read only" }
-  );
-}
+// One batch keeps items, lots and commitments mutually consistent.
 export async function stockList(includeArchived = false, includeCosts = true) {
-  return await db.transaction(
-    async (tx) => {
-      const items = await tx
-        .select()
-        .from(stockItem)
-        .where(includeArchived ? undefined : eq(stockItem.archived, false))
-        .orderBy(asc(stockItem.name), asc(stockItem.id));
-      return await stockBalances(tx, items, businessDate(), includeCosts);
-    },
-    { isolationLevel: "repeatable read", accessMode: "read only" }
+  const [items, lots, reservations] = await db.batch([
+    db
+      .select()
+      .from(stockItem)
+      .where(includeArchived ? undefined : eq(stockItem.archived, false))
+      .orderBy(asc(stockItem.name), asc(stockItem.id)),
+    db
+      .select()
+      .from(stockLot)
+      .orderBy(...lotOrder),
+    db
+      .select()
+      .from(stockReservation)
+      .where(eq(stockReservation.status, "active")),
+  ]);
+  return projectBalances(
+    items,
+    lots,
+    reservations,
+    businessDate(),
+    includeCosts
   );
 }

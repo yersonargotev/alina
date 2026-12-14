@@ -136,7 +136,7 @@ Most formatting and common issues are automatically fixed by Oxlint + Oxfmt. Run
 
 ### Test Credentials
 
-Run the seed first:
+For runs against the local database (`bun -F web test:e2e`, manual testing), run the seed first:
 
 ```bash
 bun -F @alina/db seed:users
@@ -154,7 +154,10 @@ This creates the following users with password `Alina.312`:
 ### Commands
 
 ```bash
-# Full E2E suite
+# Full E2E suite on a disposable database and port 3104 (what CI runs; seeds its own users)
+bun packages/api/integration/run.ts --e2e
+
+# Full E2E suite against the database in apps/web/.env
 bun -F web test:e2e
 
 # Interactive mode
@@ -166,15 +169,15 @@ bun -F web test:e2e:report
 
 ### Safety Notes
 
-- `bun -F @alina/db seed:users` is DESTRUCTIVE: it truncates `order_item_modifier`, `order_item`, and `order` before recreating the 4 test users.
-- `apps/web/e2e/global-setup.ts` is also destructive for transactional order data before each Playwright run.
-- Never point these commands at a shared or production database.
+- `bun -F @alina/db seed:users` is DESTRUCTIVE: it deletes every order and every row that depends on one before recreating the 4 test users.
+- `apps/web/e2e/global-setup.ts` is also destructive: before each Playwright run it deletes every order (with its dependent rows) and every cash shift.
+- Both act on whatever database `TURSO_DATABASE_URL` points to (`apps/web/.env` unless set in the environment). Never point them at a shared or production database (Turso Cloud); `bun packages/api/integration/run.ts --e2e` uses its own throwaway database.
 
 ---
 
-## Local Supabase
+## Local development and deploys
 
-Local stack setup, cloud↔local `.env` switch, and shutdown live in `docs/local-dev.md`. Reach for it when starting the local stack, changing which database `.env` points to, or after `supabase db reset`.
+Local setup (`turso dev` + `bun -F web dev`), environment variables, tests, Wrangler deploys, cloud migrations, and resetting the local database live in `docs/local-dev.md`. Reach for it when starting the local stack, changing which database `apps/web/.env` points to, running the test suites, or deploying.
 
 ## Agent skills
 

@@ -1,13 +1,11 @@
-import { pgEnum } from "drizzle-orm/pg-core";
+// Text enums: each column is `text(name, { enum })` plus an `enumCheck`
+// built from the same array, so TypeScript and SQLite agree on the values.
 
-export const userRoleEnum = pgEnum("user_role", [
-  "admin",
-  "mesera",
-  "cocina",
-  "caja",
-]);
+export const userRoles = ["admin", "mesera", "cocina", "caja"] as const;
 
-export const orderStatusEnum = pgEnum("order_status", [
+export type UserRole = (typeof userRoles)[number];
+
+export const orderStatuses = [
   "pending",
   "in_progress",
   "partially_ready",
@@ -16,36 +14,19 @@ export const orderStatusEnum = pgEnum("order_status", [
   "delivered",
   "paid",
   "cancelled",
-]);
+] as const;
 
-export const orderItemStatusEnum = pgEnum("order_item_status", [
-  "pending",
-  "preparing",
-  "ready",
-]);
+export type OrderStatus = (typeof orderStatuses)[number];
 
-export const fulfillmentModeEnum = pgEnum("fulfillment_mode", [
-  "kitchen_required",
-  "ready_to_serve",
-]);
+export const fulfillmentModes = ["kitchen_required", "ready_to_serve"] as const;
 
-export const preparationStatusEnum = pgEnum("preparation_status", [
-  "pending",
-  "preparing",
-  "ready",
-]);
+export const preparationStatuses = ["pending", "preparing", "ready"] as const;
 
-export const deliveryStatusEnum = pgEnum("delivery_status", [
-  "pending",
-  "delivered",
-]);
+export const deliveryStatuses = ["pending", "delivered"] as const;
 
-export const cashShiftStatusEnum = pgEnum("cash_shift_status", [
-  "open",
-  "closed",
-]);
+export const cashShiftStatuses = ["open", "closed"] as const;
 
-export const notificationEventEnum = pgEnum("notification_event", [
+export const notificationEvents = [
   "order_created",
   "items_added",
   "order_cancelled",
@@ -54,4 +35,6 @@ export const notificationEventEnum = pgEnum("notification_event", [
   "order_partially_delivered",
   "order_delivered",
   "order_paid",
-]);
+] as const;
+
+export type NotificationEvent = (typeof notificationEvents)[number];

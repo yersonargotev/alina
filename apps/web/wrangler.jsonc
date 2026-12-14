@@ -1,0 +1,28 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "alina",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "main": "src/server.ts",
+  // Every interactive transaction makes one round trip to the Turso primary
+  // per statement while it holds SQLite's only write lock, so the Worker runs
+  // next to the database (aws-us-east-1), not next to the user.
+  "placement": { "region": "aws:us-east-1" },
+  // Set with `wrangler secret put`; locally they come from apps/web/.env.
+  "secrets": {
+    "required": [
+      "TURSO_DATABASE_URL",
+      "TURSO_AUTH_TOKEN",
+      "BETTER_AUTH_SECRET",
+      "BETTER_AUTH_URL",
+      "BETTER_AUTH_ALLOWED_HOSTS",
+      "CORS_ORIGIN",
+    ],
+  },
+  // One live-update hub per store (see RealtimeHub in @alina/realtime/hub).
+  "durable_objects": {
+    "bindings": [{ "name": "REALTIME", "class_name": "RealtimeHub" }],
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["RealtimeHub"] }],
+  "observability": { "enabled": true },
+}

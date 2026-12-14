@@ -59,7 +59,7 @@ const playSequence = (
  * Generates tones without external sound files.
  *
  * Returns only `playNewOrder()`, `playItemReady()`, `playAlert()`.
- * Sound gating is handled by the caller (NotificationProvider reads admin config).
+ * Sound gating is handled by the caller (admin notification config).
  */
 export const useSoundNotification = (): SoundNotificationHook => {
   const audioContextRef = useRef<AudioContext | null>(null);
