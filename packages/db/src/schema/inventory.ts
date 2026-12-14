@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import {
   boolean,
+  check,
   date,
   index,
   integer,
@@ -17,6 +18,12 @@ import { orderItem } from "./orders";
 
 const quantity = (name: string) => numeric(name, { precision: 20, scale: 6 });
 const money = (name: string) => numeric(name, { precision: 28, scale: 10 });
+// Portable form of Postgres num_nonnulls(...) = 1.
+const exactlyOneSet = (...columns: AnyPgColumn[]) =>
+  sql`(${sql.join(
+    columns.map((column) => sql`cast(${column} is not null as integer)`),
+    sql` + `
+  )}) = 1`;
 export const stockItem = pgTable("stock_item", {
   id: text("id")
     .primaryKey()
@@ -91,6 +98,10 @@ export const stockLot = pgTable(
     index("stock_lot_receipt_idx").on(table.receiptId),
     index("stock_lot_production_idx").on(table.productionId),
     index("stock_lot_conversion_idx").on(table.conversionId),
+    check(
+      "stock_lot_origin_check",
+      exactlyOneSet(table.receiptId, table.productionId, table.conversionId)
+    ),
   ]
 ).enableRLS();
 export const stockRemoval = pgTable(
@@ -170,7 +181,21 @@ export const stockCorrection = pgTable(
       .notNull()
       .default(sql`clock_timestamp()`),
   },
-  (table) => [index("stock_correction_item_idx").on(table.itemId)]
+  (table) => [
+    index("stock_correction_item_idx").on(table.itemId),
+    check(
+      "stock_correction_kind_check",
+      sql`${table.kind} in ('count', 'lot_dates', 'valuation')`
+    ),
+    check(
+      "stock_correction_reason_check",
+      sql`length(trim(${table.reason})) > 0`
+    ),
+    check(
+      "stock_correction_source_check",
+      sql`length(trim(${table.source})) > 0`
+    ),
+  ]
 ).enableRLS();
 
 export const stockReservation = pgTable(
@@ -205,6 +230,11 @@ export const stockReservation = pgTable(
   (table) => [
     index("stock_reservation_item_idx").on(table.itemId),
     index("stock_reservation_order_item_idx").on(table.orderItemId),
+    check("stock_reservation_quantity_check", sql`${table.quantity} > 0`),
+    check(
+      "stock_reservation_status_check",
+      sql`${table.status} in ('active', 'released', 'consumed', 'shortage')`
+    ),
   ]
 ).enableRLS();
 
@@ -249,5 +279,16 @@ export const stockMovement = pgTable(
     index("stock_movement_lot_idx").on(table.lotId),
     index("stock_movement_production_idx").on(table.productionId),
     index("stock_movement_conversion_idx").on(table.conversionId),
+    check(
+      "stock_movement_source_check",
+      exactlyOneSet(
+        table.receiptId,
+        table.removalId,
+        table.orderItemId,
+        table.correctionId,
+        table.productionId,
+        table.conversionId
+      )
+    ),
   ]
 ).enableRLS();
