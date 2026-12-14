@@ -1,28 +1,23 @@
 import type { AppRouter } from "@alina/api/routers/index";
 import { Button } from "@alina/ui/components/button";
 import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardFooter,
-  CardHeader,
-  CardTitle,
-} from "@alina/ui/components/card";
-import {
-  Empty,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyTitle,
-} from "@alina/ui/components/empty";
+  DataList,
+  DataListToolbar,
+  ToneBadge,
+} from "@alina/ui/components/data-list";
+import type { DataListColumn } from "@alina/ui/components/data-list";
 import {
   FieldDescription,
   FieldGroup,
   FieldSet,
 } from "@alina/ui/components/field";
+import { Page, PageHeader } from "@alina/ui/components/page";
 import { ResponsiveDialog } from "@alina/ui/components/responsive-dialog";
 import { CardGridSkeleton } from "@alina/ui/components/skeletons/card-grid-skeleton";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { inferRouterOutputs } from "@trpc/server";
+import { Scissors } from "lucide-react";
+import type * as React from "react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 
@@ -30,6 +25,7 @@ import { useTRPC } from "@/utils/trpc";
 import { useOperationId } from "@/utils/use-operation-id";
 
 import { ChoiceField, TextField } from "./fields";
+import { centsToMoney, FactList, matchesSearch } from "./list";
 import { displayQuantity, formatRecordedAt } from "./stock-detail";
 
 type Conversion =
@@ -37,6 +33,7 @@ type Conversion =
 type Policy =
   inferRouterOutputs<AppRouter>["inventory"]["portionPolicies"][number];
 type StockItem = inferRouterOutputs<AppRouter>["inventory"]["list"][number];
+type ConversionFilter = "all" | "remaining" | "used";
 
 function expectedYield(policy: Policy | undefined, sourceQuantity: string) {
   if (!policy) {
@@ -50,74 +47,179 @@ function expectedYield(policy: Policy | undefined, sourceQuantity: string) {
   return String(source * configured);
 }
 
-function ConversionCard({
-  conversion,
-  isAdmin,
-  onOpen,
-}: {
-  conversion: Conversion;
-  isAdmin: boolean;
-  onOpen: (conversion: Conversion) => void;
-}) {
-  return (
-    <article aria-label={conversion.sourceItemName}>
-      <Card className="h-full">
-        <CardHeader>
-          <CardTitle>{conversion.sourceItemName}</CardTitle>
-          <CardDescription>
-            {conversion.outputItemName} · Identidad{" "}
-            {conversion.compatibilityIdentity}
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-1 text-sm">
-          <p>
-            Entero convertido: {displayQuantity(conversion.sourceQuantity)}
-            {conversion.sourceLotLabel
-              ? ` · Lote ${conversion.sourceLotLabel}`
-              : ""}
-          </p>
-          <p>Porciones obtenidas: {displayQuantity(conversion.actualYield)}</p>
-          <p>
-            Porciones restantes:{" "}
-            {displayQuantity(conversion.remainingOutputQuantity)}
-          </p>
-          {conversion.configuredYield ? (
-            <p>
-              Rendimiento configurado:{" "}
-              {displayQuantity(conversion.configuredYield)} por unidad
-            </p>
-          ) : null}
-          {isAdmin && conversion.valuationStatus === "incomplete" ? (
-            <p>Valoración incompleta</p>
-          ) : null}
-          {isAdmin && conversion.consumedValue ? (
-            <p>
-              Valor transferido: {displayQuantity(conversion.consumedValue)}{" "}
-              centavos USD
-            </p>
-          ) : null}
-          {isAdmin &&
-          conversion.lossValue &&
-          conversion.lossValue !== "0.0000000000" ? (
-            <p>
-              Pérdida registrada: {displayQuantity(conversion.lossValue)}{" "}
-              centavos USD
-            </p>
-          ) : null}
-          <p>Registrada: {formatRecordedAt(conversion.recordedAt).local}</p>
-        </CardContent>
-        <CardFooter>
-          <Button
-            onClick={() => onOpen(conversion)}
-            size="sm"
-            variant="outline"
-          >
-            Ver conversión
-          </Button>
-        </CardFooter>
-      </Card>
-    </article>
+const hasRemaining = (conversion: Conversion) =>
+  Number(conversion.remainingOutputQuantity) > 0;
+
+const hasLoss = (conversion: Conversion) =>
+  Boolean(conversion.lossValue && conversion.lossValue !== "0.0000000000");
+
+const sourceLabel = (conversion: Conversion) =>
+  `${displayQuantity(conversion.sourceQuantity)}${
+    conversion.sourceLotLabel ? ` · Lote ${conversion.sourceLotLabel}` : ""
+  }`;
+
+function RemainingBadge({ conversion }: { conversion: Conversion }) {
+  return hasRemaining(conversion) ? (
+    <ToneBadge tone="success">Con porciones</ToneBadge>
+  ) : (
+    <ToneBadge tone="muted">Agotada</ToneBadge>
   );
+}
+
+function ConversionValue({ conversion }: { conversion: Conversion }) {
+  if (conversion.valuationStatus === "incomplete") {
+    return <span className="whitespace-nowrap">Valoración incompleta</span>;
+  }
+  return (
+    <span className="flex flex-col items-end whitespace-nowrap">
+      {conversion.consumedValue ? (
+        <span>{centsToMoney(conversion.consumedValue)}</span>
+      ) : (
+        <span className="text-muted-foreground">—</span>
+      )}
+      {hasLoss(conversion) ? (
+        <span className="text-destructive text-xs">
+          Pérdida {centsToMoney(conversion.lossValue ?? "0")}
+        </span>
+      ) : null}
+    </span>
+  );
+}
+
+const columnsFor = (isAdmin: boolean): DataListColumn<Conversion>[] => [
+  {
+    key: "source",
+    header: "Entero",
+    cell: (conversion) => (
+      <span className="flex flex-col">
+        <span className="font-medium">{conversion.sourceItemName}</span>
+        <span className="text-muted-foreground text-xs">
+          Identidad {conversion.compatibilityIdentity}
+        </span>
+      </span>
+    ),
+  },
+  {
+    key: "output",
+    header: "Porciones de",
+    hideBelow: "lg",
+    cell: (conversion) => (
+      <span className="text-muted-foreground">{conversion.outputItemName}</span>
+    ),
+  },
+  {
+    key: "converted",
+    header: "Convertido",
+    cell: (conversion) => (
+      <span className="whitespace-nowrap tabular-nums">
+        {sourceLabel(conversion)}
+      </span>
+    ),
+  },
+  {
+    key: "yield",
+    header: "Obtenidas",
+    align: "right",
+    cell: (conversion) => (
+      <span className="whitespace-nowrap">
+        {displayQuantity(conversion.actualYield)}
+      </span>
+    ),
+  },
+  {
+    key: "remaining",
+    header: "Restantes",
+    align: "right",
+    cell: (conversion) => (
+      <span className="font-medium whitespace-nowrap">
+        {displayQuantity(conversion.remainingOutputQuantity)}
+      </span>
+    ),
+  },
+  {
+    key: "configured",
+    header: "Rendimiento",
+    align: "right",
+    hideBelow: "xl",
+    cell: (conversion) => (
+      <span className="text-muted-foreground whitespace-nowrap">
+        {conversion.configuredYield
+          ? `${displayQuantity(conversion.configuredYield)} por unidad`
+          : "—"}
+      </span>
+    ),
+  },
+  ...(isAdmin
+    ? [
+        {
+          key: "value",
+          header: "Valor",
+          align: "right",
+          hideBelow: "xl",
+          cell: (conversion) => <ConversionValue conversion={conversion} />,
+        } satisfies DataListColumn<Conversion>,
+      ]
+    : []),
+  {
+    key: "recorded",
+    header: "Registrada",
+    hideBelow: "lg",
+    cell: (conversion) => (
+      <span className="text-muted-foreground whitespace-nowrap tabular-nums">
+        {formatRecordedAt(conversion.recordedAt).local}
+      </span>
+    ),
+  },
+  {
+    key: "status",
+    header: "Estado",
+    cell: (conversion) => <RemainingBadge conversion={conversion} />,
+  },
+];
+
+function conversionFacts(conversion: Conversion, isAdmin: boolean) {
+  return [
+    { label: "Entero convertido", value: sourceLabel(conversion) },
+    {
+      label: "Porciones obtenidas",
+      value: displayQuantity(conversion.actualYield),
+    },
+    {
+      label: "Porciones restantes",
+      value: displayQuantity(conversion.remainingOutputQuantity),
+    },
+    ...(conversion.configuredYield
+      ? [
+          {
+            label: "Rendimiento configurado",
+            value: `${displayQuantity(conversion.configuredYield)} por unidad`,
+          },
+        ]
+      : []),
+    ...(isAdmin && conversion.valuationStatus === "incomplete"
+      ? [{ label: "Valoración", value: "Incompleta" }]
+      : []),
+    ...(isAdmin && conversion.consumedValue
+      ? [
+          {
+            label: "Valor transferido",
+            value: centsToMoney(conversion.consumedValue),
+          },
+        ]
+      : []),
+    ...(isAdmin && hasLoss(conversion)
+      ? [
+          {
+            label: "Pérdida registrada",
+            value: centsToMoney(conversion.lossValue ?? "0"),
+          },
+        ]
+      : []),
+    {
+      label: "Registrada",
+      value: formatRecordedAt(conversion.recordedAt).local,
+    },
+  ];
 }
 
 function ConversionDetail({
@@ -129,6 +231,10 @@ function ConversionDetail({
 }) {
   return (
     <div className="flex flex-col gap-4 text-sm">
+      <FactList
+        facts={conversionFacts(conversion, isAdmin)}
+        label="Resumen de la conversión"
+      />
       <p>
         El entero ya no está disponible. Quedan{" "}
         {displayQuantity(conversion.remainingOutputQuantity)} porciones de{" "}
@@ -136,7 +242,7 @@ function ConversionDetail({
       </p>
       <p>Identidad conservada: {conversion.compatibilityIdentity}.</p>
       <div>
-        <h2 className="font-semibold">Porciones recibidas</h2>
+        <h3 className="font-semibold">Porciones recibidas</h3>
         {conversion.outputs.length === 0 ? (
           <p>
             No se obtuvieron porciones. La pérdida de material queda en el
@@ -145,7 +251,10 @@ function ConversionDetail({
         ) : (
           <ul className="mt-2 flex flex-col gap-2">
             {conversion.outputs.map((output) => (
-              <li key={`${output.lotId ?? output.itemId}-${output.quantity}`}>
+              <li
+                className="border-border border-b pb-2 last:border-b-0"
+                key={`${output.lotId ?? output.itemId}-${output.quantity}`}
+              >
                 {displayQuantity(output.quantity)}
                 {output.lotLabel ? ` · Lote ${output.lotLabel}` : ""}
                 {output.receivedDate ? ` · origen ${output.receivedDate}` : ""}
@@ -407,67 +516,143 @@ export function PortionsPage({
     })
   );
   const pending = convert.isPending || policy.isPending;
-  return (
-    <div className="flex flex-col gap-4 p-3 md:p-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-bold">Porciones</h1>
-          <p className="text-muted-foreground text-sm">
-            Convierte productos enteros en las porciones realmente obtenidas,
-            conservando origen, fechas y valor.
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          {isAdmin ? (
-            <Button
-              onClick={() => {
-                setError(null);
-                setConfiguring(true);
-              }}
-              variant="outline"
-            >
-              Configurar rendimiento
-            </Button>
-          ) : null}
-          {canConvert ? (
-            <Button
-              disabled={(policies.data ?? []).length === 0}
-              onClick={() => {
-                setError(null);
-                setConverting(true);
-              }}
-            >
-              Convertir entero
-            </Button>
-          ) : null}
-        </div>
-      </div>
-      {conversions.isPending ? <CardGridSkeleton cards={4} /> : null}
-      {conversions.error ? (
-        <p role="alert">
-          No se pudieron cargar las conversiones: {conversions.error.message}
-        </p>
-      ) : null}
-      {conversions.data?.length === 0 ? (
-        <Empty>
-          <EmptyHeader>
-            <EmptyTitle>Sin conversiones</EmptyTitle>
-            <EmptyDescription>
-              Las porciones obtenidas y la cantidad restante aparecerán aquí.
-            </EmptyDescription>
-          </EmptyHeader>
-        </Empty>
-      ) : null}
-      <div className="grid gap-3 lg:grid-cols-2 xl:grid-cols-3">
-        {conversions.data?.map((conversion) => (
-          <ConversionCard
-            conversion={conversion}
-            isAdmin={isAdmin}
-            key={conversion.id}
-            onOpen={setSelected}
+  const [filter, setFilter] = useState<ConversionFilter>("all");
+  const [query, setQuery] = useState("");
+  const columns = useMemo(() => columnsFor(isAdmin), [isAdmin]);
+  const searched = useMemo(
+    () =>
+      (conversions.data ?? []).filter((conversion) =>
+        matchesSearch(
+          query,
+          conversion.sourceItemName,
+          conversion.outputItemName
+        )
+      ),
+    [conversions.data, query]
+  );
+  const remaining = searched.filter(hasRemaining);
+  const rows = searched.filter(
+    (conversion) =>
+      filter === "all" || (filter === "remaining") === hasRemaining(conversion)
+  );
+  const hasFilters = query.trim().length > 0 || filter !== "all";
+
+  const header = (
+    <PageHeader
+      actions={
+        isAdmin || canConvert ? (
+          <>
+            {isAdmin ? (
+              <Button
+                onClick={() => {
+                  setError(null);
+                  setConfiguring(true);
+                }}
+                variant="outline"
+              >
+                Configurar rendimiento
+              </Button>
+            ) : null}
+            {canConvert ? (
+              <Button
+                disabled={(policies.data ?? []).length === 0}
+                onClick={() => {
+                  setError(null);
+                  setConverting(true);
+                }}
+              >
+                Convertir entero
+              </Button>
+            ) : null}
+          </>
+        ) : null
+      }
+      description="Convierte productos enteros en las porciones realmente obtenidas, conservando origen, fechas y valor."
+      title="Porciones"
+    />
+  );
+
+  let list: React.ReactNode = null;
+  if (conversions.isPending) {
+    list = <CardGridSkeleton cards={4} />;
+  } else if (conversions.error) {
+    list = (
+      <p className="text-destructive p-8 text-center text-sm" role="alert">
+        No se pudieron cargar las conversiones: {conversions.error.message}
+      </p>
+    );
+  } else {
+    list = (
+      <DataList
+        aria-label="Conversiones a porciones"
+        card={(conversion) => ({
+          amount: `${displayQuantity(conversion.remainingOutputQuantity)} restantes`,
+          badge: <RemainingBadge conversion={conversion} />,
+          meta: formatRecordedAt(conversion.recordedAt).local,
+          subtitle: `${conversion.outputItemName} · ${sourceLabel(conversion)} → ${displayQuantity(conversion.actualYield)} porciones`,
+          title: conversion.sourceItemName,
+        })}
+        columns={columns}
+        empty={
+          <div className="text-center">
+            <Scissors
+              aria-hidden="true"
+              className="text-muted-foreground mx-auto mb-3 size-10"
+            />
+            <p className="text-sm font-medium">
+              {hasFilters
+                ? "No hay conversiones que coincidan con los filtros"
+                : "Sin conversiones"}
+            </p>
+            <p className="text-muted-foreground mt-1 text-sm">
+              {hasFilters
+                ? "Prueba con otro filtro o artículo."
+                : "Las porciones obtenidas y la cantidad restante aparecerán aquí."}
+            </p>
+          </div>
+        }
+        rowAction={{
+          cardLabel: "Ver conversión",
+          label: "Ver",
+          onSelect: setSelected,
+        }}
+        rowKey={(conversion) => conversion.id}
+        rows={rows}
+        toolbar={
+          <DataListToolbar
+            filter={filter}
+            filterLabel="Filtrar conversiones"
+            filters={[
+              { value: "all", label: "Todas", count: searched.length },
+              {
+                value: "remaining",
+                label: "Con porciones",
+                count: remaining.length,
+                tone: "success",
+              },
+              {
+                value: "used",
+                label: "Agotadas",
+                count: searched.length - remaining.length,
+                tone: "muted",
+              },
+            ]}
+            onFilterChange={(value) => setFilter(value as ConversionFilter)}
+            onSearchChange={setQuery}
+            search={query}
+            searchLabel="Buscar por artículo"
+            searchPlaceholder="Entero o porción…"
           />
-        ))}
-      </div>
+        }
+        total={(conversions.data ?? []).length}
+      />
+    );
+  }
+
+  return (
+    <Page>
+      {header}
+      {list}
       <ResponsiveDialog
         description="Elige el entero, el lote, la cantidad de origen y las porciones realmente obtenidas."
         onOpenChange={(visible) => {
@@ -555,6 +740,6 @@ export function PortionsPage({
           />
         </div>
       </ResponsiveDialog>
-    </div>
+    </Page>
   );
 }

@@ -1,4 +1,5 @@
-import { Badge } from "@alina/ui/components/badge";
+import { ToneBadge } from "@alina/ui/components/data-list";
+import type { Tone } from "@alina/ui/lib/tone";
 import { formatPrice } from "@alina/ui/lib/utils";
 
 export const CONFIRMATION_LABEL = "Confirmado";
@@ -44,7 +45,9 @@ export function paymentLabel(status: "unpaid" | "partial" | "paid") {
   return PAYMENT_LABEL;
 }
 
-export function paymentTone(status: "unpaid" | "partial" | "paid") {
+export function paymentTone(
+  status: "unpaid" | "partial" | "paid"
+): keyof typeof STATE_TONE {
   return status === "paid" ? "ok" : "pay";
 }
 
@@ -107,11 +110,11 @@ export function channelLabel(channel: "pickup" | "delivery") {
 }
 
 const STATE_TONE = {
-  ok: "border-success-line bg-success-soft text-success",
-  pay: "border-warning-line bg-warning-soft text-warning",
-  wait: "border-info-line bg-info-soft text-info",
-  stop: "border-destructive/30 bg-destructive/10 text-destructive",
-} as const;
+  ok: "success",
+  pay: "warning",
+  wait: "info",
+  stop: "destructive",
+} as const satisfies Record<string, Tone>;
 
 export function StateBadge({
   label,
@@ -120,12 +123,42 @@ export function StateBadge({
   label: string;
   tone: keyof typeof STATE_TONE;
 }) {
-  return (
-    <Badge className={STATE_TONE[tone]} variant="outline">
-      {label}
-    </Badge>
-  );
+  return <ToneBadge tone={STATE_TONE[tone]}>{label}</ToneBadge>;
 }
+
+/** The one money badge an encargo shows: refunds and excess win over payment */
+export function moneyState({
+  payment,
+  pendingRefund,
+}: {
+  payment: {
+    excessAmount: number;
+    retainedAmount: number;
+    status: "unpaid" | "partial" | "paid";
+  };
+  pendingRefund: boolean;
+}): { label: string; tone: keyof typeof STATE_TONE } {
+  if (pendingRefund) {
+    return { label: REFUND_PENDING_LABEL, tone: "pay" };
+  }
+  if (payment.excessAmount > 0) {
+    return { label: EXCESS_LABEL, tone: "pay" };
+  }
+  if (payment.retainedAmount > 0) {
+    return { label: RETAINED_LABEL, tone: "ok" };
+  }
+  return {
+    label: paymentLabel(payment.status),
+    tone: paymentTone(payment.status),
+  };
+}
+
+/** Native selects styled like `Input` (44px, pill) */
+export const NATIVE_SELECT_CLASS =
+  "border-input bg-card rounded-control focus-visible:border-ring focus-visible:ring-ring/50 h-11 w-full min-w-0 border px-4 text-base outline-none focus-visible:ring-2 md:text-sm";
+
+/** A bordered history or detail entry inside a surface */
+export const ENTRY_CLASS = "border-border rounded-lg border px-3 py-2";
 
 export function PaymentSummary({
   allocatedAmount,
@@ -150,16 +183,22 @@ export function PaymentSummary({
     <dl className="grid gap-1 text-sm">
       <div className="flex justify-between gap-4">
         <dt className="text-muted-foreground">Total</dt>
-        <dd className="font-medium">{money(totalAmount)}</dd>
+        <dd className="font-medium whitespace-nowrap tabular-nums">
+          {money(totalAmount)}
+        </dd>
       </div>
       <div className="flex justify-between gap-4">
         <dt className="text-muted-foreground">Abonado</dt>
-        <dd>{money(collectedAmount ?? paidAmount)}</dd>
+        <dd className="whitespace-nowrap tabular-nums">
+          {money(collectedAmount ?? paidAmount)}
+        </dd>
       </div>
       {refundedAmount ? (
         <div className="flex justify-between gap-4">
           <dt className="text-muted-foreground">Devuelto</dt>
-          <dd>{money(refundedAmount)}</dd>
+          <dd className="whitespace-nowrap tabular-nums">
+            {money(refundedAmount)}
+          </dd>
         </div>
       ) : null}
       {allocatedAmount ? (
@@ -167,24 +206,32 @@ export function PaymentSummary({
           <dt className="text-muted-foreground">
             Asignado a cantidades activas
           </dt>
-          <dd>{money(allocatedAmount)}</dd>
+          <dd className="whitespace-nowrap tabular-nums">
+            {money(allocatedAmount)}
+          </dd>
         </div>
       ) : null}
       {retainedAmount ? (
         <div className="flex justify-between gap-4">
           <dt className="text-muted-foreground">Retenido por cancelación</dt>
-          <dd>{money(retainedAmount)}</dd>
+          <dd className="whitespace-nowrap tabular-nums">
+            {money(retainedAmount)}
+          </dd>
         </div>
       ) : null}
       {excessAmount ? (
         <div className="flex justify-between gap-4">
           <dt className="text-muted-foreground">Excedente</dt>
-          <dd>{money(excessAmount)}</dd>
+          <dd className="whitespace-nowrap tabular-nums">
+            {money(excessAmount)}
+          </dd>
         </div>
       ) : null}
       <div className="flex justify-between gap-4">
         <dt className="text-muted-foreground">Saldo</dt>
-        <dd className="font-semibold">{money(balance)}</dd>
+        <dd className="font-semibold whitespace-nowrap tabular-nums">
+          {money(balance)}
+        </dd>
       </div>
     </dl>
   );

@@ -44,7 +44,7 @@ const noop = () => {
   // noop
 };
 
-const NEW_PRODUCT_BUTTON_NAME = /Nuevo Producto/;
+const NEW_PRODUCT_BUTTON_NAME = "Nuevo producto";
 
 const makeMutationOptions = (kind: "create" | "update" | "misc") => ({
   __kind: kind,

@@ -1,12 +1,7 @@
 import { Button } from "@alina/ui/components/button";
-import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-} from "@alina/ui/components/card";
 import { Input } from "@alina/ui/components/input";
 import { Label } from "@alina/ui/components/label";
+import { Page, PageHeader } from "@alina/ui/components/page";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
@@ -81,78 +76,77 @@ function AdminComprobante() {
   };
 
   return (
-    <div className="p-3 md:p-4">
-      <h1 className="mb-3 text-xl font-bold md:mb-4">Comprobante</h1>
-      <p className="text-muted-foreground mb-4 text-sm">
-        Estos datos aparecerán impresos en el ticket de cada venta. El ticket
-        está diseñado para impresoras térmicas de 80mm.
-      </p>
+    <Page>
+      <PageHeader
+        description="Estos datos aparecerán impresos en el ticket de cada venta. El ticket está diseñado para impresoras térmicas de 80mm."
+        title="Comprobante"
+      />
 
-      <Card className="max-w-2xl">
-        <CardHeader>
-          <CardTitle>Datos del comercio</CardTitle>
-        </CardHeader>
+      <section
+        aria-labelledby="receipt-business-heading"
+        className="bg-card ring-border rounded-surface flex max-w-2xl flex-col gap-5 p-5 shadow-sm ring-1 md:p-6"
+      >
+        <h2 className="text-lg font-semibold" id="receipt-business-heading">
+          Datos del comercio
+        </h2>
+        <form className="space-y-4" onSubmit={handleSubmit}>
+          <div className="grid gap-1.5">
+            <Label htmlFor="receipt-business-name">Nombre del comercio</Label>
+            <Input
+              id="receipt-business-name"
+              onChange={(e) =>
+                setForm((prev) => ({ ...prev, businessName: e.target.value }))
+              }
+              placeholder="Restaurante Alina"
+              value={form.businessName ?? ""}
+            />
+          </div>
 
-        <CardContent>
-          <form className="space-y-4" onSubmit={handleSubmit}>
-            <div className="grid gap-1.5">
-              <Label htmlFor="receipt-business-name">Nombre del comercio</Label>
-              <Input
-                id="receipt-business-name"
-                onChange={(e) =>
-                  setForm((prev) => ({ ...prev, businessName: e.target.value }))
-                }
-                placeholder="Restaurante Alina"
-                value={form.businessName ?? ""}
-              />
-            </div>
+          <div className="grid gap-1.5">
+            <Label htmlFor="receipt-address">Dirección</Label>
+            <Input
+              id="receipt-address"
+              onChange={(e) =>
+                setForm((prev) => ({ ...prev, address: e.target.value }))
+              }
+              placeholder="Av. Siempre Viva 742"
+              value={form.address ?? ""}
+            />
+          </div>
 
-            <div className="grid gap-1.5">
-              <Label htmlFor="receipt-address">Dirección</Label>
-              <Input
-                id="receipt-address"
-                onChange={(e) =>
-                  setForm((prev) => ({ ...prev, address: e.target.value }))
-                }
-                placeholder="Av. Siempre Viva 742"
-                value={form.address ?? ""}
-              />
-            </div>
+          <div className="grid gap-1.5">
+            <Label htmlFor="receipt-phone">Teléfono</Label>
+            <Input
+              id="receipt-phone"
+              onChange={(e) =>
+                setForm((prev) => ({ ...prev, phone: e.target.value }))
+              }
+              placeholder="11-1234-5678"
+              value={form.phone ?? ""}
+            />
+          </div>
 
-            <div className="grid gap-1.5">
-              <Label htmlFor="receipt-phone">Teléfono</Label>
-              <Input
-                id="receipt-phone"
-                onChange={(e) =>
-                  setForm((prev) => ({ ...prev, phone: e.target.value }))
-                }
-                placeholder="11-1234-5678"
-                value={form.phone ?? ""}
-              />
-            </div>
+          <div className="grid gap-1.5">
+            <Label htmlFor="receipt-footer">Mensaje de pie</Label>
+            <textarea
+              className="border-input bg-card placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-ring/50 min-h-24 rounded-xl border px-4 py-3 text-base outline-none focus-visible:ring-2 md:text-sm"
+              id="receipt-footer"
+              onChange={(e) =>
+                setForm((prev) => ({ ...prev, footer: e.target.value }))
+              }
+              placeholder="¡Gracias por su compra!"
+              rows={3}
+              value={form.footer ?? ""}
+            />
+          </div>
 
-            <div className="grid gap-1.5">
-              <Label htmlFor="receipt-footer">Mensaje de pie</Label>
-              <textarea
-                className="bg-background min-h-20 rounded-md border px-3 py-2 text-sm"
-                id="receipt-footer"
-                onChange={(e) =>
-                  setForm((prev) => ({ ...prev, footer: e.target.value }))
-                }
-                placeholder="¡Gracias por su compra!"
-                rows={3}
-                value={form.footer ?? ""}
-              />
-            </div>
-
-            <div className="flex justify-end gap-2 pt-2">
-              <Button disabled={updateMutation.isPending} type="submit">
-                {updateMutation.isPending ? "Guardando..." : "Guardar"}
-              </Button>
-            </div>
-          </form>
-        </CardContent>
-      </Card>
-    </div>
+          <div className="flex justify-end gap-2 pt-2">
+            <Button disabled={updateMutation.isPending} type="submit">
+              {updateMutation.isPending ? "Guardando..." : "Guardar"}
+            </Button>
+          </div>
+        </form>
+      </section>
+    </Page>
   );
 }

@@ -12,10 +12,11 @@ import {
   findProductByName,
   loadCatalog,
 } from "../../fixtures/db-helpers";
+import { clickUntilVisible } from "../../fixtures/sign-in";
 import { authStatePath } from "../../fixtures/test-data";
 
 const PRODUCTOS_URL = /\/admin\/productos$/;
-const NEW_PRODUCT_BUTTON_NAME = /Nuevo Producto/i;
+const NEW_PRODUCT_BUTTON_NAME = /Nuevo producto/i;
 const PRODUCT_PRICE_LABEL = /Precio \(USD\)/;
 
 test.use({ storageState: authStatePath("admin") });
@@ -33,9 +34,13 @@ test("admin creates, edits and toggles availability for a product", async ({
   await page.goto("/admin/productos");
   await expect(page).toHaveURL(PRODUCTOS_URL);
 
-  await page.getByRole("button", { name: NEW_PRODUCT_BUTTON_NAME }).click();
-  await page.getByLabel("Nombre").fill(productName);
-  await page.getByLabel(PRODUCT_PRICE_LABEL).fill("12.50");
+  const createDialog = page.getByRole("dialog");
+  await clickUntilVisible(
+    page.getByRole("button", { name: NEW_PRODUCT_BUTTON_NAME }),
+    createDialog
+  );
+  await createDialog.getByLabel("Nombre", { exact: true }).fill(productName);
+  await createDialog.getByLabel(PRODUCT_PRICE_LABEL).fill("12.50");
 
   await page.getByRole("combobox", { name: "Categoria" }).click();
   await page.getByRole("option", { name: catalog.categoryName }).click();
@@ -45,27 +50,33 @@ test("admin creates, edits and toggles availability for a product", async ({
   await expect
     .poll(async () => Boolean(await findProductByName(productName)))
     .toBe(true);
-  await expect(page.getByText(productName)).toBeVisible();
 
-  const productCard = page.locator("[data-slot='card']").filter({
-    has: page.getByText(productName),
-  });
+  // Desktop renders the catalog as a table; the mobile cards stay hidden.
+  const productRow = (name: string) =>
+    page
+      .getByRole("table", { name: "Productos" })
+      .getByRole("row")
+      .filter({ has: page.getByText(name, { exact: true }) });
 
-  await productCard.getByRole("button", { name: "Editar" }).click();
-  await page.getByLabel("Nombre").fill(updatedProductName);
+  await expect(productRow(productName)).toBeVisible();
+  await productRow(productName).getByRole("button", { name: "Editar" }).click();
+  await page
+    .getByRole("dialog")
+    .getByLabel("Nombre", { exact: true })
+    .fill(updatedProductName);
   await page.getByRole("button", { name: "Guardar cambios" }).click();
 
   await expect
     .poll(async () => Boolean(await findProductByName(updatedProductName)))
     .toBe(true);
-  await expect(page.getByText(updatedProductName)).toBeVisible();
+  const updatedProductRow = productRow(updatedProductName);
+  await expect(updatedProductRow).toBeVisible();
 
-  const updatedProductCard = page.locator("[data-slot='card']").filter({
-    has: page.getByText(updatedProductName),
-  });
-
-  await updatedProductCard.getByRole("button", { name: "Desactivar" }).click();
-  await expect(updatedProductCard.getByText("No disponible")).toBeVisible();
+  await updatedProductRow
+    .getByRole("button", { name: `Más acciones para ${updatedProductName}` })
+    .click();
+  await page.getByRole("menuitem", { name: "Desactivar" }).click();
+  await expect(updatedProductRow.getByText("No disponible")).toBeVisible();
   await expect
     .poll(
       async () => (await findProductByName(updatedProductName))?.isAvailable

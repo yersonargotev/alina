@@ -1,61 +1,47 @@
 import { useRealtimeTopic } from "@alina/realtime";
 import { Button } from "@alina/ui/components/button";
-import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-} from "@alina/ui/components/card";
+import { DataListToolbar, ToneDot } from "@alina/ui/components/data-list";
+import { Page, PageHeader } from "@alina/ui/components/page";
 import { StatusBadge } from "@alina/ui/components/pos/status-badge";
-import { Separator } from "@alina/ui/components/separator";
 import { KitchenBoardSkeleton } from "@alina/ui/components/skeletons/kitchen-board-skeleton";
-import {
-  Tabs,
-  TabsContent,
-  TabsList,
-  TabsTrigger,
-} from "@alina/ui/components/tabs";
-import { getElapsedTime } from "@alina/ui/lib/utils";
+import { TONE_CLASSES } from "@alina/ui/lib/tone";
+import { cn, formatPrice, getElapsedTime } from "@alina/ui/lib/utils";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { Clock, UtensilsCrossed } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { Check, Clock, UtensilsCrossed } from "lucide-react";
+import { useEffect, useId, useRef, useState } from "react";
+import type { Ref } from "react";
 import { toast } from "sonner";
 
 import { createOptimisticHandlers } from "@/utils/optimistic";
 import { useTRPC } from "@/utils/trpc";
 import { useOperationId } from "@/utils/use-operation-id";
 
-import { filterKitchenOrders, withKitchenBoardDefaults } from "./helpers";
-import type { KitchenBoardItem, KitchenBoardOrder } from "./helpers";
+import {
+  filterKitchenOrders,
+  getElapsedTone,
+  getKitchenTableLabel,
+  groupKitchenOrders,
+  KITCHEN_LANES,
+  withKitchenBoardDefaults,
+} from "./helpers";
+import type {
+  KitchenBoardItem,
+  KitchenBoardOrder,
+  KitchenLane,
+} from "./helpers";
 import { KitchenReadyDialog } from "./kitchen-ready-dialog";
 
 export const Route = createFileRoute("/cocina/")({
   component: CocinaIndex,
 });
 
-/**
- * Returns a color class based on elapsed minutes for urgency indication.
- */
-const getElapsedColor = (createdAt: Date | string): string => {
-  const created =
-    typeof createdAt === "string" ? new Date(createdAt) : createdAt;
-  const diffMin = Math.floor((Date.now() - created.getTime()) / 60_000);
-
-  if (diffMin >= 30) {
-    return "text-destructive";
-  }
-  if (diffMin >= 15) {
-    return "text-warning";
-  }
-  return "text-muted-foreground";
-};
-
 function CocinaIndex() {
   const trpc = useTRPC();
   const queryClient = useQueryClient();
-  const pendingRef = useRef<HTMLDivElement>(null);
-  const previousOrderIdsRef = useRef<Set<string>>(new Set());
+  const pendingRef = useRef<HTMLElement>(null);
+  // null until the first load, which only records the ids: scrolling then would hide the page header
+  const previousOrderIdsRef = useRef<Set<string> | null>(null);
   const [, setTick] = useState(0);
   const [readyItem, setReadyItem] = useState<KitchenBoardItem | null>(null);
   const preparation = useOperationId();
@@ -94,13 +80,13 @@ function CocinaIndex() {
 
     let hasNewOrder = false;
     for (const id of currentIds) {
-      if (!previousIds.has(id)) {
+      if (!previousIds?.has(id)) {
         hasNewOrder = true;
         break;
       }
     }
 
-    if (hasNewOrder && pendingRef.current) {
+    if (previousIds && hasNewOrder && pendingRef.current) {
       pendingRef.current.scrollIntoView({ behavior: "smooth" });
     }
 
@@ -160,129 +146,46 @@ function CocinaIndex() {
     });
   };
 
+  const header = (
+    <PageHeader
+      description="Comandas de cocina por estado. Se actualizan en vivo."
+      title="Pedidos"
+    />
+  );
+
   if (ordersQuery.isLoading) {
-    return <KitchenBoardSkeleton />;
+    return (
+      <Page>
+        {header}
+        <KitchenBoardSkeleton />
+      </Page>
+    );
   }
 
   if (ordersQuery.error) {
     return (
-      <div className="flex items-center justify-center p-8">
-        <p className="text-destructive text-lg">
+      <Page>
+        {header}
+        <p className="text-destructive p-8 text-center text-lg">
           Error al cargar los pedidos. Intente de nuevo.
         </p>
-      </div>
+      </Page>
     );
   }
 
-  const orders = withKitchenBoardDefaults(ordersQuery.data ?? []);
-
-  const ordersWithKitchenItems = filterKitchenOrders(orders);
-
-  const pendingOrders = ordersWithKitchenItems.filter(
-    (o) => o.status === "pending"
+  const orders = filterKitchenOrders(
+    withKitchenBoardDefaults(ordersQuery.data ?? [])
   );
-  const inProgressOrders = ordersWithKitchenItems.filter(
-    (o) => o.status === "in_progress"
-  );
-  const readyOrders = ordersWithKitchenItems.filter(
-    (o) => o.status === "ready" || o.status === "partially_ready"
-  );
-
-  const renderOrderList = (
-    orderList: KitchenBoardOrder[],
-    emptyMessage: string
-  ) =>
-    orderList.length === 0 ? (
-      <p className="text-muted-foreground py-8 text-center">{emptyMessage}</p>
-    ) : (
-      orderList.map((order) => (
-        <KitchenOrderCard
-          key={order.id}
-          onPrepare={handlePrepare}
-          onReady={handleReady}
-          order={order}
-        />
-      ))
-    );
 
   return (
-    <>
-      {/* Mobile: tabbed view */}
-      <div className="flex h-full flex-col lg:hidden">
-        <div className="flex items-center border-b px-3 py-2">
-          <h2 className="text-sm font-bold">Cocina</h2>
-        </div>
-        <Tabs className="flex flex-1 flex-col" defaultValue="pending">
-          <TabsList className="sticky top-0 z-10 w-full">
-            <TabsTrigger value="pending">
-              Pendientes ({pendingOrders.length})
-            </TabsTrigger>
-            <TabsTrigger value="preparing">
-              Preparando ({inProgressOrders.length})
-            </TabsTrigger>
-            <TabsTrigger value="ready">
-              Listos ({readyOrders.length})
-            </TabsTrigger>
-          </TabsList>
-          <TabsContent className="flex-1 overflow-auto" value="pending">
-            <div className="bg-warning-soft/50 space-y-3 p-3" ref={pendingRef}>
-              {renderOrderList(pendingOrders, "No hay pedidos pendientes")}
-            </div>
-          </TabsContent>
-          <TabsContent className="flex-1 overflow-auto" value="preparing">
-            <div className="bg-info-soft/50 space-y-3 p-3">
-              {renderOrderList(
-                inProgressOrders,
-                "No hay pedidos en preparación"
-              )}
-            </div>
-          </TabsContent>
-          <TabsContent className="flex-1 overflow-auto" value="ready">
-            <div className="bg-success-soft/50 space-y-3 p-3">
-              {renderOrderList(readyOrders, "No hay pedidos listos")}
-            </div>
-          </TabsContent>
-        </Tabs>
-      </div>
-
-      {/* Desktop: 3-column grid */}
-      <div className="hidden h-full grid-cols-3 gap-0 lg:grid">
-        {/* Pendientes Column */}
-        <div className="bg-warning-soft/50 flex flex-col border-r">
-          <div className="bg-warning-soft sticky top-0 z-10 border-b px-4 py-3">
-            <h2 className="text-warning text-lg font-bold">
-              Pendientes ({pendingOrders.length})
-            </h2>
-          </div>
-          <div className="flex-1 space-y-3 overflow-auto p-3">
-            {renderOrderList(pendingOrders, "No hay pedidos pendientes")}
-          </div>
-        </div>
-
-        {/* En Preparación Column */}
-        <div className="bg-info-soft/50 flex flex-col border-r">
-          <div className="bg-info-soft sticky top-0 z-10 border-b px-4 py-3">
-            <h2 className="text-info text-lg font-bold">
-              En Preparación ({inProgressOrders.length})
-            </h2>
-          </div>
-          <div className="flex-1 space-y-3 overflow-auto p-3">
-            {renderOrderList(inProgressOrders, "No hay pedidos en preparación")}
-          </div>
-        </div>
-
-        {/* Listos Column */}
-        <div className="bg-success-soft/50 flex flex-col">
-          <div className="bg-success-soft sticky top-0 z-10 border-b px-4 py-3">
-            <h2 className="text-success text-lg font-bold">
-              Listos ({readyOrders.length})
-            </h2>
-          </div>
-          <div className="flex-1 space-y-3 overflow-auto p-3">
-            {renderOrderList(readyOrders, "No hay pedidos listos")}
-          </div>
-        </div>
-      </div>
+    <Page>
+      {header}
+      <KitchenBoard
+        onPrepare={handlePrepare}
+        onReady={handleReady}
+        orders={orders}
+        pendingLaneRef={pendingRef}
+      />
       {readyItem ? (
         <KitchenReadyDialog
           item={readyItem}
@@ -307,14 +210,95 @@ function CocinaIndex() {
           pending={updateItemStatus.isPending}
         />
       ) : null}
-    </>
+    </Page>
   );
 }
 
 /**
- * Kitchen-optimized order card with large text and touch-friendly buttons.
+ * The kitchen board: three lanes of order tickets side by side on lg+, one
+ * lane at a time behind status pills below that.
  */
-function KitchenOrderCard({
+export function KitchenBoard({
+  orders,
+  onPrepare,
+  onReady,
+  pendingLaneRef,
+}: {
+  onPrepare: (itemId: string) => void;
+  onReady: (item: KitchenBoardItem) => void;
+  /** Kitchen orders only, as `filterKitchenOrders` returns them */
+  orders: KitchenBoardOrder[];
+  pendingLaneRef?: Ref<HTMLElement>;
+}) {
+  const [selectedLane, setSelectedLane] = useState<KitchenLane>("pending");
+  const lanes = groupKitchenOrders(orders);
+
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="lg:hidden">
+        <DataListToolbar
+          filter={selectedLane}
+          filterLabel="Filtrar pedidos por estado"
+          filters={KITCHEN_LANES.map((lane) => ({
+            count: lanes[lane.value].length,
+            label: lane.label,
+            tone: lane.tone,
+            value: lane.value,
+          }))}
+          onFilterChange={(value) => setSelectedLane(value as KitchenLane)}
+        />
+      </div>
+
+      <div className="grid gap-6 lg:grid-cols-3 lg:items-start">
+        {KITCHEN_LANES.map((lane) => {
+          const headingId = `kitchen-lane-${lane.value}`;
+          const laneOrders = lanes[lane.value];
+          return (
+            <section
+              aria-labelledby={headingId}
+              className={cn(
+                "scroll-mt-4 flex-col gap-3",
+                lane.value === selectedLane ? "flex" : "hidden lg:flex"
+              )}
+              key={lane.value}
+              ref={lane.value === "pending" ? pendingLaneRef : undefined}
+            >
+              <h2
+                className="flex items-center gap-2 text-lg font-semibold max-lg:sr-only"
+                id={headingId}
+              >
+                <ToneDot className="size-2.5" tone={lane.tone} />
+                {lane.label}
+                <span className="text-muted-foreground font-medium tabular-nums">
+                  {laneOrders.length}
+                </span>
+              </h2>
+              {laneOrders.length === 0 ? (
+                <p className="text-muted-foreground border-border rounded-surface border border-dashed px-4 py-10 text-center">
+                  {lane.empty}
+                </p>
+              ) : (
+                laneOrders.map((order) => (
+                  <KitchenTicket
+                    key={order.id}
+                    onPrepare={onPrepare}
+                    onReady={onReady}
+                    order={order}
+                  />
+                ))
+              )}
+            </section>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * An order ticket: large text and touch-sized actions, read from a distance.
+ */
+function KitchenTicket({
   order,
   onPrepare,
   onReady,
@@ -323,121 +307,120 @@ function KitchenOrderCard({
   onReady: (item: KitchenBoardItem) => void;
   order: KitchenBoardOrder;
 }) {
-  let tableLabel = "Mesa";
-  if (order.table?.label) {
-    tableLabel = order.table.label;
-  } else if (order.table) {
-    tableLabel = `Mesa ${order.table.number}`;
-  }
-  const elapsed = getElapsedTime(order.createdAt);
-  const elapsedColor = getElapsedColor(order.createdAt);
+  const titleId = useId();
+  const elapsedTone = getElapsedTone(order.createdAt);
 
   return (
-    <Card className="w-full">
-      <CardHeader className="pb-2">
-        <div className="flex items-center justify-between gap-2">
-          <CardTitle className="text-lg font-bold">{tableLabel}</CardTitle>
-          <div className={`flex items-center gap-1.5 text-sm ${elapsedColor}`}>
-            <Clock aria-hidden="true" className="size-4" />
-            <span className="font-medium">{elapsed}</span>
-          </div>
+    <article
+      aria-labelledby={titleId}
+      className="bg-card ring-border rounded-surface flex flex-col shadow-sm ring-1"
+    >
+      <header className="flex items-start justify-between gap-3 p-4 pb-3">
+        <div className="min-w-0">
+          <h3
+            className="font-display text-2xl leading-tight font-semibold"
+            id={titleId}
+          >
+            {getKitchenTableLabel(order)}
+          </h3>
+          <p className="text-muted-foreground text-sm">
+            Mesera: {order.waitress.name}
+          </p>
         </div>
-        <p className="text-muted-foreground text-xs">
-          Mesera: {order.waitress.name}
+        <p
+          className={cn(
+            "flex shrink-0 items-center gap-1.5 text-base font-semibold whitespace-nowrap tabular-nums",
+            TONE_CLASSES[elapsedTone].text
+          )}
+        >
+          <Clock aria-hidden="true" className="size-4" />
+          {getElapsedTime(order.createdAt)}
         </p>
-      </CardHeader>
+      </header>
 
-      <Separator />
-
-      <CardContent className="pt-3">
-        <ul className="space-y-3">
-          {order.items.map((item) => (
-            <li
-              className="flex items-center justify-between gap-3"
-              key={item.id}
-            >
-              <div className="flex flex-1 items-start gap-2">
-                <span className="text-muted-foreground text-base font-bold">
-                  {item.quantity}x
-                </span>
-                <div className="flex-1">
-                  <span className="text-base font-semibold">
-                    {item.product.name}
-                  </span>
-                  {item.modifiers.length > 0 ? (
-                    <div className="mt-0.5 flex flex-wrap gap-1">
-                      {item.modifiers.map((mod) => (
-                        <span
-                          className="bg-muted text-muted-foreground inline-flex items-center rounded-sm px-1.5 py-0.5 text-xs font-medium"
-                          key={mod.id}
-                        >
-                          {mod.name}
-                          {mod.priceDelta === 0
-                            ? null
-                            : ` +$${(mod.priceDelta / 100).toFixed(2)}`}
-                        </span>
-                      ))}
-                    </div>
-                  ) : null}
-                  {item.notes ? (
-                    <p className="text-muted-foreground text-sm italic">
-                      {item.notes}
-                    </p>
-                  ) : null}
-                  {item.shortages.length > 0 ? (
-                    <output className="text-destructive block text-sm">
-                      Faltante:{" "}
-                      {item.shortages
-                        .map(
-                          (shortage) =>
-                            `${shortage.name} (${shortage.quantity})`
-                        )
-                        .join(", ")}
-                    </output>
-                  ) : null}
-                </div>
-              </div>
-
-              <div className="flex items-center gap-2">
-                <StatusBadge status={item.preparationStatus} variant="item" />
-
-                {item.preparationStatus === "pending" ? (
-                  <Button
-                    className="min-h-11 min-w-[100px] text-sm font-semibold"
-                    onClick={() => onPrepare(item.id)}
-                    size="sm"
-                  >
-                    <UtensilsCrossed
-                      aria-hidden="true"
-                      className="mr-1 size-4"
-                    />
-                    Preparar
-                  </Button>
+      <ul className="divide-border border-border divide-y border-t">
+        {order.items.map((item) => (
+          <li className="flex flex-col gap-3 p-4" key={item.id}>
+            <div className="flex items-start gap-2">
+              <span className="text-muted-foreground text-lg font-semibold tabular-nums">
+                {item.quantity}x
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="text-lg leading-snug font-semibold">
+                  {item.product.name}
+                </p>
+                {item.modifiers.length > 0 ? (
+                  <div className="mt-1 flex flex-wrap gap-1">
+                    {item.modifiers.map((mod) => (
+                      <span
+                        className="bg-muted text-muted-foreground rounded-control inline-flex items-center px-2 py-0.5 text-xs font-medium whitespace-nowrap"
+                        key={mod.id}
+                      >
+                        {mod.name}
+                        {mod.priceDelta === 0 ? null : (
+                          <span className="ml-1 tabular-nums">
+                            +${formatPrice(mod.priceDelta)}
+                          </span>
+                        )}
+                      </span>
+                    ))}
+                  </div>
                 ) : null}
-
-                {item.preparationStatus === "preparing" ? (
-                  <Button
-                    className="bg-success text-success-foreground hover:bg-success/90 min-h-11 min-w-[100px] text-sm font-semibold"
-                    onClick={() => onReady(item)}
-                    size="sm"
-                  >
-                    Listo
-                  </Button>
+                {item.notes ? (
+                  <p className="text-muted-foreground mt-1 text-sm italic">
+                    {item.notes}
+                  </p>
+                ) : null}
+                {item.shortages.length > 0 ? (
+                  <output className="text-destructive mt-1 block text-sm">
+                    Faltante:{" "}
+                    {item.shortages
+                      .map(
+                        (shortage) => `${shortage.name} (${shortage.quantity})`
+                      )
+                      .join(", ")}
+                  </output>
                 ) : null}
               </div>
-            </li>
-          ))}
-        </ul>
+            </div>
 
-        {order.notes ? (
-          <>
-            <Separator className="my-2" />
-            <p className="text-muted-foreground text-sm italic">
-              Nota: {order.notes}
-            </p>
-          </>
-        ) : null}
-      </CardContent>
-    </Card>
+            <div className="flex items-center justify-between gap-3">
+              <StatusBadge status={item.preparationStatus} variant="item" />
+
+              {item.preparationStatus === "pending" ? (
+                <Button
+                  className="min-w-32"
+                  onClick={() => onPrepare(item.id)}
+                  size="lg"
+                >
+                  <UtensilsCrossed
+                    aria-hidden="true"
+                    data-icon="inline-start"
+                  />
+                  Preparar
+                </Button>
+              ) : null}
+
+              {item.preparationStatus === "preparing" ? (
+                <Button
+                  className="bg-success text-success-foreground hover:bg-success/90 min-w-32"
+                  onClick={() => onReady(item)}
+                  size="lg"
+                >
+                  <Check aria-hidden="true" data-icon="inline-start" />
+                  Listo
+                </Button>
+              ) : null}
+            </div>
+          </li>
+        ))}
+      </ul>
+
+      {order.notes ? (
+        <p className="text-muted-foreground border-border border-t px-4 py-3 text-sm italic">
+          Nota: {order.notes}
+        </p>
+      ) : null}
+    </article>
   );
 }

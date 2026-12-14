@@ -1,13 +1,14 @@
-import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-} from "@alina/ui/components/card";
+import { DataList } from "@alina/ui/components/data-list";
+import type { DataListColumn } from "@alina/ui/components/data-list";
+import { Input } from "@alina/ui/components/input";
+import { Page, PageHeader } from "@alina/ui/components/page";
+import { Skeleton } from "@alina/ui/components/skeleton";
+import { cn } from "@alina/ui/lib/utils";
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { BarChart3, Clock, Package, TrendingUp, Wallet } from "lucide-react";
 import { lazy, Suspense } from "react";
+import type * as React from "react";
 import { z } from "zod";
 
 import { useTRPC } from "@/utils/trpc";
@@ -15,6 +16,12 @@ import { useTRPC } from "@/utils/trpc";
 import {
   InventoryReportFilters,
   MargenesTab,
+  REPORT_SELECT,
+  REPORT_SURFACE,
+  ReportField,
+  ReportFilterBar,
+  ReportMessage,
+  ReportSection,
   UsoTab,
 } from "./reportes-inventario";
 import {
@@ -90,6 +97,79 @@ export const Route = createFileRoute("/admin/reportes")({
   component: ReportesPage,
 });
 
+// ── Chart styling: design-system tokens only ──────────────────────────────
+
+const AXIS_TICK = { fill: "var(--muted-foreground)", fontSize: 12 };
+const AXIS_LINE = { stroke: "var(--border)" };
+const GRID_STROKE = "var(--border)";
+const LEGEND_STYLE = { fontSize: 12, paddingTop: 8 };
+const TOOLTIP_CONTENT_STYLE = {
+  backgroundColor: "var(--popover)",
+  border: "1px solid var(--border)",
+  borderRadius: 12,
+  color: "var(--popover-foreground)",
+  fontSize: 12,
+};
+const TOOLTIP_LABEL_STYLE = { color: "var(--muted-foreground)" };
+const BAR_CURSOR = { fill: "var(--accent)" };
+
+const formatMoneyTick = (v: number) =>
+  v >= 1000 ? `$${Math.round(v / 1000)}k` : `$${v}`;
+
+function ChartFallback() {
+  return <Skeleton aria-hidden="true" className="h-64 w-full" />;
+}
+
+/** A titled chart in a report surface */
+function ChartSurface({
+  children,
+  description,
+  title,
+}: {
+  children: React.ReactNode;
+  description?: React.ReactNode;
+  title: string;
+}) {
+  return (
+    <ReportSection description={description} title={title}>
+      <div className={cn(REPORT_SURFACE, "p-4 md:p-6")}>
+        <Suspense fallback={<ChartFallback />}>{children}</Suspense>
+      </div>
+    </ReportSection>
+  );
+}
+
+/** A KPI tile: label, Fraunces tabular numeral, hint */
+function KpiCard({
+  dotClassName,
+  hint,
+  label,
+  value,
+}: {
+  dotClassName?: string;
+  hint: string;
+  label: string;
+  value: string;
+}) {
+  return (
+    <div className={cn(REPORT_SURFACE, "flex min-w-0 flex-col gap-1 p-4")}>
+      <p className="text-muted-foreground flex items-center gap-2 text-xs font-medium">
+        {dotClassName ? (
+          <span
+            aria-hidden="true"
+            className={cn("size-2 shrink-0 rounded-full", dotClassName)}
+          />
+        ) : null}
+        {label}
+      </p>
+      <p className="font-display truncate text-2xl font-semibold tracking-tight whitespace-nowrap tabular-nums md:text-3xl">
+        {value}
+      </p>
+      <p className="text-muted-foreground text-xs">{hint}</p>
+    </div>
+  );
+}
+
 // ── ReportFilters component ───────────────────────────────────────────────
 
 interface ReportFiltersProps {
@@ -110,62 +190,41 @@ function ReportFilters({
   onPaymentMethodChange,
 }: ReportFiltersProps) {
   return (
-    <Card>
-      <CardHeader className="pb-2">
-        <CardTitle className="text-base">Filtros</CardTitle>
-      </CardHeader>
-      <CardContent className="grid gap-3 sm:grid-cols-3">
-        <div className="grid gap-1.5">
-          <label className="text-sm font-medium" htmlFor="report-date-from">
-            Desde
-          </label>
-          <input
-            className="bg-background focus-visible:ring-ring h-9 rounded-md border px-3 text-sm focus-visible:ring-2 focus-visible:outline-none"
-            id="report-date-from"
-            max={dateTo}
-            onChange={(e) => onDateFromChange(e.target.value)}
-            type="date"
-            value={dateFrom}
-          />
-        </div>
-
-        <div className="grid gap-1.5">
-          <label className="text-sm font-medium" htmlFor="report-date-to">
-            Hasta
-          </label>
-          <input
-            className="bg-background focus-visible:ring-ring h-9 rounded-md border px-3 text-sm focus-visible:ring-2 focus-visible:outline-none"
-            id="report-date-to"
-            min={dateFrom}
-            onChange={(e) => onDateToChange(e.target.value)}
-            type="date"
-            value={dateTo}
-          />
-        </div>
-
-        <div className="grid gap-1.5">
-          <label
-            className="text-sm font-medium"
-            htmlFor="report-payment-method"
-          >
-            Método de pago
-          </label>
-          <select
-            className="bg-background focus-visible:ring-ring h-9 rounded-md border px-3 text-sm focus-visible:ring-2 focus-visible:outline-none"
-            id="report-payment-method"
-            onChange={(e) => onPaymentMethodChange(e.target.value || undefined)}
-            value={paymentMethod ?? ""}
-          >
-            <option value="">Todos</option>
-            {PAYMENT_METHOD_OPTIONS.map((opt) => (
-              <option key={opt.value} value={opt.value}>
-                {opt.label}
-              </option>
-            ))}
-          </select>
-        </div>
-      </CardContent>
-    </Card>
+    <ReportFilterBar className="sm:grid-cols-3" label="Filtros">
+      <ReportField htmlFor="report-date-from" label="Desde">
+        <Input
+          id="report-date-from"
+          max={dateTo}
+          onChange={(e) => onDateFromChange(e.target.value)}
+          type="date"
+          value={dateFrom}
+        />
+      </ReportField>
+      <ReportField htmlFor="report-date-to" label="Hasta">
+        <Input
+          id="report-date-to"
+          min={dateFrom}
+          onChange={(e) => onDateToChange(e.target.value)}
+          type="date"
+          value={dateTo}
+        />
+      </ReportField>
+      <ReportField htmlFor="report-payment-method" label="Método de pago">
+        <select
+          className={REPORT_SELECT}
+          id="report-payment-method"
+          onChange={(e) => onPaymentMethodChange(e.target.value || undefined)}
+          value={paymentMethod ?? ""}
+        >
+          <option value="">Todos</option>
+          {PAYMENT_METHOD_OPTIONS.map((opt) => (
+            <option key={opt.value} value={opt.value}>
+              {opt.label}
+            </option>
+          ))}
+        </select>
+      </ReportField>
+    </ReportFilterBar>
   );
 }
 
@@ -173,20 +232,62 @@ function ReportFilters({
 
 function EmptyState({ message }: { message: string }) {
   return (
-    <Card>
-      <CardContent className="py-16 text-center">
+    <ReportMessage
+      hint="Prueba con otro rango de fechas o filtros."
+      icon={
         <BarChart3
           aria-hidden="true"
           className="text-muted-foreground mx-auto mb-3 size-10"
         />
-        <p className="text-sm font-medium">{message}</p>
-        <p className="text-muted-foreground mt-1 text-sm">
-          Prueba con otro rango de fechas o filtros.
-        </p>
-      </CardContent>
-    </Card>
+      }
+      title={message}
+    />
   );
 }
+
+function LoadingState({ message }: { message: string }) {
+  return <ReportMessage busy title={message} />;
+}
+
+interface RankedProduct extends TopProduct {
+  rank: number;
+}
+
+const RANKING_COLUMNS: DataListColumn<RankedProduct>[] = [
+  {
+    key: "rank",
+    header: "#",
+    className: "text-muted-foreground w-12 tabular-nums",
+    cell: (item) => item.rank,
+  },
+  {
+    key: "product",
+    header: "Producto",
+    cell: (item) => <span className="font-medium">{item.productName}</span>,
+  },
+  {
+    key: "category",
+    header: "Categoría",
+    hideBelow: "lg",
+    cell: (item) => (
+      <span className="text-muted-foreground">{item.categoryName}</span>
+    ),
+  },
+  {
+    key: "quantity",
+    header: "Cantidad",
+    align: "right",
+    className: "whitespace-nowrap",
+    cell: (item) => formatNumber(item.totalQuantity),
+  },
+  {
+    key: "revenue",
+    header: "Ingresos",
+    align: "right",
+    className: "font-medium whitespace-nowrap",
+    cell: (item) => formatCurrency(item.totalRevenue),
+  },
+];
 
 // ── Top Products Tab ──────────────────────────────────────────────────────
 
@@ -198,13 +299,7 @@ function TopProductosTab({
   isLoading: boolean;
 }) {
   if (isLoading) {
-    return (
-      <Card>
-        <CardContent className="text-muted-foreground py-16 text-center text-sm">
-          Cargando datos...
-        </CardContent>
-      </Card>
-    );
+    return <LoadingState message="Cargando datos..." />;
   }
 
   if (!data || data.length === 0) {
@@ -212,95 +307,69 @@ function TopProductosTab({
   }
 
   const chartData = transformTopProductsData(data);
+  const ranked = data.map((item, idx) => ({ ...item, rank: idx + 1 }));
 
   return (
-    <div className="space-y-4">
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base">Ventas por producto</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <Suspense
-            fallback={
-              <div className="bg-muted h-64 animate-pulse rounded-md" />
-            }
+    <div className="flex flex-col gap-8">
+      <ChartSurface title="Ventas por producto">
+        <ResponsiveContainer height={300} width="100%">
+          <BarChart
+            data={chartData}
+            layout="vertical"
+            margin={{ top: 4, right: 24, left: 8, bottom: 4 }}
           >
-            <ResponsiveContainer height={300} width="100%">
-              <BarChart
-                data={chartData}
-                layout="vertical"
-                margin={{ top: 4, right: 24, left: 8, bottom: 4 }}
-              >
-                <CartesianGrid horizontal={false} strokeDasharray="3 3" />
-                <XAxis
-                  tick={{ fontSize: 12 }}
-                  tickFormatter={(v: number) => formatNumber(v)}
-                  type="number"
-                />
-                <YAxis
-                  dataKey="name"
-                  tick={{ fontSize: 12 }}
-                  type="category"
-                  width={120}
-                />
-                <Tooltip formatter={formatChartTooltip} />
-                <Legend />
-                <Bar
-                  dataKey="quantity"
-                  fill={CHART_COLORS.periodA}
-                  name={CHART_SERIES.quantity}
-                  radius={[0, 4, 4, 0]}
-                />
-              </BarChart>
-            </ResponsiveContainer>
-          </Suspense>
-        </CardContent>
-      </Card>
+            <CartesianGrid
+              horizontal={false}
+              stroke={GRID_STROKE}
+              strokeDasharray="3 3"
+            />
+            <XAxis
+              axisLine={AXIS_LINE}
+              tick={AXIS_TICK}
+              tickFormatter={(v: number) => formatNumber(v)}
+              tickLine={false}
+              type="number"
+            />
+            <YAxis
+              axisLine={AXIS_LINE}
+              dataKey="name"
+              tick={AXIS_TICK}
+              tickLine={false}
+              type="category"
+              width={120}
+            />
+            <Tooltip
+              contentStyle={TOOLTIP_CONTENT_STYLE}
+              cursor={BAR_CURSOR}
+              formatter={formatChartTooltip}
+              labelStyle={TOOLTIP_LABEL_STYLE}
+            />
+            <Legend wrapperStyle={LEGEND_STYLE} />
+            <Bar
+              dataKey="quantity"
+              fill={CHART_COLORS.periodA}
+              name={CHART_SERIES.quantity}
+              radius={[0, 6, 6, 0]}
+            />
+          </BarChart>
+        </ResponsiveContainer>
+      </ChartSurface>
 
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base">Ranking de productos</CardTitle>
-        </CardHeader>
-        <CardContent className="p-0">
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="bg-muted/50 border-b">
-                  <th className="px-4 py-3 text-left font-medium">#</th>
-                  <th className="px-4 py-3 text-left font-medium">Producto</th>
-                  <th className="px-4 py-3 text-left font-medium">Categoría</th>
-                  <th className="px-4 py-3 text-right font-medium">Cantidad</th>
-                  <th className="px-4 py-3 text-right font-medium">Ingresos</th>
-                </tr>
-              </thead>
-              <tbody>
-                {[...data].map((item, idx) => (
-                  <tr
-                    className="hover:bg-muted/30 border-b transition-colors"
-                    key={item.productId}
-                  >
-                    <td className="text-muted-foreground px-4 py-3">
-                      {idx + 1}
-                    </td>
-                    <td className="px-4 py-3 font-medium">
-                      {item.productName}
-                    </td>
-                    <td className="text-muted-foreground px-4 py-3">
-                      {item.categoryName}
-                    </td>
-                    <td className="px-4 py-3 text-right">
-                      {formatNumber(item.totalQuantity)}
-                    </td>
-                    <td className="text-success px-4 py-3 text-right font-medium">
-                      {formatCurrency(item.totalRevenue)}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </CardContent>
-      </Card>
+      <ReportSection title="Ranking de productos">
+        <DataList
+          aria-label="Ranking de productos"
+          card={(item) => ({
+            amount: formatCurrency(item.totalRevenue),
+            meta: `#${item.rank} · ${formatNumber(item.totalQuantity)} uds.`,
+            subtitle: item.categoryName,
+            title: item.productName,
+          })}
+          columns={RANKING_COLUMNS}
+          empty={null}
+          rowKey={(item) => item.productId}
+          rows={ranked}
+        />
+      </ReportSection>
     </div>
   );
 }
@@ -315,13 +384,7 @@ function IngresosHoraTab({
   isLoading: boolean;
 }) {
   if (isLoading) {
-    return (
-      <Card>
-        <CardContent className="text-muted-foreground py-16 text-center text-sm">
-          Cargando datos...
-        </CardContent>
-      </Card>
-    );
+    return <LoadingState message="Cargando datos..." />;
   }
 
   const chartData = data ? transformHourlyData(data) : [];
@@ -334,49 +397,51 @@ function IngresosHoraTab({
   }
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="text-base">
-          Distribución de ingresos por hora del día
-        </CardTitle>
-      </CardHeader>
-      <CardContent>
-        <Suspense
-          fallback={<div className="bg-muted h-64 animate-pulse rounded-md" />}
+    <ChartSurface title="Distribución de ingresos por hora del día">
+      <ResponsiveContainer height={320} width="100%">
+        <BarChart
+          data={chartData}
+          margin={{ top: 4, right: 16, left: 8, bottom: 4 }}
         >
-          <ResponsiveContainer height={320} width="100%">
-            <BarChart
-              data={chartData}
-              margin={{ top: 4, right: 16, left: 8, bottom: 4 }}
-            >
-              <CartesianGrid strokeDasharray="3 3" vertical={false} />
-              <XAxis dataKey="hourLabel" interval={2} tick={{ fontSize: 11 }} />
-              <YAxis
-                tick={{ fontSize: 12 }}
-                tickFormatter={(v: number) =>
-                  v >= 1000 ? `$${Math.round(v / 1000)}k` : `$${v}`
-                }
-              />
-              <Tooltip
-                formatter={formatChartTooltip}
-                labelFormatter={(label) =>
-                  typeof label === "number" || typeof label === "string"
-                    ? `Hora: ${label}`
-                    : label
-                }
-              />
-              <Legend />
-              <Bar
-                dataKey="totalRevenue"
-                fill={CHART_COLORS.periodA}
-                name={CHART_SERIES.revenue}
-                radius={[4, 4, 0, 0]}
-              />
-            </BarChart>
-          </ResponsiveContainer>
-        </Suspense>
-      </CardContent>
-    </Card>
+          <CartesianGrid
+            stroke={GRID_STROKE}
+            strokeDasharray="3 3"
+            vertical={false}
+          />
+          <XAxis
+            axisLine={AXIS_LINE}
+            dataKey="hourLabel"
+            interval={2}
+            tick={AXIS_TICK}
+            tickLine={false}
+          />
+          <YAxis
+            axisLine={AXIS_LINE}
+            tick={AXIS_TICK}
+            tickFormatter={formatMoneyTick}
+            tickLine={false}
+          />
+          <Tooltip
+            contentStyle={TOOLTIP_CONTENT_STYLE}
+            cursor={BAR_CURSOR}
+            formatter={formatChartTooltip}
+            labelFormatter={(label) =>
+              typeof label === "number" || typeof label === "string"
+                ? `Hora: ${label}`
+                : label
+            }
+            labelStyle={TOOLTIP_LABEL_STYLE}
+          />
+          <Legend wrapperStyle={LEGEND_STYLE} />
+          <Bar
+            dataKey="totalRevenue"
+            fill={CHART_COLORS.periodA}
+            name={CHART_SERIES.revenue}
+            radius={[6, 6, 0, 0]}
+          />
+        </BarChart>
+      </ResponsiveContainer>
+    </ChartSurface>
   );
 }
 
@@ -425,25 +490,25 @@ function ComparativasTab({
           label: "Ingresos A",
           value: formatCurrency(data.periodA.totalRevenue),
           sub: `${formatNumber(data.periodA.orderCount)} órdenes`,
-          color: "text-chart-1",
+          dot: "bg-chart-1",
         },
         {
           label: "Ingresos B",
           value: formatCurrency(data.periodB.totalRevenue),
           sub: `${formatNumber(data.periodB.orderCount)} órdenes`,
-          color: "text-chart-2",
+          dot: "bg-chart-2",
         },
         {
           label: "Ticket Prom. A",
           value: formatCurrency(data.periodA.avgTicket),
           sub: "por orden",
-          color: "text-chart-1",
+          dot: "bg-chart-1",
         },
         {
           label: "Ticket Prom. B",
           value: formatCurrency(data.periodB.avgTicket),
           sub: "por orden",
-          color: "text-chart-2",
+          dot: "bg-chart-2",
         },
       ]
     : [];
@@ -465,150 +530,139 @@ function ComparativasTab({
     : [];
 
   return (
-    <div className="space-y-4">
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base">
-            Período de comparación (B)
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="grid gap-3 sm:grid-cols-2">
-          <div className="grid gap-1.5">
-            <label className="text-sm font-medium" htmlFor="period-b-from">
-              Período B — Desde
-            </label>
-            <input
-              className="bg-background focus-visible:ring-ring h-9 rounded-md border px-3 text-sm focus-visible:ring-2 focus-visible:outline-none"
+    <div className="flex flex-col gap-8">
+      <ReportSection title="Período de comparación (B)">
+        <ReportFilterBar
+          className="sm:grid-cols-2"
+          label="Período de comparación (B)"
+        >
+          <ReportField htmlFor="period-b-from" label="Período B — Desde">
+            <Input
               id="period-b-from"
               onChange={(e) => onPeriodBFromChange(e.target.value)}
               type="date"
               value={periodBFrom}
             />
-          </div>
-          <div className="grid gap-1.5">
-            <label className="text-sm font-medium" htmlFor="period-b-to">
-              Período B — Hasta
-            </label>
-            <input
-              className="bg-background focus-visible:ring-ring h-9 rounded-md border px-3 text-sm focus-visible:ring-2 focus-visible:outline-none"
+          </ReportField>
+          <ReportField htmlFor="period-b-to" label="Período B — Hasta">
+            <Input
               id="period-b-to"
               onChange={(e) => onPeriodBToChange(e.target.value)}
               type="date"
               value={periodBTo}
             />
-          </div>
-        </CardContent>
-        {hasOverlap ? (
-          <div className="px-6 pb-4">
-            <p className="text-destructive text-sm">
+          </ReportField>
+          {hasOverlap ? (
+            <p className="text-destructive text-sm sm:col-span-2" role="alert">
               Los períodos se solapan. Selecciona fechas que no se superpongan.
             </p>
-          </div>
-        ) : null}
-      </Card>
+          ) : null}
+        </ReportFilterBar>
+      </ReportSection>
 
       {compareQuery.isLoading && isValid ? (
-        <Card>
-          <CardContent className="text-muted-foreground py-16 text-center text-sm">
-            Cargando comparativa...
-          </CardContent>
-        </Card>
+        <LoadingState message="Cargando comparativa..." />
       ) : null}
 
       {data ? (
         <>
-          <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+          <section
+            aria-label="Indicadores de los períodos"
+            className="grid grid-cols-2 gap-3 md:grid-cols-4"
+          >
             {summaryCards.map((card) => (
-              <Card key={card.label}>
-                <CardHeader className="pb-2">
-                  <CardTitle className="text-muted-foreground text-xs font-medium">
-                    {card.label}
-                  </CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <p className={`text-xl font-bold ${card.color}`}>
-                    {card.value}
-                  </p>
-                  <p className="text-muted-foreground text-xs">{card.sub}</p>
-                </CardContent>
-              </Card>
+              <KpiCard
+                dotClassName={card.dot}
+                hint={card.sub}
+                key={card.label}
+                label={card.label}
+                value={card.value}
+              />
             ))}
-          </div>
+          </section>
 
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-base">
-                Comparativa de períodos
-              </CardTitle>
-              <p className="text-muted-foreground text-xs">
-                <span className="text-chart-1 font-medium">
+          <ChartSurface
+            description={
+              <>
+                <span className="text-foreground inline-flex items-center gap-1.5 font-medium">
+                  <span
+                    aria-hidden="true"
+                    className="bg-chart-1 size-2 rounded-full"
+                  />
                   A: {formatDateLabel(periodAFrom)} —{" "}
                   {formatDateLabel(periodATo)}
                 </span>
                 {" · "}
-                <span className="text-chart-2 font-medium">
+                <span className="text-foreground inline-flex items-center gap-1.5 font-medium">
+                  <span
+                    aria-hidden="true"
+                    className="bg-chart-2 size-2 rounded-full"
+                  />
                   B: {formatDateLabel(periodBFrom)} —{" "}
                   {formatDateLabel(periodBTo)}
                 </span>
-              </p>
-            </CardHeader>
-            <CardContent>
-              <Suspense
-                fallback={
-                  <div className="bg-muted h-64 animate-pulse rounded-md" />
-                }
+              </>
+            }
+            title="Comparativa de períodos"
+          >
+            <ResponsiveContainer height={280} width="100%">
+              <LineChart
+                data={lineChartData}
+                margin={{ top: 4, right: 24, left: 8, bottom: 4 }}
               >
-                <ResponsiveContainer height={280} width="100%">
-                  <LineChart
-                    data={lineChartData}
-                    margin={{ top: 4, right: 24, left: 8, bottom: 4 }}
-                  >
-                    <CartesianGrid strokeDasharray="3 3" />
-                    <XAxis dataKey="name" tick={{ fontSize: 12 }} />
-                    <YAxis
-                      tick={{ fontSize: 12 }}
-                      tickFormatter={(v: number) =>
-                        v >= 1000 ? `$${Math.round(v / 1000)}k` : `$${v}`
-                      }
-                    />
-                    <Tooltip formatter={formatChartTooltip} />
-                    <Legend />
-                    <Line
-                      dataKey="revenue"
-                      dot={{ r: 6 }}
-                      name={CHART_SERIES.revenue}
-                      stroke={CHART_COLORS.periodA}
-                      strokeWidth={2}
-                      type="monotone"
-                    />
-                    <Line
-                      dataKey="orders"
-                      dot={{ r: 6 }}
-                      name={CHART_SERIES.orders}
-                      stroke={CHART_COLORS.periodB}
-                      strokeWidth={2}
-                      type="monotone"
-                    />
-                  </LineChart>
-                </ResponsiveContainer>
-              </Suspense>
+                <CartesianGrid stroke={GRID_STROKE} strokeDasharray="3 3" />
+                <XAxis
+                  axisLine={AXIS_LINE}
+                  dataKey="name"
+                  tick={AXIS_TICK}
+                  tickLine={false}
+                />
+                <YAxis
+                  axisLine={AXIS_LINE}
+                  tick={AXIS_TICK}
+                  tickFormatter={formatMoneyTick}
+                  tickLine={false}
+                />
+                <Tooltip
+                  contentStyle={TOOLTIP_CONTENT_STYLE}
+                  formatter={formatChartTooltip}
+                  labelStyle={TOOLTIP_LABEL_STYLE}
+                />
+                <Legend wrapperStyle={LEGEND_STYLE} />
+                <Line
+                  dataKey="revenue"
+                  dot={{ r: 6 }}
+                  name={CHART_SERIES.revenue}
+                  stroke={CHART_COLORS.periodA}
+                  strokeWidth={2}
+                  type="monotone"
+                />
+                <Line
+                  dataKey="orders"
+                  dot={{ r: 6 }}
+                  name={CHART_SERIES.orders}
+                  stroke={CHART_COLORS.periodB}
+                  strokeWidth={2}
+                  type="monotone"
+                />
+              </LineChart>
+            </ResponsiveContainer>
 
-              <div className="mt-4 grid grid-cols-2 gap-4 border-t pt-4 text-sm">
-                <div>
-                  <p className="text-muted-foreground mb-1 text-xs font-medium">
-                    Top producto A
-                  </p>
-                  <p className="font-medium">{data.periodA.topProduct}</p>
-                </div>
-                <div>
-                  <p className="text-muted-foreground mb-1 text-xs font-medium">
-                    Top producto B
-                  </p>
-                  <p className="font-medium">{data.periodB.topProduct}</p>
-                </div>
+            <dl className="border-border mt-4 grid grid-cols-2 gap-4 border-t pt-4 text-sm">
+              <div className="min-w-0">
+                <dt className="text-muted-foreground mb-1 text-xs font-medium">
+                  Top producto A
+                </dt>
+                <dd className="font-medium">{data.periodA.topProduct}</dd>
               </div>
-            </CardContent>
-          </Card>
+              <div className="min-w-0">
+                <dt className="text-muted-foreground mb-1 text-xs font-medium">
+                  Top producto B
+                </dt>
+                <dd className="font-medium">{data.periodB.topProduct}</dd>
+              </div>
+            </dl>
+          </ChartSurface>
         </>
       ) : null}
 
@@ -682,16 +736,52 @@ function ReportesPage() {
   });
 
   return (
-    <div className="space-y-4 p-3 md:p-4">
-      {/* Header */}
-      <div className="flex flex-col gap-1">
-        <h1 className="text-xl font-bold md:text-2xl">Reportes</h1>
-        <p className="text-muted-foreground text-sm">
-          {inventoryTab
+    <Page>
+      <PageHeader
+        description={`${
+          inventoryTab
             ? "Uso, merma y margen de materiales"
-            : "Analítica histórica de ventas"}{" "}
-          — {formatDateLabel(dateFrom)} al {formatDateLabel(dateTo)}
-        </p>
+            : "Analítica histórica de ventas"
+        } — ${formatDateLabel(dateFrom)} al ${formatDateLabel(dateTo)}`}
+        title="Reportes"
+      />
+
+      <div
+        aria-label="Secciones de reporte"
+        className="bg-muted rounded-control flex [scrollbar-width:none] gap-1 overflow-x-auto p-1"
+        role="tablist"
+      >
+        {REPORT_TABS.map((tab) => {
+          let Icon = TrendingUp;
+          if (tab.value === "productos") {
+            Icon = BarChart3;
+          } else if (tab.value === "horas") {
+            Icon = Clock;
+          } else if (tab.value === "uso") {
+            Icon = Package;
+          } else if (tab.value === "margenes") {
+            Icon = Wallet;
+          }
+          const isActive = activeTab === tab.value;
+          return (
+            <button
+              aria-selected={isActive}
+              className={cn(
+                "rounded-control inline-flex h-10 min-w-11 flex-1 shrink-0 items-center justify-center gap-2 px-3 text-sm font-medium whitespace-nowrap transition-transform duration-150 ease-out active:scale-[0.97] motion-reduce:active:scale-100",
+                isActive
+                  ? "bg-card text-foreground shadow-sm"
+                  : "text-muted-foreground hover:text-foreground"
+              )}
+              key={tab.value}
+              onClick={() => updateSearch({ tab: tab.value })}
+              role="tab"
+              type="button"
+            >
+              <Icon aria-hidden="true" className="size-4" />
+              <span className="sr-only md:not-sr-only">{tab.label}</span>
+            </button>
+          );
+        })}
       </div>
 
       {inventoryTab ? (
@@ -722,45 +812,6 @@ function ReportesPage() {
         />
       )}
 
-      {/* Tabs */}
-      <div
-        aria-label="Secciones de reporte"
-        className="bg-muted flex gap-1 rounded-lg border p-1"
-        role="tablist"
-      >
-        {REPORT_TABS.map((tab) => {
-          let Icon = TrendingUp;
-          if (tab.value === "productos") {
-            Icon = BarChart3;
-          } else if (tab.value === "horas") {
-            Icon = Clock;
-          } else if (tab.value === "uso") {
-            Icon = Package;
-          } else if (tab.value === "margenes") {
-            Icon = Wallet;
-          }
-          const isActive = activeTab === tab.value;
-          return (
-            <button
-              aria-selected={isActive}
-              className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${
-                isActive
-                  ? "bg-background text-foreground shadow-sm"
-                  : "text-muted-foreground hover:text-foreground"
-              }`}
-              key={tab.value}
-              onClick={() => updateSearch({ tab: tab.value })}
-              role="tab"
-              type="button"
-            >
-              <Icon aria-hidden="true" className="size-4" />
-              <span className="hidden sm:inline">{tab.label}</span>
-            </button>
-          );
-        })}
-      </div>
-
-      {/* Tab panels */}
       {activeTab === "productos" ? (
         <TopProductosTab
           data={topProductsQuery.data}
@@ -799,6 +850,6 @@ function ReportesPage() {
           isLoading={inventoryReportQuery.isLoading}
         />
       ) : null}
-    </div>
+    </Page>
   );
 }

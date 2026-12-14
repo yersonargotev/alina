@@ -29,6 +29,8 @@ interface Category {
 }
 
 interface ProductFormDialogProps {
+  /** Extra footer controls while editing, such as the product's other dialogs */
+  actions?: React.ReactNode;
   categories: Category[];
   editingId: string | null;
   form: ProductFormData;
@@ -130,6 +132,7 @@ export function InventoryPolicyField({
  * Product create/edit dialog with form fields.
  */
 export function ProductFormDialog({
+  actions,
   open,
   onOpenChange,
   editingId,
@@ -163,7 +166,16 @@ export function ProductFormDialog({
           ? "Modifique los datos del producto."
           : "Complete los datos del nuevo producto."
       }
-      footer={submitButton}
+      footer={
+        actions ? (
+          <>
+            {actions}
+            {submitButton}
+          </>
+        ) : (
+          submitButton
+        )
+      }
       onOpenChange={onOpenChange}
       open={open}
       title={editingId ? "Editar Producto" : "Nuevo Producto"}

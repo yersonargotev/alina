@@ -132,7 +132,6 @@ export function EncargoPaymentForm({
                 aria-pressed={selected}
                 key={option.value}
                 onClick={() => setMethod(option.value)}
-                size="sm"
                 type="button"
                 variant={selected ? "default" : "outline"}
               >
@@ -149,7 +148,6 @@ export function EncargoPaymentForm({
           <Button
             aria-pressed={channel === "pickup"}
             onClick={() => setChannel("pickup")}
-            size="sm"
             type="button"
             variant={channel === "pickup" ? "default" : "outline"}
           >
@@ -158,7 +156,6 @@ export function EncargoPaymentForm({
           <Button
             aria-pressed={channel === "delivery"}
             onClick={() => setChannel("delivery")}
-            size="sm"
             type="button"
             variant={channel === "delivery" ? "default" : "outline"}
           >

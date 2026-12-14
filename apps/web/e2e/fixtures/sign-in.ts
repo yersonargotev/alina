@@ -23,6 +23,18 @@ export const signInThroughUi = async (page: Page, role: Role) => {
 };
 
 /**
+ * Clicks a button that opens something (a dialog, a menu), retrying until
+ * `target` shows: right after `page.goto` the button does nothing until the
+ * page hydrates.
+ */
+export const clickUntilVisible = async (button: Locator, target: Locator) => {
+  await expect(async () => {
+    await button.click({ timeout: RETRY_STEP_MS });
+    await expect(target).toBeVisible({ timeout: RETRY_STEP_MS });
+  }).toPass();
+};
+
+/**
  * Clicks a button that navigates, retrying until the page reaches `url`:
  * right after `page.goto` the button does nothing until the page hydrates.
  */

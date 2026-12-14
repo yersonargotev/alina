@@ -1,7 +1,10 @@
+import type { AppRouter } from "@alina/api/routers/index";
 import { Button } from "@alina/ui/components/button";
+import { Page, PageHeader } from "@alina/ui/components/page";
 import { CardGridSkeleton } from "@alina/ui/components/skeletons/card-grid-skeleton";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
+import type { inferRouterOutputs } from "@trpc/server";
 import { Plus } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -11,8 +14,12 @@ import { useTRPC } from "@/utils/trpc";
 import { ModifierDialog } from "./_components/modifier-dialog";
 import type { ModifierGroupData } from "./_components/modifier-group-card";
 import { PriceHistoryDialog } from "./_components/price-history-dialog";
-import { ProductCard } from "./_components/product-card";
 import { ProductFormDialog } from "./_components/product-form";
+import {
+  ProductActionsMenu,
+  ProductsDataList,
+} from "./_components/product-list";
+import type { ProductRowActions } from "./_components/product-list";
 import { RecipeDialog } from "./_components/recipe-dialog";
 import { StockMappingDialog } from "./_components/stock-mapping-dialog";
 import {
@@ -21,6 +28,8 @@ import {
   toProductFormData,
 } from "./productos.helpers";
 import type { ProductFormData } from "./productos.helpers";
+
+type Product = inferRouterOutputs<AppRouter>["products"]["list"][number];
 
 export const Route = createFileRoute("/admin/productos")({
   component: AdminProductos,
@@ -79,7 +88,6 @@ function AdminProductos() {
 
   const products = productsQuery.data ?? [];
   const categories = categoriesQuery.data ?? [];
-  const categoryMap = new Map(categories.map((c) => [c.id, c.name]));
 
   const invalidateProducts = () => {
     void queryClient.invalidateQueries({
@@ -349,8 +357,37 @@ function AdminProductos() {
     });
   };
 
+  const header = (
+    <PageHeader
+      actions={
+        <Button onClick={handleOpenCreate}>
+          <Plus aria-hidden="true" data-icon="inline-start" />
+          Nuevo producto
+        </Button>
+      }
+      description="Catálogo, precios, inventario y disponibilidad."
+      title="Productos"
+    />
+  );
+
   if (productsQuery.isLoading) {
-    return <CardGridSkeleton cards={6} />;
+    return (
+      <Page>
+        {header}
+        <CardGridSkeleton cards={6} />
+      </Page>
+    );
+  }
+
+  if (productsQuery.error) {
+    return (
+      <Page>
+        {header}
+        <p className="text-destructive p-8 text-center text-sm">
+          Error al cargar los productos.
+        </p>
+      </Page>
+    );
   }
 
   const currentProduct = modifierProductId
@@ -358,17 +395,48 @@ function AdminProductos() {
     : null;
   const modifierGroups = (currentProduct?.modifierGroups ??
     []) as ModifierGroupData[];
+  const editingProduct = editingId
+    ? products.find((product) => product.id === editingId)
+    : undefined;
+
+  const rowActions: ProductRowActions<Product> = {
+    onHistory: setHistoryProduct,
+    onModifiers: handleOpenModifiers,
+    onRecipe: (product) =>
+      setRecipeProduct({
+        id: product.id,
+        name: product.name,
+        modifierGroups: product.modifierGroups ?? [],
+      }),
+    onStockMapping: setMappingProduct,
+    onToggleAvailability: (product) =>
+      toggleAvailability.mutate({ id: product.id }),
+    togglePending: toggleAvailability.isPending,
+  };
+  // From the edit dialog, another product dialog replaces the form
+  const leaveForm =
+    (open: (product: Product) => void) => (product: Product) => {
+      setDialogOpen(false);
+      open(product);
+    };
+  const dialogActions: ProductRowActions<Product> = {
+    ...rowActions,
+    onHistory: leaveForm(rowActions.onHistory),
+    onModifiers: leaveForm(rowActions.onModifiers),
+    onRecipe: leaveForm(rowActions.onRecipe),
+    onStockMapping: leaveForm(rowActions.onStockMapping),
+  };
 
   return (
-    <div className="p-3 md:p-4">
-      <div className="mb-3 flex items-center justify-between md:mb-4">
-        <h1 className="text-lg font-bold md:text-xl">Productos</h1>
-        <Button onClick={handleOpenCreate} size="sm">
-          <Plus aria-hidden="true" className="mr-1 size-4" />
-          <span className="hidden sm:inline">Nuevo Producto</span>
-          <span className="sm:hidden">Nuevo</span>
-        </Button>
-      </div>
+    <Page>
+      {header}
+
+      <ProductsDataList
+        actions={rowActions}
+        categories={categories}
+        onEdit={handleOpenEdit}
+        products={products}
+      />
 
       {mappingProduct ? (
         <StockMappingDialog
@@ -390,6 +458,15 @@ function AdminProductos() {
       ) : null}
 
       <ProductFormDialog
+        actions={
+          editingProduct ? (
+            <ProductActionsMenu
+              actions={dialogActions}
+              className="w-full sm:mr-auto sm:w-auto"
+              product={editingProduct}
+            />
+          ) : undefined
+        }
         categories={categories}
         editingId={editingId}
         form={form}
@@ -404,10 +481,7 @@ function AdminProductos() {
           Math.round(Number(form.price) * 100) !== originalPrice
         }
         priceChangeReason={priceChangeReason}
-        sharedStock={
-          products.find((product) => product.id === editingId)
-            ?.inventoryPolicy === "direct_stock"
-        }
+        sharedStock={editingProduct?.inventoryPolicy === "direct_stock"}
       />
 
       <ModifierDialog
@@ -436,39 +510,6 @@ function AdminProductos() {
         onToggleGroupExpanded={toggleGroupExpanded}
         open={modifierDialogOpen}
       />
-
-      {products.length === 0 ? (
-        <p className="text-muted-foreground py-8 text-center text-sm">
-          No hay productos registrados
-        </p>
-      ) : (
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-          {products.map((product) => (
-            <ProductCard
-              categoryName={
-                categoryMap.get(product.categoryId) ?? "Sin categoria"
-              }
-              key={product.id}
-              onEdit={() => handleOpenEdit(product)}
-              onHistory={() => setHistoryProduct(product)}
-              onModifiers={() => handleOpenModifiers(product)}
-              onRecipe={() =>
-                setRecipeProduct({
-                  id: product.id,
-                  name: product.name,
-                  modifierGroups: product.modifierGroups ?? [],
-                })
-              }
-              onStockMapping={() => setMappingProduct(product)}
-              onToggleAvailability={() =>
-                toggleAvailability.mutate({ id: product.id })
-              }
-              product={product}
-              togglePending={toggleAvailability.isPending}
-            />
-          ))}
-        </div>
-      )}
-    </div>
+    </Page>
   );
 }

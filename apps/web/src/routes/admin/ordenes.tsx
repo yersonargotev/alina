@@ -1,21 +1,19 @@
 import { useRealtimeTopic } from "@alina/realtime";
-import { Button } from "@alina/ui/components/button";
-import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-} from "@alina/ui/components/card";
-import { Input } from "@alina/ui/components/input";
+import { DataList, DataListToolbar } from "@alina/ui/components/data-list";
+import type { DataListColumn } from "@alina/ui/components/data-list";
 import { Label } from "@alina/ui/components/label";
+import { Page, PageHeader } from "@alina/ui/components/page";
 import { OrderCard } from "@alina/ui/components/pos/order-card";
 import type { OrderData, UserRole } from "@alina/ui/components/pos/order-card";
+import { StatusBadge } from "@alina/ui/components/pos/status-badge";
+import { ResponsiveDialog } from "@alina/ui/components/responsive-dialog";
 import { CardGridSkeleton } from "@alina/ui/components/skeletons/card-grid-skeleton";
 import { Switch } from "@alina/ui/components/switch";
-import { cn } from "@alina/ui/lib/utils";
+import type { Tone } from "@alina/ui/lib/tone";
+import { formatPrice, getElapsedTime } from "@alina/ui/lib/utils";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { createFileRoute, Link } from "@tanstack/react-router";
-import { ClipboardList, Search } from "lucide-react";
+import { createFileRoute } from "@tanstack/react-router";
+import { ClipboardList } from "lucide-react";
 import { useCallback, useMemo, useState } from "react";
 import { toast } from "sonner";
 
@@ -25,10 +23,17 @@ import { useOperationId } from "@/utils/use-operation-id";
 
 import {
   filterAdminOrders,
+  getOrderSummary,
+  getOrderTableLabel,
+  getOrderTotal,
   groupAdminOrders,
   registerAdminOrdersRealtimeSubscriptions,
 } from "./ordenes.helpers";
-import type { AdminLiveOrder, AdminOrderGroup } from "./ordenes.helpers";
+import type {
+  AdminLiveOrder,
+  AdminOrderFilter,
+  AdminOrderStatus,
+} from "./ordenes.helpers";
 
 const ADMIN_ROLE: UserRole = "admin";
 
@@ -36,22 +41,24 @@ export const Route = createFileRoute("/admin/ordenes")({
   component: AdminOrdersPage,
 });
 
-const GROUP_STYLES: Record<AdminOrderGroup["status"], string> = {
-  pending: "bg-warning-soft/50 border-warning-line",
-  in_progress: "bg-info-soft/50 border-info-line",
-  partially_ready: "bg-success-soft/50 border-success-line",
-  ready: "bg-success-soft/50 border-success-line",
-  partially_delivered: "bg-brand-soft/50 border-brand-line",
-  delivered: "bg-brand-soft/50 border-brand-line",
+const STATUS_LABELS: Record<AdminLiveOrder["status"], string> = {
+  pending: "Pendiente",
+  in_progress: "En preparación",
+  partially_ready: "Parcialmente lista",
+  ready: "Lista",
+  partially_delivered: "Entrega parcial",
+  delivered: "Entregada",
+  paid: "Pagada",
+  cancelled: "Cancelada",
 };
 
-const GROUP_HEADER_STYLES: Record<AdminOrderGroup["status"], string> = {
-  pending: "bg-warning-soft text-warning",
-  in_progress: "bg-info-soft text-info",
-  partially_ready: "bg-success-soft text-success",
-  ready: "bg-success-soft text-success",
-  partially_delivered: "bg-brand-soft text-brand",
-  delivered: "bg-brand-soft text-brand",
+const STATUS_TONES: Record<AdminOrderStatus, Tone> = {
+  pending: "warning",
+  in_progress: "info",
+  partially_ready: "success",
+  ready: "success",
+  partially_delivered: "brand",
+  delivered: "brand",
 };
 
 export function useAdminOrdersRealtimeSync(onInvalidate: () => void) {
@@ -64,15 +71,68 @@ interface AdminOrdersViewProps {
   isLoading: boolean;
   onAction?: (action: string, orderId: string) => void;
   onItemAction?: (action: string, itemId: string, orderId: string) => void;
-  onTableFilterChange: (value: string) => void;
   onToggleCajaManage?: (checked: boolean) => void;
-  onWaitressFilterChange: (value: string) => void;
   orders: AdminLiveOrder[];
-  showBackLink?: boolean;
-  tableFilter: string;
   togglePending?: boolean;
-  waitressFilter: string;
 }
+
+const money = (order: AdminLiveOrder) =>
+  `$${formatPrice(getOrderTotal(order))}`;
+
+const ORDER_COLUMNS: DataListColumn<AdminLiveOrder>[] = [
+  {
+    key: "table",
+    header: "Mesa",
+    cell: (order) => (
+      <span className="font-medium whitespace-nowrap">
+        {getOrderTableLabel(order)}
+      </span>
+    ),
+  },
+  {
+    key: "waitress",
+    header: "Mesera",
+    hideBelow: "lg",
+    cell: (order) => (
+      <span className="text-muted-foreground whitespace-nowrap">
+        {order.waitress.name}
+      </span>
+    ),
+  },
+  {
+    key: "items",
+    header: "Productos",
+    hideBelow: "xl",
+    className: "max-w-80",
+    cell: (order) => (
+      <span className="text-muted-foreground line-clamp-1">
+        {getOrderSummary(order)}
+      </span>
+    ),
+  },
+  {
+    key: "age",
+    header: "Hace",
+    cell: (order) => (
+      <span className="text-muted-foreground whitespace-nowrap tabular-nums">
+        {getElapsedTime(order.createdAt)}
+      </span>
+    ),
+  },
+  {
+    key: "status",
+    header: "Estado",
+    cell: (order) => <StatusBadge status={order.status} variant="order" />,
+  },
+  {
+    key: "total",
+    header: "Total",
+    align: "right",
+    cell: (order) => (
+      <span className="font-medium whitespace-nowrap">{money(order)}</span>
+    ),
+  },
+];
 
 export function AdminOrdersView({
   cajaCanManageOrders = false,
@@ -80,128 +140,78 @@ export function AdminOrdersView({
   isLoading,
   onAction,
   onItemAction,
-  onTableFilterChange,
   onToggleCajaManage,
-  onWaitressFilterChange,
   orders,
-  showBackLink = true,
-  tableFilter,
   togglePending = false,
-  waitressFilter,
 }: AdminOrdersViewProps) {
+  const [status, setStatus] = useState<AdminOrderFilter>("all");
+  const [query, setQuery] = useState("");
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+
   const filteredOrders = useMemo(
-    () =>
-      filterAdminOrders(orders, {
-        table: tableFilter,
-        waitress: waitressFilter,
-      }),
-    [orders, tableFilter, waitressFilter]
+    () => filterAdminOrders(orders, { query, status }),
+    [orders, query, status]
   );
-
-  const groups = useMemo(
-    () => groupAdminOrders(filteredOrders),
-    [filteredOrders]
+  // Counts follow the search, so each pill says what clicking it would show
+  const searched = useMemo(
+    () => filterAdminOrders(orders, { query, status: "all" }),
+    [orders, query]
   );
+  const groups = useMemo(() => groupAdminOrders(searched), [searched]);
+  const selected = orders.find((order) => order.id === selectedId);
 
-  const hasFilters =
-    tableFilter.trim().length > 0 || waitressFilter.trim().length > 0;
+  const hasFilters = query.trim().length > 0 || status !== "all";
+
+  const header = (
+    <PageHeader
+      actions={
+        onToggleCajaManage ? (
+          <div className="flex min-h-11 items-center gap-2">
+            <Label className="text-sm" htmlFor="admin-caja-manage-toggle">
+              Caja gestiona entregas
+            </Label>
+            <Switch
+              checked={cajaCanManageOrders}
+              disabled={togglePending}
+              id="admin-caja-manage-toggle"
+              onCheckedChange={onToggleCajaManage}
+            />
+          </div>
+        ) : null
+      }
+      description="Pedidos activos por estado, mesa y mesera."
+      title="Órdenes"
+    />
+  );
 
   if (isLoading) {
-    return <CardGridSkeleton cards={4} />;
+    return (
+      <Page>
+        {header}
+        <CardGridSkeleton cards={4} />
+      </Page>
+    );
   }
 
   if (errorMessage) {
     return (
-      <div className="flex items-center justify-center p-8">
-        <p className="text-destructive text-center text-sm">{errorMessage}</p>
-      </div>
+      <Page>
+        {header}
+        <p className="text-destructive p-8 text-center text-sm">
+          {errorMessage}
+        </p>
+      </Page>
     );
   }
 
   return (
-    <div className="flex h-full flex-col gap-4 p-3 md:p-4">
-      <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
-        <div>
-          <h1 className="text-xl font-bold md:text-2xl">
-            Órdenes en tiempo real
-          </h1>
-          <p className="text-muted-foreground text-sm">
-            Supervisa pedidos activos por estado, mesa y mesera.
-          </p>
-        </div>
-
-        <div className="flex items-center gap-3">
-          {onToggleCajaManage ? (
-            <div className="flex items-center gap-2">
-              <Label className="text-sm" htmlFor="admin-caja-manage-toggle">
-                Caja gestiona entregas
-              </Label>
-              <Switch
-                checked={cajaCanManageOrders}
-                disabled={togglePending}
-                id="admin-caja-manage-toggle"
-                onCheckedChange={onToggleCajaManage}
-              />
-            </div>
-          ) : null}
-          {showBackLink ? (
-            <Link to="/admin">
-              <Button size="sm" variant="outline">
-                Volver al dashboard
-              </Button>
-            </Link>
-          ) : null}
-        </div>
-      </div>
-
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base">Filtros</CardTitle>
-        </CardHeader>
-        <CardContent className="grid gap-3 md:grid-cols-2">
-          <div className="grid gap-1.5">
-            <Label htmlFor="admin-orders-table-filter">Mesa</Label>
-            <div className="relative">
-              <Search
-                aria-hidden="true"
-                className="text-muted-foreground absolute top-1/2 left-3 size-4 -translate-y-1/2"
-              />
-              <Input
-                aria-label="Filtrar por mesa"
-                className="h-9 pl-9 text-sm"
-                id="admin-orders-table-filter"
-                onChange={(event) => onTableFilterChange(event.target.value)}
-                placeholder="Buscar por mesa o número"
-                type="search"
-                value={tableFilter}
-              />
-            </div>
-          </div>
-
-          <div className="grid gap-1.5">
-            <Label htmlFor="admin-orders-waitress-filter">Mesera</Label>
-            <div className="relative">
-              <Search
-                aria-hidden="true"
-                className="text-muted-foreground absolute top-1/2 left-3 size-4 -translate-y-1/2"
-              />
-              <Input
-                aria-label="Filtrar por mesera"
-                className="h-9 pl-9 text-sm"
-                id="admin-orders-waitress-filter"
-                onChange={(event) => onWaitressFilterChange(event.target.value)}
-                placeholder="Buscar por nombre"
-                type="search"
-                value={waitressFilter}
-              />
-            </div>
-          </div>
-        </CardContent>
-      </Card>
-
-      {filteredOrders.length === 0 ? (
-        <Card>
-          <CardContent className="py-10 text-center">
+    <Page>
+      {header}
+      <DataList
+        aria-label="Órdenes activas"
+        columns={ORDER_COLUMNS}
+        empty={
+          <div className="text-center">
             <ClipboardList
               aria-hidden="true"
               className="text-muted-foreground mx-auto mb-3 size-10"
@@ -213,54 +223,76 @@ export function AdminOrdersView({
             </p>
             <p className="text-muted-foreground mt-1 text-sm">
               {hasFilters
-                ? "Prueba con otra mesa o mesera."
+                ? "Prueba con otro estado, mesa o mesera."
                 : "Cuando entren pedidos, aparecerán aquí automáticamente."}
             </p>
-          </CardContent>
-        </Card>
-      ) : (
-        <div className="grid flex-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
-          {groups.map((group) => (
-            <section
-              className={cn(
-                "flex min-h-[280px] flex-col overflow-hidden rounded-lg border",
-                GROUP_STYLES[group.status]
-              )}
-              key={group.status}
-            >
-              <div
-                className={cn(
-                  "border-b px-4 py-3",
-                  GROUP_HEADER_STYLES[group.status]
-                )}
-              >
-                <h2 className="text-base font-bold">
-                  {group.label} ({group.orders.length})
-                </h2>
-              </div>
+          </div>
+        }
+        card={(order) => ({
+          amount: money(order),
+          badge: <StatusBadge status={order.status} variant="order" />,
+          meta: `${order.waitress.name} · ${getElapsedTime(order.createdAt)}`,
+          subtitle: getOrderSummary(order),
+          title: getOrderTableLabel(order),
+        })}
+        rowAction={{
+          cardLabel: "Ver detalle",
+          label: "Ver",
+          onSelect: (order) => setSelectedId(order.id),
+        }}
+        rowKey={(order) => order.id}
+        rows={filteredOrders}
+        toolbar={
+          <DataListToolbar
+            filter={status}
+            filters={[
+              { value: "all", label: "Todas", count: searched.length },
+              ...groups
+                // An empty status is a dead click; keep it only while selected
+                .filter(
+                  (group) => group.orders.length > 0 || group.status === status
+                )
+                .map((group) => ({
+                  value: group.status,
+                  label: group.label,
+                  count: group.orders.length,
+                  tone: STATUS_TONES[group.status],
+                })),
+            ]}
+            onFilterChange={(value) => setStatus(value as AdminOrderFilter)}
+            onSearchChange={setQuery}
+            search={query}
+            searchLabel="Buscar por mesa o mesera"
+            searchPlaceholder="Mesa o mesera…"
+          />
+        }
+        total={orders.length}
+      />
 
-              <div className="flex-1 space-y-3 overflow-auto p-3">
-                {group.orders.length === 0 ? (
-                  <p className="text-muted-foreground py-8 text-center text-sm">
-                    {group.emptyMessage}
-                  </p>
-                ) : (
-                  group.orders.map((order) => (
-                    <OrderCard
-                      key={order.id}
-                      onAction={onAction}
-                      onItemAction={onItemAction}
-                      order={order}
-                      role={ADMIN_ROLE}
-                    />
-                  ))
-                )}
-              </div>
-            </section>
-          ))}
-        </div>
-      )}
-    </div>
+      <ResponsiveDialog
+        description={
+          selected
+            ? `${STATUS_LABELS[selected.status]} · ${getElapsedTime(selected.createdAt)}`
+            : undefined
+        }
+        onOpenChange={(open) => {
+          if (!open) {
+            setSelectedId(null);
+          }
+        }}
+        open={selected !== undefined}
+        title={selected ? getOrderTableLabel(selected) : "Orden"}
+      >
+        {selected ? (
+          <OrderCard
+            onAction={onAction}
+            onItemAction={onItemAction}
+            order={selected}
+            role={ADMIN_ROLE}
+          />
+        ) : null}
+      </ResponsiveDialog>
+    </Page>
   );
 }
 
@@ -268,8 +300,6 @@ function AdminOrdersPage() {
   const trpc = useTRPC();
   const delivery = useOperationId();
   const queryClient = useQueryClient();
-  const [tableFilter, setTableFilter] = useState("");
-  const [waitressFilter, setWaitressFilter] = useState("");
   const [reservationOrder, setReservationOrder] = useState<OrderData | null>(
     null
   );
@@ -432,13 +462,9 @@ function AdminOrdersPage() {
         isLoading={ordersQuery.isLoading}
         onAction={handleOrderAction}
         onItemAction={handleItemAction}
-        onTableFilterChange={setTableFilter}
         onToggleCajaManage={handleToggleCajaManage}
-        onWaitressFilterChange={setWaitressFilter}
         orders={(ordersQuery.data ?? []) as AdminLiveOrder[]}
-        tableFilter={tableFilter}
         togglePending={updateSetting.isPending}
-        waitressFilter={waitressFilter}
       />
       {reservationOrder ? (
         <OrderReservationsDialog

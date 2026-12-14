@@ -1,6 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, mock } from "bun:test";
 
-import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import React from "react";
 
 import { installJsdom } from "@/test/jsdom";
@@ -120,6 +126,11 @@ beforeEach(async () => {
             ...options,
             __kind: "close",
           }),
+        },
+      },
+      orders: {
+        getDailySummary: {
+          queryOptions: () => ({ queryKey: ["orders.getDailySummary"] }),
         },
       },
     }),
@@ -290,8 +301,11 @@ describe("caja cierre", () => {
     const view = render(<RouteComponent />);
 
     await waitFor(() => {
-      expect(view.getByText("Historial de cierres")).toBeTruthy();
+      expect(
+        view.getByRole("heading", { name: "Historial de cierres" })
+      ).toBeTruthy();
     });
-    expect(view.getByText(SHORTAGE_AMOUNT_TEXT)).toBeTruthy();
+    const table = view.getByRole("table", { name: "Historial de cierres" });
+    expect(within(table).getByText(SHORTAGE_AMOUNT_TEXT)).toBeTruthy();
   });
 });

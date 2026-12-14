@@ -54,17 +54,17 @@ const ORDERS: AdminLiveOrder[] = [
 describe("admin orders helpers", () => {
   it("filters orders by table label or number", () => {
     expect(
-      filterAdminOrders(ORDERS, { table: "terraza", waitress: "" })
+      filterAdminOrders(ORDERS, { query: "terraza", status: "all" })
     ).toHaveLength(1);
     expect(
-      filterAdminOrders(ORDERS, { table: "4", waitress: "" })
+      filterAdminOrders(ORDERS, { query: "4", status: "all" })
     ).toHaveLength(1);
   });
 
   it("filters orders by waitress name", () => {
     const result = filterAdminOrders(ORDERS, {
-      table: "",
-      waitress: "lau",
+      query: "lau",
+      status: "all",
     });
 
     expect(result).toHaveLength(1);
@@ -73,11 +73,17 @@ describe("admin orders helpers", () => {
 
   it("returns no matches when filters do not match any order", () => {
     const result = filterAdminOrders(ORDERS, {
-      table: "vip",
-      waitress: "maría",
+      query: "vip",
+      status: "all",
     });
 
     expect(result).toHaveLength(0);
+  });
+
+  it("filters orders by status", () => {
+    const result = filterAdminOrders(ORDERS, { query: "", status: "pending" });
+
+    expect(result.map((order) => order.status)).toEqual(["pending"]);
   });
 
   it("groups orders by active status and keeps empty groups", () => {

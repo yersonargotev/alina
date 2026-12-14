@@ -1,21 +1,17 @@
 import type { AppRole } from "@alina/auth/permissions";
-import { Badge } from "@alina/ui/components/badge";
 import { Button } from "@alina/ui/components/button";
 import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-} from "@alina/ui/components/card";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@alina/ui/components/dropdown-menu";
+  DataList,
+  DataListToolbar,
+  ToneBadge,
+} from "@alina/ui/components/data-list";
+import type {
+  DataListColumn,
+  DataListFilterOption,
+} from "@alina/ui/components/data-list";
 import { Input } from "@alina/ui/components/input";
 import { Label } from "@alina/ui/components/label";
+import { Page, PageHeader } from "@alina/ui/components/page";
 import { ResponsiveDialog } from "@alina/ui/components/responsive-dialog";
 import {
   Select,
@@ -30,14 +26,14 @@ import { createFileRoute } from "@tanstack/react-router";
 import {
   Ban,
   KeyRound,
-  MoreVertical,
   Pencil,
   Plus,
   ShieldCheck,
   Trash2,
   UserPlus,
+  Users,
 } from "lucide-react";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { toast } from "sonner";
 
 import { authClient } from "@/lib/auth-client";
@@ -56,18 +52,30 @@ const ROLE_LABELS: Record<string, string> = {
   caja: "Caja",
 };
 
-const ROLE_VARIANTS: Record<string, "default" | "destructive" | "secondary"> = {
-  admin: "destructive",
-  mesera: "default",
-  cocina: "secondary",
-  caja: "secondary",
-};
+const roleLabel = (role: string) => ROLE_LABELS[role] ?? role;
+
+const formatDate = (value: Date | string) =>
+  new Date(value).toLocaleDateString("es-EC", {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+  });
+
+const formatDateTime = (value: Date | string) =>
+  new Date(value).toLocaleDateString("es-EC", {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
 
 // ── Dialog state types ─────────────────────────────────────────────────
 
 type DialogState =
   | { type: "none" }
   | { type: "create" }
+  | { type: "manage"; user: UserRow }
   | { type: "edit"; user: UserRow }
   | { type: "resetPassword"; user: UserRow }
   | { type: "delete"; user: UserRow }
@@ -86,6 +94,83 @@ interface UserRow {
   role: string;
 }
 
+/** "all", a role, or "banned" */
+type UserFilter = "all" | "banned" | AppRole;
+
+const matchesQuery = (user: UserRow, query: string) => {
+  const needle = query.trim().toLowerCase();
+  return (
+    needle.length === 0 ||
+    user.name.toLowerCase().includes(needle) ||
+    user.email.toLowerCase().includes(needle)
+  );
+};
+
+const matchesFilter = (user: UserRow, filter: UserFilter) => {
+  if (filter === "all") {
+    return true;
+  }
+  if (filter === "banned") {
+    return user.banned === true;
+  }
+  return user.role === filter;
+};
+
+function UserStatusBadge({ user }: { user: UserRow }) {
+  return user.banned === true ? (
+    <ToneBadge tone="destructive">
+      <Ban aria-hidden="true" className="size-3" />
+      Bloqueado
+    </ToneBadge>
+  ) : (
+    <ToneBadge tone="success">Activo</ToneBadge>
+  );
+}
+
+const columnsFor = (
+  currentUserId: string | undefined
+): DataListColumn<UserRow>[] => [
+  {
+    key: "user",
+    header: "Usuario",
+    cell: (user) => (
+      <div className="min-w-0">
+        <p className="flex items-center gap-2 font-medium">
+          <span className="truncate">{user.name}</span>
+          {user.id === currentUserId ? (
+            <span className="text-muted-foreground shrink-0 text-xs font-normal">
+              (tú)
+            </span>
+          ) : null}
+        </p>
+        <p className="text-muted-foreground truncate text-xs">{user.email}</p>
+      </div>
+    ),
+  },
+  {
+    key: "role",
+    header: "Rol",
+    cell: (user) => (
+      <span className="whitespace-nowrap">{roleLabel(user.role)}</span>
+    ),
+  },
+  {
+    key: "status",
+    header: "Estado",
+    cell: (user) => <UserStatusBadge user={user} />,
+  },
+  {
+    key: "createdAt",
+    header: "Registrado",
+    hideBelow: "lg",
+    cell: (user) => (
+      <span className="text-muted-foreground whitespace-nowrap tabular-nums">
+        {formatDate(user.createdAt)}
+      </span>
+    ),
+  },
+];
+
 // ── Main component ─────────────────────────────────────────────────────
 
 function AdminUsuarios() {
@@ -96,9 +181,46 @@ function AdminUsuarios() {
 
   const [dialog, setDialog] = useState<DialogState>({ type: "none" });
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [filter, setFilter] = useState<UserFilter>("all");
+  const [query, setQuery] = useState("");
 
   const usersQuery = useQuery(trpc.users.list.queryOptions());
-  const users = (usersQuery.data ?? []) as UserRow[];
+  const users = useMemo(
+    () => (usersQuery.data ?? []) as UserRow[],
+    [usersQuery.data]
+  );
+
+  // Counts follow the search, so each pill says what clicking it would show
+  const searched = useMemo(
+    () => users.filter((user) => matchesQuery(user, query)),
+    [users, query]
+  );
+  const visibleUsers = useMemo(
+    () => searched.filter((user) => matchesFilter(user, filter)),
+    [searched, filter]
+  );
+  const filters = useMemo<DataListFilterOption[]>(() => {
+    const options: DataListFilterOption[] = [
+      { value: "all", label: "Todos", count: searched.length },
+      ...ROLES.map((role) => ({
+        value: role,
+        label: roleLabel(role),
+        count: searched.filter((user) => user.role === role).length,
+      })),
+      {
+        value: "banned",
+        label: "Bloqueados",
+        count: searched.filter((user) => user.banned === true).length,
+        tone: "destructive",
+      },
+    ];
+    // An empty pill is a dead click; keep it only while selected
+    return options.filter(
+      (option) =>
+        option.value === "all" || option.count !== 0 || option.value === filter
+    );
+  }, [searched, filter]);
+  const columns = useMemo(() => columnsFor(currentUserId), [currentUserId]);
 
   const closeDialog = () => setDialog({ type: "none" });
 
@@ -108,36 +230,108 @@ function AdminUsuarios() {
     });
   };
 
+  const header = (
+    <PageHeader
+      actions={
+        <Button onClick={() => setDialog({ type: "create" })}>
+          <Plus aria-hidden="true" className="mr-1 size-4" />
+          Nuevo usuario
+        </Button>
+      }
+      description="Cuentas del personal, sus roles y su acceso."
+      title="Usuarios"
+    />
+  );
+
   if (usersQuery.isLoading) {
-    return <CardGridSkeleton cards={4} />;
+    return (
+      <Page>
+        {header}
+        <CardGridSkeleton cards={4} />
+      </Page>
+    );
   }
 
-  return (
-    <div className="p-3 md:p-4">
-      <div className="mb-3 flex items-center justify-between md:mb-4">
-        <h1 className="text-lg font-bold md:text-xl">Usuarios</h1>
-        <Button onClick={() => setDialog({ type: "create" })} size="sm">
-          <Plus aria-hidden="true" className="mr-1 size-4" />
-          Crear Usuario
-        </Button>
-      </div>
-
-      {users.length === 0 ? (
-        <p className="text-muted-foreground py-8 text-center text-sm">
-          No hay usuarios registrados
+  if (usersQuery.error) {
+    return (
+      <Page>
+        {header}
+        <p className="text-destructive p-8 text-center text-sm">
+          Error al cargar los usuarios.
         </p>
-      ) : (
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-          {users.map((u) => (
-            <UserCard
-              currentUserId={currentUserId}
-              key={u.id}
-              onAction={(action) => setDialog(action)}
-              user={u}
+      </Page>
+    );
+  }
+
+  const hasFilters = query.trim().length > 0 || filter !== "all";
+  // Read the managed user from the list so the dialog reflects refetches
+  const managedUser =
+    dialog.type === "manage"
+      ? (users.find((user) => user.id === dialog.user.id) ?? dialog.user)
+      : undefined;
+
+  return (
+    <Page>
+      {header}
+
+      <DataList
+        aria-label="Usuarios"
+        card={(user) => ({
+          badge: <UserStatusBadge user={user} />,
+          meta: `${roleLabel(user.role)} · Registrado ${formatDate(user.createdAt)}`,
+          subtitle: user.email,
+          title: user.id === currentUserId ? `${user.name} (tú)` : user.name,
+        })}
+        columns={columns}
+        empty={
+          <div className="text-center">
+            <Users
+              aria-hidden="true"
+              className="text-muted-foreground mx-auto mb-3 size-10"
             />
-          ))}
-        </div>
-      )}
+            <p className="text-sm font-medium">
+              {hasFilters
+                ? "No hay usuarios que coincidan con los filtros"
+                : "No hay usuarios registrados"}
+            </p>
+            {hasFilters ? (
+              <p className="text-muted-foreground mt-1 text-sm">
+                Prueba con otro rol, nombre o email.
+              </p>
+            ) : null}
+          </div>
+        }
+        rowAction={{
+          cardLabel: "Gestionar usuario",
+          label: "Gestionar",
+          onSelect: (user) => setDialog({ type: "manage", user }),
+        }}
+        rowKey={(user) => user.id}
+        rows={visibleUsers}
+        toolbar={
+          <DataListToolbar
+            filter={filter}
+            filterLabel="Filtrar por rol o estado"
+            filters={filters}
+            onFilterChange={(value) => setFilter(value as UserFilter)}
+            onSearchChange={setQuery}
+            search={query}
+            searchLabel="Buscar por nombre o email"
+            searchPlaceholder="Nombre o email…"
+          />
+        }
+        total={users.length}
+      />
+
+      {/* ── Manage user dialog ─────────────────────────────────────── */}
+      {managedUser ? (
+        <ManageUserDialog
+          isCurrentUser={managedUser.id === currentUserId}
+          onAction={setDialog}
+          onClose={closeDialog}
+          user={managedUser}
+        />
+      ) : null}
 
       {/* ── Create user dialog ─────────────────────────────────────── */}
       {dialog.type === "create" && (
@@ -306,131 +500,58 @@ function AdminUsuarios() {
           user={dialog.user}
         />
       )}
-    </div>
+    </Page>
   );
 }
 
-// ── User card ──────────────────────────────────────────────────────────
+// ── Manage user dialog ─────────────────────────────────────────────────
 
-function UserCard({
+function ManageUserDialog({
   user,
-  currentUserId,
+  isCurrentUser,
   onAction,
+  onClose,
 }: {
-  currentUserId: string | undefined;
+  isCurrentUser: boolean;
   onAction: (action: DialogState) => void;
+  onClose: () => void;
   user: UserRow;
 }) {
-  const isCurrentUser = user.id === currentUserId;
   const isBanned = user.banned === true;
-  const variant = ROLE_VARIANTS[user.role] ?? "secondary";
-  const formattedDate = new Date(user.createdAt).toLocaleDateString("es-EC", {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-  });
 
   return (
-    <Card className={isBanned ? "opacity-60" : undefined}>
-      <CardHeader className="pb-2">
-        <div className="flex items-center justify-between gap-2">
+    <ResponsiveDialog
+      description={user.email}
+      onOpenChange={(open) => {
+        if (!open) {
+          onClose();
+        }
+      }}
+      open
+      title={user.name}
+    >
+      <div className="space-y-5 py-2">
+        <div className="space-y-1 text-sm">
           <div className="flex items-center gap-2">
-            <CardTitle className="text-sm">{user.name}</CardTitle>
-            {isBanned && (
-              <Badge variant="destructive">
-                <Ban aria-hidden="true" className="mr-0.5 size-3" />
-                Bloqueado
-              </Badge>
-            )}
+            <UserStatusBadge user={user} />
+            <span className="text-muted-foreground">
+              Registrado: {formatDate(user.createdAt)}
+            </span>
           </div>
-          <div className="flex items-center gap-1.5">
-            <Badge variant={variant}>
-              {ROLE_LABELS[user.role] ?? user.role}
-            </Badge>
-            {!isCurrentUser && (
-              <DropdownMenu>
-                <DropdownMenuTrigger
-                  render={
-                    <Button
-                      aria-label={`Acciones para ${user.name}`}
-                      size="icon"
-                      variant="ghost"
-                    />
-                  }
-                >
-                  <MoreVertical className="size-4" />
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end">
-                  <DropdownMenuItem
-                    onClick={() => onAction({ type: "edit", user })}
-                  >
-                    <Pencil aria-hidden="true" className="mr-2 size-4" />
-                    Editar
-                  </DropdownMenuItem>
-                  <DropdownMenuItem
-                    onClick={() => onAction({ type: "resetPassword", user })}
-                  >
-                    <KeyRound aria-hidden="true" className="mr-2 size-4" />
-                    Cambiar Contraseña
-                  </DropdownMenuItem>
-                  <DropdownMenuSeparator />
-                  {isBanned ? (
-                    <DropdownMenuItem
-                      onClick={() => onAction({ type: "unban", user })}
-                    >
-                      <ShieldCheck aria-hidden="true" className="mr-2 size-4" />
-                      Desbloquear
-                    </DropdownMenuItem>
-                  ) : (
-                    <DropdownMenuItem
-                      onClick={() => onAction({ type: "ban", user })}
-                    >
-                      <Ban aria-hidden="true" className="mr-2 size-4" />
-                      Bloquear
-                    </DropdownMenuItem>
-                  )}
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem
-                    className="text-destructive focus:text-destructive"
-                    onClick={() => onAction({ type: "delete", user })}
-                  >
-                    <Trash2 aria-hidden="true" className="mr-2 size-4" />
-                    Eliminar
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-            )}
-          </div>
+          {isBanned && user.banReason ? (
+            <p className="text-muted-foreground italic">
+              Razón: {user.banReason}
+            </p>
+          ) : null}
+          {isBanned && user.banExpires ? (
+            <p className="text-muted-foreground italic">
+              Expira: {formatDateTime(user.banExpires)}
+            </p>
+          ) : null}
         </div>
-      </CardHeader>
-      <CardContent>
-        <p className="text-muted-foreground mb-1 text-xs">{user.email}</p>
-        <p className="text-muted-foreground mb-3 text-xs">
-          Registrado: {formattedDate}
-        </p>
-
-        {isBanned && user.banReason ? (
-          <p className="text-muted-foreground mb-1 text-xs italic">
-            Razón: {user.banReason}
-          </p>
-        ) : null}
-        {isBanned && user.banExpires ? (
-          <p className="text-muted-foreground mb-3 text-xs italic">
-            Expira:{" "}
-            {new Date(user.banExpires).toLocaleDateString("es-EC", {
-              year: "numeric",
-              month: "short",
-              day: "numeric",
-              hour: "2-digit",
-              minute: "2-digit",
-            })}
-          </p>
-        ) : null}
 
         <div className="grid gap-1.5">
-          <label className="text-xs font-medium" htmlFor={`role-${user.id}`}>
-            Cambiar rol
-          </label>
+          <Label htmlFor={`role-${user.id}`}>Cambiar rol</Label>
           <Select
             disabled={isCurrentUser}
             onValueChange={(newRole) => {
@@ -467,8 +588,51 @@ function UserCard({
             </p>
           ) : null}
         </div>
-      </CardContent>
-    </Card>
+
+        {isCurrentUser ? null : (
+          <div className="grid gap-2 sm:grid-cols-2">
+            <Button
+              onClick={() => onAction({ type: "edit", user })}
+              variant="outline"
+            >
+              <Pencil aria-hidden="true" className="mr-1 size-4" />
+              Editar
+            </Button>
+            <Button
+              onClick={() => onAction({ type: "resetPassword", user })}
+              variant="outline"
+            >
+              <KeyRound aria-hidden="true" className="mr-1 size-4" />
+              Cambiar Contraseña
+            </Button>
+            {isBanned ? (
+              <Button
+                onClick={() => onAction({ type: "unban", user })}
+                variant="outline"
+              >
+                <ShieldCheck aria-hidden="true" className="mr-1 size-4" />
+                Desbloquear
+              </Button>
+            ) : (
+              <Button
+                onClick={() => onAction({ type: "ban", user })}
+                variant="outline"
+              >
+                <Ban aria-hidden="true" className="mr-1 size-4" />
+                Bloquear
+              </Button>
+            )}
+            <Button
+              onClick={() => onAction({ type: "delete", user })}
+              variant="destructive"
+            >
+              <Trash2 aria-hidden="true" className="mr-1 size-4" />
+              Eliminar
+            </Button>
+          </div>
+        )}
+      </div>
+    </ResponsiveDialog>
   );
 }
 

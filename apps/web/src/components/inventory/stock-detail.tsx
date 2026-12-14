@@ -1,6 +1,6 @@
 import type { AppRouter } from "@alina/api/routers/index";
-import { Badge } from "@alina/ui/components/badge";
 import { Button } from "@alina/ui/components/button";
+import { ToneBadge } from "@alina/ui/components/data-list";
 import { Empty, EmptyHeader, EmptyTitle } from "@alina/ui/components/empty";
 import type { inferRouterOutputs } from "@trpc/server";
 
@@ -103,7 +103,9 @@ export function StockDetailView({
     <div className="flex flex-col gap-5">
       {isAdmin ? (
         <section aria-label="Correcciones">
-          <h3 className="mb-2 font-semibold">Correcciones de inventario</h3>
+          <h3 className="mb-2 text-base font-semibold">
+            Correcciones de inventario
+          </h3>
           {item.corrections.length === 0 ? (
             <p>Sin correcciones registradas.</p>
           ) : (
@@ -143,7 +145,12 @@ export function StockDetailView({
                       centavos USD
                     </span>
                     <span>Registró: {correction.actorId}</span>
-                    <time dateTime={recorded.iso}>{recorded.local}</time>
+                    <time
+                      className="text-muted-foreground text-xs"
+                      dateTime={recorded.iso}
+                    >
+                      {recorded.local}
+                    </time>
                   </li>
                 );
               })}
@@ -152,7 +159,7 @@ export function StockDetailView({
         </section>
       ) : null}
       <section aria-label="Lotes">
-        <h3 className="mb-2 font-semibold">Lotes y vencimientos</h3>
+        <h3 className="mb-2 text-base font-semibold">Lotes y vencimientos</h3>
         <p className="text-muted-foreground mb-2 text-sm">
           La fecha de vencimiento es el último día disponible en Bogotá
           (America/Bogota); el lote vence al comenzar el día siguiente.
@@ -167,7 +174,7 @@ export function StockDetailView({
           <ul className="flex flex-col gap-3">
             {item.lots.map((lot) => (
               <li
-                className="flex flex-col gap-1 border-b pb-3 text-sm"
+                className="border-border flex flex-col gap-1 border-b pb-3 text-sm last:border-b-0"
                 key={lot.id}
               >
                 <strong>{lot.label}</strong>
@@ -177,14 +184,24 @@ export function StockDetailView({
                 </span>
                 <span>Recibido: {lot.receivedDate}</span>
                 <span>Vencimiento: {lot.expiryDate ?? "Sin registrar"}</span>
-                {lot.eligibility === "expired" ? (
-                  <Badge variant="destructive">Vencido · no disponible</Badge>
-                ) : null}
-                {lot.eligibility === "unknown" ? (
-                  <Badge variant="secondary">Elegibilidad desconocida</Badge>
-                ) : null}
-                {lot.upcomingExpiry ? (
-                  <Badge variant="secondary">Próximo a vencer</Badge>
+                {lot.eligibility === "expired" ||
+                lot.eligibility === "unknown" ||
+                lot.upcomingExpiry ? (
+                  <span className="flex flex-wrap gap-1.5">
+                    {lot.eligibility === "expired" ? (
+                      <ToneBadge tone="destructive">
+                        Vencido · no disponible
+                      </ToneBadge>
+                    ) : null}
+                    {lot.eligibility === "unknown" ? (
+                      <ToneBadge tone="muted">
+                        Elegibilidad desconocida
+                      </ToneBadge>
+                    ) : null}
+                    {lot.upcomingExpiry ? (
+                      <ToneBadge tone="warning">Próximo a vencer</ToneBadge>
+                    ) : null}
+                  </span>
                 ) : null}
               </li>
             ))}
@@ -192,7 +209,9 @@ export function StockDetailView({
         )}
       </section>
       <section aria-label="Recepciones">
-        <h3 className="mb-2 font-semibold">Historial de recepciones</h3>
+        <h3 className="mb-2 text-base font-semibold">
+          Historial de recepciones
+        </h3>
         {item.receipts.length === 0 ? (
           <Empty>
             <EmptyHeader>
@@ -205,7 +224,7 @@ export function StockDetailView({
               const recorded = formatRecordedAt(receipt.recordedAt);
               return (
                 <li
-                  className="flex flex-col gap-1 border-b pb-3 text-sm"
+                  className="border-border flex flex-col gap-1 border-b pb-3 text-sm last:border-b-0"
                   key={receipt.id}
                 >
                   <strong>{receipt.source}</strong>
@@ -225,7 +244,12 @@ export function StockDetailView({
                     </span>
                   ) : null}
                   <span>Registró: {receipt.actorId}</span>
-                  <time dateTime={recorded.iso}>{recorded.local}</time>
+                  <time
+                    className="text-muted-foreground text-xs"
+                    dateTime={recorded.iso}
+                  >
+                    {recorded.local}
+                  </time>
                 </li>
               );
             })}
@@ -233,7 +257,7 @@ export function StockDetailView({
         )}
       </section>
       <section aria-label="Movimientos">
-        <h3 className="mb-2 font-semibold">Movimientos</h3>
+        <h3 className="mb-2 text-base font-semibold">Movimientos</h3>
         {item.movements.length === 0 ? (
           <Empty>
             <EmptyHeader>
@@ -247,7 +271,7 @@ export function StockDetailView({
               const recorded = formatRecordedAt(movement.recordedAt);
               return (
                 <li
-                  className="flex flex-col gap-1 border-b pb-3 text-sm"
+                  className="border-border flex flex-col gap-1 border-b pb-3 text-sm last:border-b-0"
                   key={movement.id}
                 >
                   <span>
@@ -256,7 +280,12 @@ export function StockDetailView({
                   </span>
                   <span>Referencia: {movementReference(movement)}</span>
                   <span>Registró: {movement.actorId}</span>
-                  <time dateTime={recorded.iso}>{recorded.local}</time>
+                  <time
+                    className="text-muted-foreground text-xs"
+                    dateTime={recorded.iso}
+                  >
+                    {recorded.local}
+                  </time>
                 </li>
               );
             })}
@@ -264,7 +293,7 @@ export function StockDetailView({
         )}
       </section>
       <section aria-label="Retiros">
-        <h3 className="mb-2 font-semibold">Retiros no comerciales</h3>
+        <h3 className="mb-2 text-base font-semibold">Retiros no comerciales</h3>
         {item.removals.length === 0 ? (
           <Empty>
             <EmptyHeader>
@@ -282,19 +311,19 @@ export function StockDetailView({
                 isAdmin && onCorrectRemoval && !isCorrection && !isCorrected;
               return (
                 <li
-                  className="flex flex-col gap-1 border-b pb-3 text-sm"
+                  className="border-border flex flex-col gap-1 border-b pb-3 text-sm last:border-b-0"
                   key={removal.id}
                 >
                   <strong>{REMOVAL_LABELS[removal.reason]}</strong>
                   {isCorrection ? (
-                    <Badge variant="secondary">
+                    <ToneBadge className="self-start" tone="info">
                       Corrige el retiro {removal.correctsRemovalId}
-                    </Badge>
+                    </ToneBadge>
                   ) : null}
                   {isCorrected ? (
-                    <Badge variant="secondary">
+                    <ToneBadge className="self-start" tone="muted">
                       Corregido por {removal.correctedByRemovalId}
-                    </Badge>
+                    </ToneBadge>
                   ) : null}
                   <span>
                     {displayQuantity(removal.quantity)} {item.canonicalUnit}
@@ -307,10 +336,16 @@ export function StockDetailView({
                     </span>
                   ) : null}
                   <span>Registró: {removal.actorId}</span>
-                  <time dateTime={recorded.iso}>{recorded.local}</time>
+                  <time
+                    className="text-muted-foreground text-xs"
+                    dateTime={recorded.iso}
+                  >
+                    {recorded.local}
+                  </time>
                   {showCorrection ? (
                     <Button
                       disabled={correctionPending}
+                      className="mt-1 self-start"
                       onClick={() => onCorrectRemoval?.(removal.id)}
                       size="sm"
                       type="button"

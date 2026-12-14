@@ -1,30 +1,24 @@
 import type { AppRouter } from "@alina/api/routers/index";
 import { businessDate } from "@alina/db/store-time";
-import { Badge } from "@alina/ui/components/badge";
 import { Button } from "@alina/ui/components/button";
 import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardFooter,
-  CardHeader,
-  CardTitle,
-} from "@alina/ui/components/card";
-import {
-  Empty,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyTitle,
-} from "@alina/ui/components/empty";
+  DataList,
+  DataListToolbar,
+  ToneBadge,
+} from "@alina/ui/components/data-list";
+import type { DataListColumn } from "@alina/ui/components/data-list";
 import {
   FieldDescription,
   FieldGroup,
   FieldSet,
 } from "@alina/ui/components/field";
+import { Page, PageHeader } from "@alina/ui/components/page";
 import { ResponsiveDialog } from "@alina/ui/components/responsive-dialog";
 import { CardGridSkeleton } from "@alina/ui/components/skeletons/card-grid-skeleton";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { inferRouterOutputs } from "@trpc/server";
+import { ChefHat } from "lucide-react";
+import type * as React from "react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 
@@ -32,12 +26,14 @@ import { useTRPC } from "@/utils/trpc";
 import { useOperationId } from "@/utils/use-operation-id";
 
 import { CheckField, ChoiceField, TextField } from "./fields";
+import { centsToMoney, FactList, matchesSearch } from "./list";
 import { displayQuantity, formatRecordedAt } from "./stock-detail";
 
 type Production =
   inferRouterOutputs<AppRouter>["inventory"]["productions"][number];
 type RecipeProduct = inferRouterOutputs<AppRouter>["products"]["list"][number];
 type StockItem = inferRouterOutputs<AppRouter>["inventory"]["list"][number];
+type ProductionFilter = Production["status"] | "all";
 
 const newLot = () => ({
   key: crypto.randomUUID(),
@@ -54,84 +50,173 @@ function statusLabel(status: Production["status"]) {
   return "Completada";
 }
 
-function ProductionCard({
-  isAdmin,
-  onComplete,
-  onOpen,
-  production,
-}: {
-  isAdmin: boolean;
-  onComplete: (production: Production) => void;
-  onOpen: (production: Production) => void;
-  production: Production;
-}) {
+function ProductionStatus({ status }: { status: Production["status"] }) {
   return (
-    <article aria-label={production.productName}>
-      <Card className="h-full">
-        <CardHeader>
-          <CardTitle>{production.productName}</CardTitle>
-          <CardDescription>
-            Receta {production.recipeRevisionId.slice(0, 8)} · Identidad{" "}
-            {production.compatibilityIdentity}
-          </CardDescription>
-          <Badge variant="secondary">{statusLabel(production.status)}</Badge>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-1 text-sm">
-          <p>
-            Previsto: {displayQuantity(production.theoreticalOutput)}{" "}
-            {production.outputItemName}
-          </p>
-          <p>
-            Obtenido:{" "}
-            {production.outputQuantity
-              ? displayQuantity(production.outputQuantity)
-              : "Pendiente"}
-          </p>
-          {isAdmin && production.valuationStatus === "incomplete" ? (
-            <p>Valoración incompleta</p>
-          ) : null}
-          {isAdmin && production.consumedValue ? (
-            <p>
-              Valor consumido: {displayQuantity(production.consumedValue)}{" "}
-              centavos USD
-            </p>
-          ) : null}
-          {isAdmin && production.outputValue ? (
-            <p>
-              Valor del producto: {displayQuantity(production.outputValue)}{" "}
-              centavos USD
-            </p>
-          ) : null}
-          <p>Registrada: {formatRecordedAt(production.recordedAt).local}</p>
-        </CardContent>
-        <CardFooter className="flex-wrap gap-2">
-          <Button
-            onClick={() => onOpen(production)}
-            size="sm"
-            variant="outline"
-          >
-            Ver avance
-          </Button>
-          {production.status === "in_progress" ? (
-            <Button onClick={() => onComplete(production)} size="sm">
-              Registrar producto
-            </Button>
-          ) : null}
-        </CardFooter>
-      </Card>
-    </article>
+    <ToneBadge tone={status === "in_progress" ? "info" : "success"}>
+      {statusLabel(status)}
+    </ToneBadge>
   );
+}
+
+const outputLabel = (production: Production) =>
+  production.outputQuantity
+    ? displayQuantity(production.outputQuantity)
+    : "Pendiente";
+
+function ProductionValue({ production }: { production: Production }) {
+  if (production.valuationStatus === "incomplete") {
+    return <span className="whitespace-nowrap">Valoración incompleta</span>;
+  }
+  return (
+    <span className="flex flex-col items-end whitespace-nowrap">
+      <span>
+        {production.consumedValue
+          ? centsToMoney(production.consumedValue)
+          : "—"}
+      </span>
+      {production.outputValue ? (
+        <span className="text-muted-foreground text-xs">
+          Producto {centsToMoney(production.outputValue)}
+        </span>
+      ) : null}
+    </span>
+  );
+}
+
+const columnsFor = (isAdmin: boolean): DataListColumn<Production>[] => [
+  {
+    key: "product",
+    header: "Producto",
+    cell: (production) => (
+      <span className="flex flex-col">
+        <span className="font-medium">{production.productName}</span>
+        <span className="text-muted-foreground text-xs">
+          Receta {production.recipeRevisionId.slice(0, 8)} · Identidad{" "}
+          {production.compatibilityIdentity}
+        </span>
+      </span>
+    ),
+  },
+  {
+    key: "output",
+    header: "Artículo producido",
+    hideBelow: "lg",
+    cell: (production) => (
+      <span className="text-muted-foreground">{production.outputItemName}</span>
+    ),
+  },
+  {
+    key: "expected",
+    header: "Previsto",
+    align: "right",
+    cell: (production) => (
+      <span className="whitespace-nowrap">
+        {displayQuantity(production.theoreticalOutput)}
+      </span>
+    ),
+  },
+  {
+    key: "obtained",
+    header: "Obtenido",
+    align: "right",
+    cell: (production) => (
+      <span
+        className={
+          production.outputQuantity
+            ? "font-medium whitespace-nowrap"
+            : "text-muted-foreground whitespace-nowrap"
+        }
+      >
+        {outputLabel(production)}
+      </span>
+    ),
+  },
+  ...(isAdmin
+    ? [
+        {
+          key: "value",
+          header: "Valor consumido",
+          align: "right",
+          hideBelow: "xl",
+          cell: (production) => <ProductionValue production={production} />,
+        } satisfies DataListColumn<Production>,
+      ]
+    : []),
+  {
+    key: "recorded",
+    header: "Registrada",
+    hideBelow: "lg",
+    cell: (production) => (
+      <span className="text-muted-foreground whitespace-nowrap tabular-nums">
+        {formatRecordedAt(production.recordedAt).local}
+      </span>
+    ),
+  },
+  {
+    key: "status",
+    header: "Estado",
+    cell: (production) => <ProductionStatus status={production.status} />,
+  },
+];
+
+function productionFacts(production: Production, isAdmin: boolean) {
+  return [
+    {
+      label: "Previsto",
+      value: `${displayQuantity(production.theoreticalOutput)} ${production.outputItemName}`,
+    },
+    { label: "Obtenido", value: outputLabel(production) },
+    {
+      label: "Receta",
+      value: production.recipeRevisionId.slice(0, 8),
+    },
+    { label: "Identidad", value: production.compatibilityIdentity },
+    ...(isAdmin && production.valuationStatus === "incomplete"
+      ? [{ label: "Valoración", value: "Incompleta" }]
+      : []),
+    ...(isAdmin && production.consumedValue
+      ? [
+          {
+            label: "Valor consumido",
+            value: centsToMoney(production.consumedValue),
+          },
+        ]
+      : []),
+    ...(isAdmin && production.outputValue
+      ? [
+          {
+            label: "Valor del producto",
+            value: centsToMoney(production.outputValue),
+          },
+        ]
+      : []),
+    {
+      label: "Registrada",
+      value: formatRecordedAt(production.recordedAt).local,
+    },
+  ];
 }
 
 function ProductionDetail({
   isAdmin,
+  onComplete,
   production,
 }: {
   isAdmin: boolean;
+  onComplete: (production: Production) => void;
   production: Production;
 }) {
   return (
     <div className="flex flex-col gap-4 text-sm">
+      <FactList
+        facts={productionFacts(production, isAdmin)}
+        label="Resumen de la producción"
+      />
+      {production.status === "in_progress" ? (
+        <Button onClick={() => onComplete(production)}>
+          Registrar producto
+        </Button>
+      ) : null}
       <p>
         Estado: {statusLabel(production.status)}. Artículo producido:{" "}
         {production.outputItemName}.
@@ -142,13 +227,16 @@ function ProductionDetail({
         <p>Configuración por defecto del producto.</p>
       )}
       <div>
-        <h2 className="font-semibold">Insumos consumidos</h2>
+        <h3 className="font-semibold">Insumos consumidos</h3>
         {production.inputs.length === 0 ? (
           <p>Sin insumos registrados.</p>
         ) : (
           <ul className="mt-2 flex flex-col gap-2">
             {production.inputs.map((input) => (
-              <li key={`${input.itemId}-${input.lotId ?? "none"}`}>
+              <li
+                className="border-border border-b pb-2 last:border-b-0"
+                key={`${input.itemId}-${input.lotId ?? "none"}`}
+              >
                 {input.itemName}: {displayQuantity(input.quantity)}
                 {input.lotLabel ? ` · Lote ${input.lotLabel}` : ""}
                 {isAdmin && input.value
@@ -160,7 +248,7 @@ function ProductionDetail({
         )}
       </div>
       <div>
-        <h2 className="font-semibold">Producto obtenido</h2>
+        <h3 className="font-semibold">Producto obtenido</h3>
         {production.outputs.length === 0 ? (
           <p>
             {production.status === "completed"
@@ -170,7 +258,10 @@ function ProductionDetail({
         ) : (
           <ul className="mt-2 flex flex-col gap-2">
             {production.outputs.map((output) => (
-              <li key={`${output.lotId ?? output.itemId}-${output.quantity}`}>
+              <li
+                className="border-border border-b pb-2 last:border-b-0"
+                key={`${output.lotId ?? output.itemId}-${output.quantity}`}
+              >
                 {displayQuantity(output.quantity)}
                 {output.lotLabel ? ` · Lote ${output.lotLabel}` : ""}
                 {output.receivedDate ? ` · ${output.receivedDate}` : ""}
@@ -490,15 +581,29 @@ export function ProductionPage({ userRole }: { userRole: "admin" | "cocina" }) {
   const completingItem = completing
     ? itemsById.get(completing.outputItemId)
     : undefined;
-  return (
-    <div className="flex flex-col gap-4 p-3 md:p-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-bold">Producción</h1>
-          <p className="text-muted-foreground text-sm">
-            Convierte insumos de receta en el producto realmente obtenido.
-          </p>
-        </div>
+  const startCompleting = (production: Production) => {
+    setError(null);
+    setCompleting(production);
+  };
+  const [filter, setFilter] = useState<ProductionFilter>("all");
+  const [query, setQuery] = useState("");
+  const columns = useMemo(() => columnsFor(isAdmin), [isAdmin]);
+  const searched = useMemo(
+    () =>
+      (productions.data ?? []).filter((production) =>
+        matchesSearch(query, production.productName, production.outputItemName)
+      ),
+    [productions.data, query]
+  );
+  const inProgress = searched.filter((row) => row.status === "in_progress");
+  const rows = searched.filter(
+    (production) => filter === "all" || production.status === filter
+  );
+  const hasFilters = query.trim().length > 0 || filter !== "all";
+
+  const header = (
+    <PageHeader
+      actions={
         <Button
           disabled={recipeProducts.length === 0}
           onClick={() => {
@@ -508,37 +613,93 @@ export function ProductionPage({ userRole }: { userRole: "admin" | "cocina" }) {
         >
           Registrar producción
         </Button>
-      </div>
-      {productions.isPending ? <CardGridSkeleton cards={4} /> : null}
-      {productions.error ? (
-        <p role="alert">
-          No se pudo cargar la producción: {productions.error.message}
-        </p>
-      ) : null}
-      {productions.data?.length === 0 ? (
-        <Empty>
-          <EmptyHeader>
-            <EmptyTitle>Sin producciones</EmptyTitle>
-            <EmptyDescription>
-              Las preparaciones en curso y el producto obtenido aparecerán aquí.
-            </EmptyDescription>
-          </EmptyHeader>
-        </Empty>
-      ) : null}
-      <div className="grid gap-3 lg:grid-cols-2 xl:grid-cols-3">
-        {productions.data?.map((production) => (
-          <ProductionCard
-            isAdmin={isAdmin}
-            key={production.id}
-            onComplete={(row) => {
-              setError(null);
-              setCompleting(row);
-            }}
-            onOpen={setSelected}
-            production={production}
+      }
+      description="Convierte insumos de receta en el producto realmente obtenido."
+      title="Producción"
+    />
+  );
+
+  let list: React.ReactNode = null;
+  if (productions.isPending) {
+    list = <CardGridSkeleton cards={4} />;
+  } else if (productions.error) {
+    list = (
+      <p className="text-destructive p-8 text-center text-sm" role="alert">
+        No se pudo cargar la producción: {productions.error.message}
+      </p>
+    );
+  } else {
+    list = (
+      <DataList
+        aria-label="Producciones"
+        card={(production) => ({
+          amount: outputLabel(production),
+          badge: <ProductionStatus status={production.status} />,
+          meta: formatRecordedAt(production.recordedAt).local,
+          subtitle: `${production.outputItemName} · previsto ${displayQuantity(production.theoreticalOutput)}`,
+          title: production.productName,
+        })}
+        columns={columns}
+        empty={
+          <div className="text-center">
+            <ChefHat
+              aria-hidden="true"
+              className="text-muted-foreground mx-auto mb-3 size-10"
+            />
+            <p className="text-sm font-medium">
+              {hasFilters
+                ? "No hay producciones que coincidan con los filtros"
+                : "Sin producciones"}
+            </p>
+            <p className="text-muted-foreground mt-1 text-sm">
+              {hasFilters
+                ? "Prueba con otro estado o producto."
+                : "Las preparaciones en curso y el producto obtenido aparecerán aquí."}
+            </p>
+          </div>
+        }
+        rowAction={{
+          cardLabel: "Ver avance",
+          label: "Ver",
+          onSelect: setSelected,
+        }}
+        rowKey={(production) => production.id}
+        rows={rows}
+        toolbar={
+          <DataListToolbar
+            filter={filter}
+            filterLabel="Filtrar producciones"
+            filters={[
+              { value: "all", label: "Todas", count: searched.length },
+              {
+                value: "in_progress",
+                label: "En preparación",
+                count: inProgress.length,
+                tone: "info",
+              },
+              {
+                value: "completed",
+                label: "Completadas",
+                count: searched.length - inProgress.length,
+                tone: "success",
+              },
+            ]}
+            onFilterChange={(value) => setFilter(value as ProductionFilter)}
+            onSearchChange={setQuery}
+            search={query}
+            searchLabel="Buscar por producto"
+            searchPlaceholder="Producto o artículo…"
           />
-        ))}
-      </div>
+        }
+        total={(productions.data ?? []).length}
+      />
+    );
+  }
+
+  return (
+    <Page>
+      {header}
+      {list}
       <ResponsiveDialog
         description="Elige la receta, las opciones y si el producto se obtiene ahora o queda en preparación."
         onOpenChange={(visible) => {
@@ -614,7 +775,14 @@ export function ProductionPage({ userRole }: { userRole: "admin" | "cocina" }) {
       >
         <div className="max-h-[70dvh] overflow-y-auto p-1">
           {selected ? (
-            <ProductionDetail isAdmin={isAdmin} production={selected} />
+            <ProductionDetail
+              isAdmin={isAdmin}
+              onComplete={(row) => {
+                setSelected(null);
+                startCompleting(row);
+              }}
+              production={selected}
+            />
           ) : null}
         </div>
       </ResponsiveDialog>
@@ -653,6 +821,6 @@ export function ProductionPage({ userRole }: { userRole: "admin" | "cocina" }) {
           ) : null}
         </div>
       </ResponsiveDialog>
-    </div>
+    </Page>
   );
 }

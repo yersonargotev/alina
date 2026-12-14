@@ -1,5 +1,6 @@
 import { useRealtimeTopic } from "@alina/realtime";
-import { Button } from "@alina/ui/components/button";
+import { Button, buttonVariants } from "@alina/ui/components/button";
+import { Page, PageHeader } from "@alina/ui/components/page";
 import { ModifierPickerSheet } from "@alina/ui/components/pos/modifier-picker-sheet";
 import type { ModifierSelection } from "@alina/ui/components/pos/modifier-picker-sheet";
 import { OrderCard } from "@alina/ui/components/pos/order-card";
@@ -17,8 +18,8 @@ import {
 } from "@alina/ui/components/sheet";
 import { TableDetailSkeleton } from "@alina/ui/components/skeletons/table-detail-skeleton";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { ArrowLeft, Plus, ShoppingCart } from "lucide-react";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { ArrowLeft, ClipboardList, Plus, ShoppingCart } from "lucide-react";
 import { useCallback, useMemo, useState } from "react";
 import { toast } from "sonner";
 
@@ -33,6 +34,13 @@ export const Route = createFileRoute("/mesera/mesa/$tableId")({
 
 const MESERA_ROLE: UserRole = "mesera";
 
+const describeOrders = (count: number) => {
+  if (count === 0) {
+    return "Sin pedidos activos";
+  }
+  return count === 1 ? "1 pedido activo" : `${count} pedidos activos`;
+};
+
 /** A modified order line item with modifier selections. */
 interface OrderLineItem {
   key: string;
@@ -45,7 +53,6 @@ function MesaView() {
   const { tableId } = Route.useParams();
   const trpc = useTRPC();
   const queryClient = useQueryClient();
-  const navigate = useNavigate();
   const submission = useOperationId();
   const delivery = useOperationId();
 
@@ -354,40 +361,62 @@ function MesaView() {
     ? (tableInfo.label ?? `Mesa ${tableInfo.number}`)
     : "Mesa";
 
+  const header = (
+    <PageHeader
+      actions={
+        <Link
+          className={buttonVariants()}
+          search={{ tableId }}
+          to="/mesera/nuevo-pedido"
+        >
+          <Plus aria-hidden="true" />
+          Nuevo pedido
+        </Link>
+      }
+      description={describeOrders(orders.length)}
+      eyebrow={
+        <Link
+          aria-label="Volver a mesas"
+          className="hover:text-foreground rounded-control -ml-1 inline-flex min-h-11 items-center gap-1 px-1 font-medium"
+          to="/mesera"
+        >
+          <ArrowLeft aria-hidden="true" className="size-4" />
+          Mesas
+        </Link>
+      }
+      title={tableLabel}
+    />
+  );
+
   if (ordersQuery.isLoading) {
-    return <TableDetailSkeleton />;
+    return (
+      <Page>
+        {header}
+        {/* The skeleton's own header row duplicates PageHeader */}
+        <TableDetailSkeleton className="p-0 md:p-0 [&>div:first-child]:hidden" />
+      </Page>
+    );
   }
 
   return (
-    <div className="p-3 md:p-4">
-      <div className="mb-3 flex items-center justify-between md:mb-4">
-        <div className="flex items-center gap-2">
-          <Button
-            aria-label="Volver a mesas"
-            className="min-h-11 min-w-11"
-            onClick={() => navigate({ to: "/mesera" })}
-            size="sm"
-            variant="ghost"
-          >
-            <ArrowLeft aria-hidden="true" className="size-4" />
-          </Button>
-          <h1 className="text-xl font-bold">{tableLabel}</h1>
-        </div>
-
-        <Link search={{ tableId }} to="/mesera/nuevo-pedido">
-          <Button className="min-h-11" size="sm">
-            <Plus aria-hidden="true" className="mr-1 size-4" />
-            Nuevo Pedido
-          </Button>
-        </Link>
-      </div>
+    <Page>
+      {header}
 
       {orders.length === 0 ? (
-        <p className="text-muted-foreground py-8 text-center text-sm">
-          No hay pedidos activos para esta mesa
-        </p>
+        <div className="bg-card ring-border rounded-surface p-10 text-center shadow-sm ring-1">
+          <ClipboardList
+            aria-hidden="true"
+            className="text-muted-foreground mx-auto mb-3 size-10"
+          />
+          <p className="text-sm font-medium">
+            No hay pedidos activos para esta mesa
+          </p>
+          <p className="text-muted-foreground mt-1 text-sm">
+            Crea un pedido para empezar a atenderla.
+          </p>
+        </div>
       ) : (
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-2 md:gap-4">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           {orders.map((orderData) => (
             <div className="flex flex-col gap-2" key={orderData.id}>
               <OrderCard
@@ -440,7 +469,7 @@ function MesaView() {
           </div>
           <div className="border-t pt-4">
             <Button
-              className="min-h-11 w-full"
+              className="w-full"
               disabled={totalSelectedItems === 0 || addItems.isPending}
               onClick={handleConfirmAddItems}
               size="lg"
@@ -466,6 +495,6 @@ function MesaView() {
           }}
         />
       )}
-    </div>
+    </Page>
   );
 }

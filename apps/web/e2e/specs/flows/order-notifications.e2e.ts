@@ -37,9 +37,7 @@ test("the mesera hears that the kitchen started her order", async ({
     mesera.getByRole("button", { name: new RegExp(catalog.tableLabel) })
   ).toBeVisible();
   const cocina = await openAs(browser, "cocina", "/cocina");
-  const orderCard = cocina
-    .locator("[data-slot='card']")
-    .filter({ hasText: notes });
+  const orderCard = cocina.getByRole("article").filter({ hasText: notes });
 
   await orderCard.getByRole("button", { name: "Preparar" }).click();
 

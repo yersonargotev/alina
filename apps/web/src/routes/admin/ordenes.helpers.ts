@@ -86,26 +86,33 @@ export const getOrderTotal = (order: AdminLiveOrder): number =>
   order.totalAmount ??
   order.items.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0);
 
+export type AdminOrderFilter = "all" | AdminOrderStatus;
+
+/** Status pill plus one search box that matches the table or the waitress */
 export const filterAdminOrders = (
   orders: AdminLiveOrder[],
-  filters: { table: string; waitress: string }
+  filters: { query: string; status: AdminOrderFilter }
 ): AdminLiveOrder[] => {
-  const tableQuery = normalizeSearchValue(filters.table);
-  const waitressQuery = normalizeSearchValue(filters.waitress);
+  const query = normalizeSearchValue(filters.query);
 
   return orders.filter((order) => {
-    const matchesTable =
-      tableQuery.length === 0 ||
-      getOrderTableLabel(order).toLowerCase().includes(tableQuery) ||
-      String(order.table.number).includes(tableQuery);
+    const matchesStatus =
+      filters.status === "all" || order.status === filters.status;
+    const matchesQuery =
+      query.length === 0 ||
+      getOrderTableLabel(order).toLowerCase().includes(query) ||
+      String(order.table.number).includes(query) ||
+      order.waitress.name.toLowerCase().includes(query);
 
-    const matchesWaitress =
-      waitressQuery.length === 0 ||
-      order.waitress.name.toLowerCase().includes(waitressQuery);
-
-    return matchesTable && matchesWaitress;
+    return matchesStatus && matchesQuery;
   });
 };
+
+/** "2× Café, 1× Té" */
+export const getOrderSummary = (order: AdminLiveOrder): string =>
+  order.items
+    .map((item) => `${item.quantity}× ${item.product.name}`)
+    .join(", ");
 
 export const groupAdminOrders = (
   orders: AdminLiveOrder[]

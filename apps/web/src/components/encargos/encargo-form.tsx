@@ -7,6 +7,7 @@ import {
 } from "@alina/ui/components/card";
 import { Input } from "@alina/ui/components/input";
 import { Label } from "@alina/ui/components/label";
+import { Page, PageHeader } from "@alina/ui/components/page";
 import { ModifierPickerSheet } from "@alina/ui/components/pos/modifier-picker-sheet";
 import type { ModifierSelection } from "@alina/ui/components/pos/modifier-picker-sheet";
 import { ProductSelector } from "@alina/ui/components/pos/product-selector";
@@ -173,8 +174,35 @@ export function EncargoForm({ basePath }: EncargoFormProps) {
     })
   );
 
+  const header = (
+    <PageHeader
+      actions={
+        <Button
+          render={
+            <Link
+              to={
+                basePath === "/mesera" ? "/mesera/encargos" : "/caja/encargos"
+              }
+            />
+          }
+          variant="outline"
+        >
+          <ArrowLeft aria-hidden="true" className="size-4" />
+          Encargos
+        </Button>
+      }
+      description="Datos del cliente, fecha de entrega y productos. Se confirma sin abono."
+      title="Nuevo encargo"
+    />
+  );
+
   if (categoriesQuery.isLoading || productsQuery.isLoading) {
-    return <OrderFormSkeleton />;
+    return (
+      <Page>
+        {header}
+        <OrderFormSkeleton />
+      </Page>
+    );
   }
 
   const handleConfirm = () => {
@@ -210,24 +238,9 @@ export function EncargoForm({ basePath }: EncargoFormProps) {
   };
 
   return (
-    <div className="mx-auto flex max-w-6xl flex-col gap-4 p-4">
-      <div className="flex items-center gap-2">
-        <Button
-          render={
-            <Link
-              to={
-                basePath === "/mesera" ? "/mesera/encargos" : "/caja/encargos"
-              }
-            />
-          }
-          variant="ghost"
-        >
-          <ArrowLeft aria-hidden="true" className="size-4" />
-          Encargos
-        </Button>
-        <h1 className="text-lg font-semibold">Nuevo encargo</h1>
-      </div>
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
+    <Page>
+      {header}
+      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
         <Card>
           <CardHeader>
             <CardTitle>Cliente y entrega</CardTitle>
@@ -264,8 +277,9 @@ export function EncargoForm({ basePath }: EncargoFormProps) {
             </div>
             <fieldset className="grid gap-2">
               <legend className="text-xs font-medium">Entrega</legend>
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
                 <Button
+                  aria-pressed={channel === "pickup"}
                   onClick={() => setChannel("pickup")}
                   type="button"
                   variant={channel === "pickup" ? "default" : "outline"}
@@ -273,6 +287,7 @@ export function EncargoForm({ basePath }: EncargoFormProps) {
                   Recoger en tienda
                 </Button>
                 <Button
+                  aria-pressed={channel === "delivery"}
                   onClick={() => setChannel("delivery")}
                   type="button"
                   variant={channel === "delivery" ? "default" : "outline"}
@@ -341,7 +356,7 @@ export function EncargoForm({ basePath }: EncargoFormProps) {
                     </p>
                   </div>
                   <div className="flex items-center gap-2">
-                    <span>
+                    <span className="whitespace-nowrap tabular-nums">
                       {item.quantity} × ${formatPrice(offering?.price ?? 0)}
                     </span>
                     <Button
@@ -405,6 +420,6 @@ export function EncargoForm({ basePath }: EncargoFormProps) {
           }}
         />
       ) : null}
-    </div>
+    </Page>
   );
 }

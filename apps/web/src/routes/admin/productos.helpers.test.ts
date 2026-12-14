@@ -3,8 +3,23 @@ import { describe, expect, it } from "bun:test";
 import {
   buildProductMutationPayload,
   EMPTY_PRODUCT_FORM,
+  filterProducts,
+  getInventorySummary,
   toProductFormData,
 } from "./productos.helpers";
+import type { ProductListRow } from "./productos.helpers";
+
+const row = (overrides: Partial<ProductListRow> = {}): ProductListRow => ({
+  categoryId: "cat-1",
+  fulfillmentMode: "kitchen_required",
+  id: "prod-1",
+  isAvailable: true,
+  lowStockThreshold: null,
+  name: "Empanada",
+  price: 1200,
+  stockCount: null,
+  ...overrides,
+});
 
 describe("productos.helpers", () => {
   it("defaults new products to kitchen_required", () => {
@@ -49,5 +64,49 @@ describe("productos.helpers", () => {
       name: "Alfajor",
       price: 350,
     });
+  });
+
+  it("summarizes each inventory policy for the list", () => {
+    expect(
+      getInventorySummary(
+        row({ availableUnits: "3", inventoryPolicy: "direct_stock" })
+      )
+    ).toEqual({ label: "Disponibles: 3", tone: "info" });
+    expect(
+      getInventorySummary(
+        row({ inventoryPolicy: "recipe", recipeStatus: "missing" })
+      )
+    ).toEqual({ label: "Receta inválida", tone: "destructive" });
+    expect(
+      getInventorySummary(
+        row({ inventoryPolicy: "recipe", recipeStatus: "valid" })
+      ).label
+    ).toBe("Receta");
+    expect(
+      getInventorySummary(row({ inventoryPolicy: "untracked" })).label
+    ).toBe("Sin inventario");
+    expect(getInventorySummary(row()).label).toBe("Sin configurar");
+    expect(
+      getInventorySummary(row({ lowStockThreshold: 2, stockCount: 1 }))
+    ).toEqual({ label: "Stock: 1", tone: "warning" });
+  });
+
+  it("filters products by category and accent-insensitive name", () => {
+    const products = [
+      row({ id: "a", name: "Café americano" }),
+      row({ categoryId: "cat-2", id: "b", name: "Torta de café" }),
+      row({ id: "c", name: "Jugo" }),
+    ];
+
+    expect(
+      filterProducts(products, { categoryId: "all", query: "cafe" }).map(
+        (product) => product.id
+      )
+    ).toEqual(["a", "b"]);
+    expect(
+      filterProducts(products, { categoryId: "cat-1", query: " CAFÉ " }).map(
+        (product) => product.id
+      )
+    ).toEqual(["a"]);
   });
 });

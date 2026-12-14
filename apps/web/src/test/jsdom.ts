@@ -19,9 +19,11 @@ const fallbackMatchMedia = (query: string): MediaQueryList =>
   }) as MediaQueryList;
 
 export const installJsdom = (
-  html = "<!doctype html><html><body></body></html>"
+  html = "<!doctype html><html><body></body></html>",
+  /** Give the document a real origin; localStorage needs one */
+  url?: string
 ): JSDOM => {
-  const dom = new JSDOM(html);
+  const dom = new JSDOM(html, url ? { url } : undefined);
   const { window } = dom;
   const pointerEvent = window.PointerEvent ?? window.MouseEvent;
 

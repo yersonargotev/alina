@@ -7,19 +7,22 @@ import {
   CardHeader,
   CardTitle,
 } from "@alina/ui/components/card";
+import { DataListToolbar, ToneDot } from "@alina/ui/components/data-list";
+import { Page, PageHeader } from "@alina/ui/components/page";
 import { StatusBadge } from "@alina/ui/components/pos/status-badge";
-import { Separator } from "@alina/ui/components/separator";
 import { CardGridSkeleton } from "@alina/ui/components/skeletons/card-grid-skeleton";
-import { formatPrice } from "@alina/ui/lib/utils";
+import type { Tone } from "@alina/ui/lib/tone";
+import { cn, formatPrice } from "@alina/ui/lib/utils";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { Banknote, CreditCard, Send } from "lucide-react";
+import { Banknote, CreditCard, Send, Wallet } from "lucide-react";
 import { useState } from "react";
 import type { ReactNode } from "react";
 import { toast } from "sonner";
 
 import type { ReceiptSettings } from "@/components/receipt/receipt-ticket";
 import { usePrintReceipt } from "@/components/receipt/use-print-receipt";
+import { TodaySalesChip } from "@/components/today-sales-chip";
 import {
   createMultiKeyOptimisticHandlers,
   createOptimisticHandlers,
@@ -51,11 +54,34 @@ const PAYMENT_METHODS: {
   { value: "transferencia", label: "Transferencia", icon: Send },
 ];
 
+type CajaGroupStatus =
+  | "delivered"
+  | "in_progress"
+  | "partially_delivered"
+  | "partially_ready"
+  | "pending"
+  | "ready";
+type CajaFilter = CajaGroupStatus | "all";
+
+/** Order of the groups on screen: what can be charged first */
+const ORDER_GROUPS: { label: string; status: CajaGroupStatus; tone: Tone }[] = [
+  { status: "delivered", label: "Listos para cobrar", tone: "brand" },
+  { status: "partially_delivered", label: "Entrega parcial", tone: "brand" },
+  { status: "ready", label: "Listos para entregar", tone: "success" },
+  { status: "partially_ready", label: "Parcialmente listos", tone: "success" },
+  { status: "in_progress", label: "En preparación", tone: "info" },
+  { status: "pending", label: "Pendientes", tone: "warning" },
+];
+
+const orderTotal = (order: Order) =>
+  order.items.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0);
+
 function CajaIndex() {
   const trpc = useTRPC();
   const queryClient = useQueryClient();
   const { session } = Route.useRouteContext();
   const cashierName = session?.user.name ?? "";
+  const [filter, setFilter] = useState<CajaFilter>("all");
 
   const ordersQuery = useQuery(trpc.orders.getActive.queryOptions());
 
@@ -95,152 +121,183 @@ function CajaIndex() {
   });
 
   const orders = (ordersQuery.data ?? []) as Order[];
-
-  const deliveredOrders = orders.filter((o) => o.status === "delivered");
-  const partiallyDeliveredOrders = orders.filter(
-    (o) => o.status === "partially_delivered"
+  const groups = ORDER_GROUPS.map((group) => ({
+    ...group,
+    orders: orders.filter((order) => order.status === group.status),
+  }));
+  const groupedCount = groups.reduce(
+    (sum, group) => sum + group.orders.length,
+    0
   );
-  const readyOrders = orders.filter((o) => o.status === "ready");
-  const partiallyReadyOrders = orders.filter(
-    (o) => o.status === "partially_ready"
+  const visibleGroups = groups.filter(
+    (group) =>
+      group.orders.length > 0 && (filter === "all" || group.status === filter)
   );
-  const inProgressOrders = orders.filter((o) => o.status === "in_progress");
-  const pendingOrders = orders.filter((o) => o.status === "pending");
 
-  const hasAnyOrders = [
-    deliveredOrders,
-    partiallyDeliveredOrders,
-    readyOrders,
-    partiallyReadyOrders,
-    inProgressOrders,
-    pendingOrders,
-  ].some((group) => group.length > 0);
+  const header = (
+    <PageHeader
+      actions={<TodaySalesChip />}
+      description="Cobra los pedidos entregados y sigue el resto hasta la mesa."
+      title="Cobrar"
+    />
+  );
 
   if (ordersQuery.isLoading) {
-    return <CardGridSkeleton cards={4} />;
+    return (
+      <Page>
+        {header}
+        <CardGridSkeleton cards={4} />
+      </Page>
+    );
   }
 
   if (ordersQuery.error) {
     return (
-      <div className="flex items-center justify-center p-8">
-        <p className="text-destructive text-sm">
+      <Page>
+        {header}
+        <p className="text-destructive p-8 text-center text-sm">
           Error al cargar los pedidos. Intente de nuevo.
         </p>
-      </div>
+      </Page>
     );
   }
 
   return (
-    <div className="p-3 md:p-4">
-      <h1 className="mb-3 text-xl font-bold md:mb-4">Cobrar</h1>
+    <Page>
+      {header}
 
-      {hasAnyOrders ? null : (
-        <p className="text-muted-foreground py-8 text-center text-sm">
-          No hay pedidos para cobrar
-        </p>
+      {groupedCount === 0 ? (
+        <div className="bg-card ring-border rounded-surface p-10 text-center shadow-sm ring-1">
+          <Wallet
+            aria-hidden="true"
+            className="text-muted-foreground mx-auto mb-3 size-10"
+          />
+          <p className="text-sm font-medium">No hay pedidos para cobrar</p>
+          <p className="text-muted-foreground mt-1 text-sm">
+            Cuando las meseras entreguen pedidos, aparecerán aquí.
+          </p>
+        </div>
+      ) : (
+        <>
+          <DataListToolbar
+            filter={filter}
+            filters={[
+              { value: "all", label: "Todos", count: groupedCount },
+              ...groups
+                // An empty status is a dead click; keep it only while selected
+                .filter(
+                  (group) => group.orders.length > 0 || group.status === filter
+                )
+                .map((group) => ({
+                  value: group.status,
+                  label: group.label,
+                  count: group.orders.length,
+                  tone: group.tone,
+                })),
+            ]}
+            onFilterChange={(value) => setFilter(value as CajaFilter)}
+          />
+
+          {visibleGroups.length === 0 ? (
+            <p className="text-muted-foreground py-8 text-center text-sm">
+              No hay pedidos en este estado
+            </p>
+          ) : null}
+
+          {visibleGroups.map((group) => (
+            <section
+              aria-labelledby={`caja-group-${group.status}`}
+              className="flex flex-col gap-3"
+              key={group.status}
+            >
+              <h2
+                className={cn(
+                  "flex items-center gap-2 text-lg font-semibold",
+                  group.status !== "delivered" && "text-muted-foreground"
+                )}
+                id={`caja-group-${group.status}`}
+              >
+                <ToneDot tone={group.tone} />
+                {`${group.label} (${group.orders.length})`}
+              </h2>
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+                {group.orders.map((order) => (
+                  <OrderGroupCard
+                    cajaCanManageOrders={cajaCanManageOrders}
+                    cashierName={cashierName}
+                    key={order.id}
+                    order={order}
+                    receiptSettings={receiptSettings}
+                  />
+                ))}
+              </div>
+            </section>
+          ))}
+        </>
       )}
+    </Page>
+  );
+}
 
-      {/* Listos para cobrar — delivered */}
-      {deliveredOrders.length > 0 ? (
-        <section className="mb-6">
-          <h2 className="mb-3 text-lg font-semibold">
-            Listos para cobrar ({deliveredOrders.length})
-          </h2>
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-2 md:gap-4 xl:grid-cols-3">
-            {deliveredOrders.map((order) => (
-              <PaymentCard
-                cashierName={cashierName}
-                key={order.id}
-                order={order}
-                receiptSettings={receiptSettings}
-              />
-            ))}
-          </div>
-        </section>
-      ) : null}
+/** Picks the card for an order by the group it sits in */
+function OrderGroupCard({
+  cajaCanManageOrders,
+  cashierName,
+  order,
+  receiptSettings,
+}: {
+  cajaCanManageOrders: boolean;
+  cashierName: string;
+  order: Order;
+  receiptSettings: ReceiptSettings | null;
+}) {
+  if (order.status === "delivered") {
+    return (
+      <PaymentCard
+        cashierName={cashierName}
+        order={order}
+        receiptSettings={receiptSettings}
+      />
+    );
+  }
+  if (order.status === "partially_delivered") {
+    return (
+      <PartialDeliveryCard
+        cajaCanManageOrders={cajaCanManageOrders}
+        order={order}
+      />
+    );
+  }
+  if (order.status === "ready" || order.status === "partially_ready") {
+    return (
+      <ReadyOrderCard cajaCanManageOrders={cajaCanManageOrders} order={order} />
+    );
+  }
+  return <InfoOrderCard order={order} />;
+}
 
-      {/* Entrega parcial — partially_delivered */}
-      {partiallyDeliveredOrders.length > 0 ? (
-        <section className="mb-6">
-          <h2 className="text-muted-foreground mb-3 text-lg font-semibold">
-            Entrega parcial ({partiallyDeliveredOrders.length})
-          </h2>
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-2 md:gap-4 xl:grid-cols-3">
-            {partiallyDeliveredOrders.map((order) => (
-              <PartialDeliveryCard
-                cajaCanManageOrders={cajaCanManageOrders}
-                key={order.id}
-                order={order}
-              />
-            ))}
-          </div>
-        </section>
-      ) : null}
-
-      {/* Listos para entregar — ready */}
-      {readyOrders.length > 0 ? (
-        <section className="mb-6">
-          <h2 className="text-muted-foreground mb-3 text-lg font-semibold">
-            Listos para entregar ({readyOrders.length})
-          </h2>
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-2 md:gap-4 xl:grid-cols-3">
-            {readyOrders.map((order) => (
-              <ReadyOrderCard
-                cajaCanManageOrders={cajaCanManageOrders}
-                key={order.id}
-                order={order}
-              />
-            ))}
-          </div>
-        </section>
-      ) : null}
-
-      {/* Parcialmente listos — partially_ready */}
-      {partiallyReadyOrders.length > 0 ? (
-        <section className="mb-6">
-          <h2 className="text-muted-foreground mb-3 text-lg font-semibold">
-            Parcialmente listos ({partiallyReadyOrders.length})
-          </h2>
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-2 md:gap-4 xl:grid-cols-3">
-            {partiallyReadyOrders.map((order) => (
-              <ReadyOrderCard
-                cajaCanManageOrders={cajaCanManageOrders}
-                key={order.id}
-                order={order}
-              />
-            ))}
-          </div>
-        </section>
-      ) : null}
-
-      {/* En preparación — in_progress */}
-      {inProgressOrders.length > 0 ? (
-        <section className="mb-6">
-          <h2 className="text-muted-foreground mb-3 text-lg font-semibold">
-            En preparación ({inProgressOrders.length})
-          </h2>
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-2 md:gap-4 xl:grid-cols-3">
-            {inProgressOrders.map((order) => (
-              <InfoOrderCard key={order.id} order={order} />
-            ))}
-          </div>
-        </section>
-      ) : null}
-
-      {/* Pendientes — pending */}
-      {pendingOrders.length > 0 ? (
-        <section className="mb-6">
-          <h2 className="text-muted-foreground mb-3 text-lg font-semibold">
-            Pendientes ({pendingOrders.length})
-          </h2>
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-2 md:gap-4 xl:grid-cols-3">
-            {pendingOrders.map((order) => (
-              <InfoOrderCard key={order.id} order={order} />
-            ))}
-          </div>
-        </section>
-      ) : null}
-    </div>
+/** Table label and status badge at the top of every caja card */
+function OrderCardHeader({
+  order,
+  subtitle,
+}: {
+  order: Order;
+  subtitle?: string;
+}) {
+  return (
+    <CardHeader>
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <CardTitle className="font-display text-xl font-semibold">
+            {order.table.label ?? `Mesa ${order.table.number}`}
+          </CardTitle>
+          {subtitle ? (
+            <p className="text-muted-foreground text-xs">{subtitle}</p>
+          ) : null}
+        </div>
+        <StatusBadge status={order.status} variant="order" />
+      </div>
+    </CardHeader>
   );
 }
 
@@ -263,11 +320,7 @@ function PaymentCard({
     useState<PaymentMethod>("efectivo");
   const [showConfirmation, setShowConfirmation] = useState(false);
 
-  const tableLabel = order.table.label ?? `Mesa ${order.table.number}`;
-  const total = order.items.reduce(
-    (sum, item) => sum + item.unitPrice * item.quantity,
-    0
-  );
+  const total = orderTotal(order);
 
   const paymentOptimistic = createMultiKeyOptimisticHandlers<{
     orderId: string;
@@ -335,7 +388,7 @@ function PaymentCard({
 
   if (showConfirmation) {
     return (
-      <Card className="border-success-line bg-success-soft">
+      <Card className="border-success-line bg-success-soft w-full justify-center border">
         <CardContent className="flex items-center justify-center py-8">
           <p className="text-success text-lg font-semibold">Pago registrado</p>
         </CardContent>
@@ -345,71 +398,68 @@ function PaymentCard({
 
   return (
     <Card className="w-full">
-      <CardHeader>
-        <div className="flex items-center justify-between gap-2">
-          <CardTitle>{tableLabel}</CardTitle>
-          <StatusBadge status={order.status} variant="order" />
-        </div>
-        <p className="text-muted-foreground text-xs">
-          Mesera: {order.waitress.name}
-        </p>
-      </CardHeader>
+      <OrderCardHeader
+        order={order}
+        subtitle={`Mesera: ${order.waitress.name}`}
+      />
 
-      <Separator />
-
-      <CardContent>
-        <ul className="space-y-1.5">
+      <CardContent className="flex flex-col gap-3">
+        <ul className="divide-border divide-y text-sm">
           {order.items.map((item) => (
             <li
-              className="flex items-center justify-between gap-2 text-sm"
+              className="flex items-start justify-between gap-3 py-2"
               key={item.id}
             >
-              <div className="flex items-start gap-2">
-                <span className="text-muted-foreground font-medium">
+              <span className="flex min-w-0 items-start gap-2">
+                <span className="text-muted-foreground font-medium tabular-nums">
                   {item.quantity}x
                 </span>
                 <span>{item.product.name}</span>
-              </div>
-              <span className="text-muted-foreground">
+              </span>
+              <span className="text-muted-foreground whitespace-nowrap tabular-nums">
                 ${formatPrice(item.unitPrice * item.quantity)}
               </span>
             </li>
           ))}
         </ul>
 
-        <Separator className="my-3" />
-
-        <div className="flex items-center justify-between text-lg font-bold">
-          <span>Total</span>
-          <span>${formatPrice(total)}</span>
+        <div className="border-border flex items-baseline justify-between border-t pt-3">
+          <span className="text-sm font-medium">Total</span>
+          <span className="font-display text-2xl font-semibold whitespace-nowrap tabular-nums">
+            ${formatPrice(total)}
+          </span>
         </div>
 
-        {/* Payment method selector */}
-        <div className="mt-3 flex gap-2">
+        <fieldset className="grid grid-cols-3 gap-2">
+          <legend className="sr-only">Método de pago</legend>
           {PAYMENT_METHODS.map((method) => {
             const Icon = method.icon;
             const isSelected = selectedMethod === method.value;
             return (
               <Button
-                className="min-h-11 flex-1"
+                aria-label={method.label}
+                aria-pressed={isSelected}
+                className="min-w-0"
                 key={method.value}
                 onClick={() => setSelectedMethod(method.value)}
-                size="sm"
                 variant={isSelected ? "default" : "outline"}
               >
-                <Icon aria-hidden="true" className="mr-1 size-4" />
-                <span className="hidden sm:inline">{method.label}</span>
+                <Icon aria-hidden="true" />
+                <span className="hidden truncate sm:inline">
+                  {method.label}
+                </span>
               </Button>
             );
           })}
-        </div>
+        </fieldset>
       </CardContent>
 
-      <CardFooter>
+      <CardFooter className="mt-auto">
         <Button
           className="w-full"
           disabled={processPayment.isPending}
           onClick={handlePay}
+          size="lg"
         >
           {processPayment.isPending
             ? "Procesando..."
@@ -435,11 +485,7 @@ function PartialDeliveryCard({
   const activeOrdersQueryKey = trpc.orders.getActive.queryKey();
   const delivery = useOperationId();
 
-  const tableLabel = order.table.label ?? `Mesa ${order.table.number}`;
-  const total = order.items.reduce(
-    (sum, item) => sum + item.unitPrice * item.quantity,
-    0
-  );
+  const total = orderTotal(order);
   const deliveredCount = order.items.filter(
     (i) => i.deliveryStatus === "delivered"
   ).length;
@@ -498,16 +544,11 @@ function PartialDeliveryCard({
   );
 
   return (
-    <Card className="border-warning-line w-full">
-      <CardHeader>
-        <div className="flex items-center justify-between gap-2">
-          <CardTitle>{tableLabel}</CardTitle>
-          <StatusBadge status={order.status} variant="order" />
-        </div>
-      </CardHeader>
+    <Card className="w-full">
+      <OrderCardHeader order={order} />
       <CardContent>
         {cajaCanManageOrders ? (
-          <ul className="space-y-2">
+          <ul className="divide-border divide-y">
             {order.items.map((item) => {
               const isDelivered = item.deliveryStatus === "delivered";
               const canDeliver =
@@ -525,7 +566,6 @@ function PartialDeliveryCard({
                         itemIds: [item.id],
                       })
                     }
-                    size="xs"
                     variant="outline"
                   >
                     Revertir
@@ -543,7 +583,6 @@ function PartialDeliveryCard({
                         })
                       )
                     }
-                    size="xs"
                   >
                     Entregar
                   </Button>
@@ -552,13 +591,14 @@ function PartialDeliveryCard({
 
               return (
                 <li
-                  className="flex items-center justify-between gap-2 text-sm"
+                  className="flex min-h-14 items-center justify-between gap-3 py-1.5 text-sm"
                   key={item.id}
                 >
                   <span
-                    className={
-                      isDelivered ? "text-muted-foreground line-through" : ""
-                    }
+                    className={cn(
+                      "min-w-0",
+                      isDelivered && "text-muted-foreground line-through"
+                    )}
                   >
                     {item.quantity}x {item.product.name}
                   </span>
@@ -569,11 +609,11 @@ function PartialDeliveryCard({
           </ul>
         ) : (
           <>
-            <p className="text-muted-foreground text-sm">
+            <p className="text-muted-foreground text-sm tabular-nums">
               {deliveredCount}/{order.items.length} ítems entregados — $
               {formatPrice(total)}
             </p>
-            <p className="text-muted-foreground mt-1 text-xs italic">
+            <p className="text-muted-foreground mt-1 text-xs">
               Pendiente de entrega completa
             </p>
           </>
@@ -598,11 +638,7 @@ function ReadyOrderCard({
   const activeOrdersQueryKey = trpc.orders.getActive.queryKey();
   const delivery = useOperationId();
 
-  const tableLabel = order.table.label ?? `Mesa ${order.table.number}`;
-  const total = order.items.reduce(
-    (sum, item) => sum + item.unitPrice * item.quantity,
-    0
-  );
+  const total = orderTotal(order);
 
   const markItemsOptimistic = createOptimisticHandlers<
     Order[],
@@ -632,27 +668,27 @@ function ReadyOrderCard({
   );
 
   return (
-    <Card className={`w-full${cajaCanManageOrders ? "" : "opacity-70"}`}>
-      <CardHeader>
-        <div className="flex items-center justify-between gap-2">
-          <CardTitle>{tableLabel}</CardTitle>
-          <StatusBadge status={order.status} variant="order" />
-        </div>
-      </CardHeader>
+    <Card
+      className={cn(
+        "w-full",
+        !cajaCanManageOrders && "bg-muted/40 shadow-none"
+      )}
+    >
+      <OrderCardHeader order={order} />
 
       <CardContent>
         {cajaCanManageOrders ? (
-          <ul className="space-y-2">
+          <ul className="divide-border divide-y">
             {order.items.map((item) => {
               const canDeliver =
                 item.preparationStatus === "ready" &&
                 item.deliveryStatus === "pending";
               return (
                 <li
-                  className="flex items-center justify-between gap-2 text-sm"
+                  className="flex min-h-14 items-center justify-between gap-3 py-1.5 text-sm"
                   key={item.id}
                 >
-                  <span>
+                  <span className="min-w-0">
                     {item.quantity}x {item.product.name}
                   </span>
                   {canDeliver ? (
@@ -666,7 +702,6 @@ function ReadyOrderCard({
                           })
                         )
                       }
-                      size="xs"
                     >
                       Entregar
                     </Button>
@@ -677,10 +712,10 @@ function ReadyOrderCard({
           </ul>
         ) : (
           <>
-            <p className="text-muted-foreground text-sm">
+            <p className="text-muted-foreground text-sm tabular-nums">
               {order.items.length} ítems — ${formatPrice(total)}
             </p>
-            <p className="text-muted-foreground mt-1 text-xs italic">
+            <p className="text-muted-foreground mt-1 text-xs">
               Pendiente de entrega por mesera
             </p>
           </>
@@ -694,26 +729,17 @@ function ReadyOrderCard({
  * Informational card for orders not yet actionable (partially_ready, in_progress, pending).
  */
 function InfoOrderCard({ order }: { order: Order }) {
-  const tableLabel = order.table.label ?? `Mesa ${order.table.number}`;
-  const total = order.items.reduce(
-    (sum, item) => sum + item.unitPrice * item.quantity,
-    0
-  );
+  const total = orderTotal(order);
 
   return (
-    <Card className="w-full opacity-60">
-      <CardHeader>
-        <div className="flex items-center justify-between gap-2">
-          <CardTitle>{tableLabel}</CardTitle>
-          <StatusBadge status={order.status} variant="order" />
-        </div>
-      </CardHeader>
+    <Card className="bg-muted/40 w-full shadow-none">
+      <OrderCardHeader order={order} />
 
       <CardContent>
-        <p className="text-muted-foreground text-sm">
+        <p className="text-muted-foreground text-sm tabular-nums">
           {order.items.length} ítems — ${formatPrice(total)}
         </p>
-        <p className="text-muted-foreground mt-1 text-xs italic">
+        <p className="text-muted-foreground mt-1 text-xs">
           {order.waitress.name}
         </p>
       </CardContent>

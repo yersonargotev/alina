@@ -8,7 +8,8 @@ import { loadCatalog, seedOrder } from "../../fixtures/db-helpers";
 import { authStatePath } from "../../fixtures/test-data";
 
 const HISTORIAL_URL = /\/caja\/historial$/;
-const CHARGE_BUTTON_NAME = /Cobrar/i;
+// Anchored: the "Listos para cobrar" filter pill also says "cobrar"
+const CHARGE_BUTTON_NAME = /^Cobrar \$/;
 const CARD_PAYMENT_METHOD_NAME = /Tarjeta/i;
 
 test.use({ storageState: authStatePath("caja") });
@@ -34,7 +35,8 @@ test("caja processes payment and closes an order", async ({ page }) => {
   await page.goto("/caja/historial");
   await expect(page).toHaveURL(HISTORIAL_URL);
   const newestReceipt = page
-    .locator("[data-slot='card']")
+    .getByRole("table", { name: "Pedidos pagados" })
+    .getByRole("row")
     .filter({ hasText: catalog.productName })
     .first();
   await expect(newestReceipt.getByText(catalog.tableLabel)).toBeVisible();

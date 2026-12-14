@@ -10,6 +10,8 @@ import { parseCashToCents } from "@/routes/caja/cierre.helpers";
 import { useTRPC } from "@/utils/trpc";
 import { useOperationId } from "@/utils/use-operation-id";
 
+import { NATIVE_SELECT_CLASS } from "./encargo-copy";
+
 export function EncargoCancelForm({
   collectedAmount,
   encargoId,
@@ -215,7 +217,7 @@ export function EncargoCancelPreparedForm({
             </p>
           ) : (
             <select
-              className="bg-background h-9 rounded-md border px-3 text-sm"
+              className={NATIVE_SELECT_CLASS}
               id={`prep-dest-${row.orderItemId}`}
               onChange={(event) => {
                 const destination = event.target.value as PreparedDestination;

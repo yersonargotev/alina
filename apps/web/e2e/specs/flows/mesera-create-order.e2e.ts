@@ -21,14 +21,22 @@ test("mesera creates an order on the first available table", async ({
     .getByRole("button", { name: new RegExp(catalog.tableLabel) })
     .click();
   await expect(page).toHaveURL(TABLE_DETAIL_URL);
+  // /mesera has its own "Nuevo pedido"; wait for the table page to replace it
+  await expect(
+    page.getByRole("link", { name: "Volver a mesas" })
+  ).toBeVisible();
 
-  await page.getByRole("button", { name: "Nuevo Pedido" }).click();
+  // Scoped to the page: the shell's rail has its own "Nuevo pedido" link
+  await page
+    .getByRole("main")
+    .getByRole("link", { name: "Nuevo pedido" })
+    .click();
   await expect(page).toHaveURL(
     new RegExp(`/mesera/nuevo-pedido\\?tableId=${catalog.tableId}$`)
   );
 
   await page.getByLabel(`Agregar ${catalog.productName}`).click();
-  await page.getByRole("button", { name: "Crear Pedido" }).click();
+  await page.getByRole("button", { name: "Crear pedido" }).click();
 
   await expect(page).toHaveURL(new RegExp(`/mesera/mesa/${catalog.tableId}$`));
   await expect(

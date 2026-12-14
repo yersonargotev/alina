@@ -1,5 +1,7 @@
 import { Badge } from "@alina/ui/components/badge";
 import { Button } from "@alina/ui/components/button";
+import { ToneBadge } from "@alina/ui/components/data-list";
+import { Input } from "@alina/ui/components/input";
 import { ScrollArea } from "@alina/ui/components/scroll-area";
 import {
   Tabs,
@@ -82,9 +84,9 @@ function ProductCardActions({
 
   if (isDisabled) {
     return (
-      <span className="text-destructive text-xs">
+      <ToneBadge className="self-start" tone="destructive">
         {isOutOfStock ? "Agotado" : "No disponible"}
-      </span>
+      </ToneBadge>
     );
   }
 
@@ -92,40 +94,37 @@ function ProductCardActions({
     return (
       <Button
         aria-label={`Personalizar ${product.name}`}
-        className="min-h-11 w-full"
+        className="w-full"
         onClick={() => onModifierProduct?.(product)}
-        size="sm"
         variant="outline"
       >
-        <Plus aria-hidden="true" className="mr-1 size-3" />
+        <Plus aria-hidden="true" />
         Personalizar
       </Button>
     );
   }
 
   return (
-    <div className="flex items-center gap-1">
+    <div className="flex items-center justify-between gap-1">
       <Button
         aria-label={`Quitar ${product.name}`}
-        className="min-h-11 min-w-11"
         disabled={quantity === 0}
         onClick={() => onProductSelect(product.id, quantity - 1)}
-        size="sm"
+        size="icon"
         variant="outline"
       >
-        <Minus aria-hidden="true" className="size-3" />
+        <Minus aria-hidden="true" />
       </Button>
-      <span className="min-w-[2ch] text-center text-sm font-medium">
+      <span className="min-w-[2ch] text-center text-base font-semibold tabular-nums">
         {quantity}
       </span>
       <Button
         aria-label={`Agregar ${product.name}`}
-        className="min-h-11 min-w-11"
         onClick={() => onProductSelect(product.id, quantity + 1)}
-        size="sm"
-        variant="outline"
+        size="icon"
+        variant={quantity > 0 ? "default" : "outline"}
       >
-        <Plus aria-hidden="true" className="size-3" />
+        <Plus aria-hidden="true" />
       </Button>
     </div>
   );
@@ -216,13 +215,13 @@ export function ProductSelector({
       <div className="relative">
         <Search
           aria-hidden="true"
-          className="text-muted-foreground absolute top-1/2 left-3 size-4 -translate-y-1/2"
+          className="text-muted-foreground absolute top-1/2 left-4 size-4 -translate-y-1/2"
         />
-        <input
+        <Input
           aria-label="Buscar productos"
-          className="border-input bg-background placeholder:text-muted-foreground focus-visible:ring-ring h-9 w-full rounded-md border px-3 py-1 pl-9 text-sm shadow-sm transition-colors focus-visible:ring-1 focus-visible:outline-none"
+          className="pl-10"
           onChange={(e) => setSearchQuery(e.target.value)}
-          placeholder="Buscar producto..."
+          placeholder="Buscar producto…"
           type="search"
           value={searchQuery}
         />
@@ -235,9 +234,13 @@ export function ProductSelector({
       ) : (
         <Tabs defaultValue={defaultCategory} key={defaultCategory}>
           <ScrollArea className="w-full">
-            <TabsList>
+            <TabsList className="group-data-horizontal/tabs:h-13">
               {filteredCategories.map((category) => (
-                <TabsTrigger key={category.id} value={category.id}>
+                <TabsTrigger
+                  className="min-h-11 px-4"
+                  key={category.id}
+                  value={category.id}
+                >
                   {category.name}
                   {category.color ? (
                     <span
@@ -253,7 +256,7 @@ export function ProductSelector({
 
           {filteredCategories.map((category) => (
             <TabsContent key={category.id} value={category.id}>
-              <div className="grid grid-cols-2 gap-2 @sm:grid-cols-2 @md:grid-cols-3 @lg:grid-cols-4">
+              <div className="grid grid-cols-2 gap-3 @md:grid-cols-3 @2xl:grid-cols-4">
                 {category.products.map((product) => {
                   const quantity = selectedMap.get(product.id) ?? 0;
                   const isOutOfStock = offeringOutOfStock(
@@ -266,13 +269,13 @@ export function ProductSelector({
                   return (
                     <div
                       className={cn(
-                        "flex flex-col gap-1.5 rounded-lg border p-3 transition-colors",
+                        "rounded-surface flex flex-col gap-2 p-3 ring-1",
                         isDisabled
-                          ? "border-muted bg-muted/50 cursor-not-allowed opacity-50"
-                          : "border-border bg-card hover:border-primary/30",
+                          ? "bg-muted ring-border cursor-not-allowed opacity-60"
+                          : "bg-card ring-border shadow-sm",
                         quantity > 0 &&
                           !isDisabled &&
-                          "border-primary/50 bg-primary/5"
+                          "bg-accent ring-brand ring-2"
                       )}
                       key={product.id}
                     >
@@ -290,7 +293,7 @@ export function ProductSelector({
                         </div>
                       </div>
 
-                      <span className="text-muted-foreground text-xs font-semibold">
+                      <span className="text-muted-foreground text-sm font-semibold whitespace-nowrap tabular-nums">
                         ${formatPrice(product.price)}
                       </span>
 

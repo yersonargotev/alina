@@ -1,14 +1,20 @@
 import { useRealtimeTopic } from "@alina/realtime";
+import { buttonVariants } from "@alina/ui/components/button";
+import { Page, PageHeader } from "@alina/ui/components/page";
 import { TableGrid } from "@alina/ui/components/pos/table-grid";
 import { CardGridSkeleton } from "@alina/ui/components/skeletons/card-grid-skeleton";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { Plus } from "lucide-react";
 
 import { useTRPC } from "@/utils/trpc";
 
 export const Route = createFileRoute("/mesera/")({
   component: MeseraIndex,
 });
+
+const describeTables = (free: number, occupied: number) =>
+  `${free} ${free === 1 ? "libre" : "libres"} · ${occupied} ${occupied === 1 ? "ocupada" : "ocupadas"}`;
 
 function MeseraIndex() {
   const trpc = useTRPC();
@@ -39,29 +45,53 @@ function MeseraIndex() {
       capacity: table.capacity,
       activeOrders: table.orders.length,
     })) ?? [];
+  const occupied = tables.filter((table) => table.activeOrders > 0).length;
 
   const handleTableSelect = (tableId: string) => {
     void navigate({ to: "/mesera/mesa/$tableId", params: { tableId } });
   };
 
+  const header = (
+    <PageHeader
+      actions={
+        <Link className={buttonVariants()} to="/mesera/nuevo-pedido">
+          <Plus aria-hidden="true" />
+          Nuevo pedido
+        </Link>
+      }
+      description={
+        tablesQuery.data
+          ? describeTables(tables.length - occupied, occupied)
+          : "Toca una mesa para ver sus pedidos."
+      }
+      title="Mesas"
+    />
+  );
+
   if (tablesQuery.isLoading) {
-    return <CardGridSkeleton cards={8} />;
+    return (
+      <Page>
+        {header}
+        <CardGridSkeleton cards={8} className="p-0 md:p-0" showHeader={false} />
+      </Page>
+    );
   }
 
   if (tablesQuery.error) {
     return (
-      <div className="flex items-center justify-center p-8">
-        <p className="text-destructive text-sm">
+      <Page>
+        {header}
+        <p className="text-destructive p-8 text-center text-sm">
           Error al cargar las mesas. Intente de nuevo.
         </p>
-      </div>
+      </Page>
     );
   }
 
   return (
-    <div className="p-3 md:p-4">
-      <h1 className="mb-3 text-xl font-bold md:mb-4">Mesas</h1>
+    <Page>
+      {header}
       <TableGrid onTableSelect={handleTableSelect} tables={tables} />
-    </div>
+    </Page>
   );
 }

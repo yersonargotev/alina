@@ -1,6 +1,12 @@
 import { describe, expect, it } from "bun:test";
 
-import { filterKitchenOrders, withKitchenBoardDefaults } from "./helpers";
+import {
+  filterKitchenOrders,
+  getElapsedTone,
+  getKitchenTableLabel,
+  groupKitchenOrders,
+  withKitchenBoardDefaults,
+} from "./helpers";
 import type { KitchenBoardOrder } from "./helpers";
 
 const ORDERS: KitchenBoardOrder[] = [
@@ -106,5 +112,59 @@ describe("withKitchenBoardDefaults", () => {
 
     expect(result[0]?.items[0]?.recipeOutput).toBeNull();
     expect(result[0]?.items[0]?.shortages).toEqual([]);
+  });
+});
+
+describe("groupKitchenOrders", () => {
+  it("puts each order in the lane of its status", () => {
+    const [base] = ORDERS;
+    if (!base) {
+      throw new Error("expected kitchen fixture");
+    }
+    const orders = (
+      [
+        "pending",
+        "in_progress",
+        "partially_ready",
+        "ready",
+        "delivered",
+      ] as const
+    ).map((status) => ({ ...base, id: status, status }));
+
+    const lanes = groupKitchenOrders(orders);
+
+    expect(lanes.pending.map((order) => order.id)).toEqual(["pending"]);
+    expect(lanes.preparing.map((order) => order.id)).toEqual(["in_progress"]);
+    expect(lanes.ready.map((order) => order.id)).toEqual([
+      "partially_ready",
+      "ready",
+    ]);
+  });
+});
+
+describe("getKitchenTableLabel", () => {
+  it("prefers the table label, then its number", () => {
+    const [numbered, labelled] = ORDERS;
+    if (!(numbered && labelled)) {
+      throw new Error("expected kitchen fixtures");
+    }
+
+    expect(getKitchenTableLabel(numbered)).toBe("Mesa 1");
+    expect(getKitchenTableLabel(labelled)).toBe("Barra");
+    expect(getKitchenTableLabel({ ...numbered, table: null })).toBe("Mesa");
+  });
+});
+
+describe("getElapsedTone", () => {
+  const createdAt = new Date("2026-03-29T10:00:00.000Z");
+  const minutesLater = (minutes: number) =>
+    createdAt.getTime() + minutes * 60_000;
+
+  it("turns warning at 15 minutes and destructive at 30", () => {
+    expect(getElapsedTone(createdAt, minutesLater(14))).toBe("muted");
+    expect(getElapsedTone(createdAt, minutesLater(15))).toBe("warning");
+    expect(getElapsedTone(createdAt.toISOString(), minutesLater(30))).toBe(
+      "destructive"
+    );
   });
 });

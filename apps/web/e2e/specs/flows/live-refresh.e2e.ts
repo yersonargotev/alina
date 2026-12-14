@@ -7,10 +7,12 @@ import { expect, test } from "@playwright/test";
 import type { Browser, Page, WebSocketRoute } from "@playwright/test";
 
 import { loadCatalog } from "../../fixtures/db-helpers";
+import { clickUntilVisible } from "../../fixtures/sign-in";
 import { authStatePath } from "../../fixtures/test-data";
 import type { Role } from "../../fixtures/test-data";
 
 /** About a second for the push, plus the refetch it triggers */
+const PROFILE_MENU_NAME = /^Perfil de /;
 const PUSH_MS = 2000;
 /** Longer than a push takes, so a missing update is not just a slow one */
 const NO_PUSH_MS = 3000;
@@ -27,17 +29,23 @@ const openAs = async (browser: Browser, role: Role, path: string) => {
 };
 
 /** The admin's live orders once loaded, whether or not there are any */
+const adminOrdersTable = (page: Page) =>
+  page.getByRole("table", { name: "Órdenes activas" });
+
 const adminOrdersLoaded = (page: Page) =>
   expect(
-    page
-      .getByRole("heading", { name: /^Pendientes/ })
-      .or(page.getByText("No hay órdenes activas en este momento"))
+    adminOrdersTable(page).or(
+      page
+        .getByText("No hay órdenes activas en este momento")
+        .filter({ visible: true })
+    )
   ).toBeVisible();
 
+/** Desktop rows; the Productos column shows at the e2e viewport (xl) */
 const ordersFor = (page: Page, catalog: Catalog) =>
-  page
-    .locator("[data-slot='card']")
-    .filter({ hasText: catalog.productName, visible: true });
+  adminOrdersTable(page)
+    .getByRole("row")
+    .filter({ hasText: catalog.productName });
 
 const createOrderAsMesera = async (browser: Browser, catalog: Catalog) => {
   const page = await openAs(
@@ -46,7 +54,7 @@ const createOrderAsMesera = async (browser: Browser, catalog: Catalog) => {
     `/mesera/nuevo-pedido?tableId=${catalog.tableId}`
   );
   await page.getByLabel(`Agregar ${catalog.productName}`).click();
-  await page.getByRole("button", { name: "Crear Pedido" }).click();
+  await page.getByRole("button", { name: "Crear pedido" }).click();
   await expect(page).toHaveURL(new RegExp(`/mesera/mesa/${catalog.tableId}$`));
   await page.context().close();
 };
@@ -91,9 +99,14 @@ test("a store setting changed by the admin reaches the cashier's screen within a
     name: "Caja gestiona entregas",
   });
   const cashier = await openAs(browser, "caja", "/caja");
-  const cashierToggle = cashier.getByRole("switch", {
+  // The cashier's switch lives in the profile menu; keep it open to watch it.
+  const cashierToggle = cashier.getByRole("menuitemcheckbox", {
     name: "Gestionar entregas",
   });
+  await clickUntilVisible(
+    cashier.getByRole("button", { name: PROFILE_MENU_NAME }),
+    cashierToggle
+  );
   await expect(adminToggle).toBeEnabled();
   await expect(cashierToggle).toBeEnabled();
   const wasOn = await adminToggle.isChecked();

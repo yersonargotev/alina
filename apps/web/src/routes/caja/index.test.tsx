@@ -54,6 +54,9 @@ const ACTIVE_ORDERS_KEY = ["orders", "getActive"] as const;
 const DAILY_SUMMARY_KEY = ["orders", "getDailySummary"] as const;
 const HISTORY_KEY = ["orders", "getHistory", { limit: 20 }] as const;
 const SETTING_KEY = ["settings", "get", "caja_can_manage_orders"] as const;
+const COBRAR_PILL_RE = /^Listos para cobrar\s*\d+$/;
+const ALL_PILL_RE = /^Todos\s*\d+$/;
+const CHARGE_BUTTON_RE = /^Cobrar \$/;
 const PARTIAL_DELIVERY_SUMMARY_RE =
   /2\/2 ítems entregados|1\/2 ítems entregados/;
 
@@ -176,6 +179,7 @@ beforeEach(async () => {
         },
         getDailySummary: {
           queryKey: () => DAILY_SUMMARY_KEY,
+          queryOptions: () => ({ queryKey: DAILY_SUMMARY_KEY }),
         },
         getHistory: {
           queryKey: () => HISTORY_KEY,
@@ -324,6 +328,28 @@ describe("caja index UI", () => {
     expect(view.getByText("Pendientes (1)")).toBeDefined();
     expect(view.getByText("Mesa 1")).toBeDefined();
     expect(view.getByText("Mesa 6")).toBeDefined();
+  });
+
+  it("filtra por estado con las pastillas sin perder las acciones de cobro", () => {
+    seedManageOrders(false);
+    seedOrders([
+      createOrder("order-delivered", "delivered", 1, [
+        createItem("item-delivered"),
+      ]),
+      createOrder("order-pending", "pending", 6, [createItem("item-pending")]),
+    ]);
+
+    const view = render(<RouteComponent />);
+
+    fireEvent.click(view.getByRole("button", { name: COBRAR_PILL_RE }));
+
+    expect(view.getByText("Listos para cobrar (1)")).toBeDefined();
+    expect(view.queryByText("Pendientes (1)")).toBeNull();
+    expect(view.getByRole("button", { name: CHARGE_BUTTON_RE })).toBeDefined();
+
+    fireEvent.click(view.getByRole("button", { name: ALL_PILL_RE }));
+
+    expect(view.getByText("Pendientes (1)")).toBeDefined();
   });
 
   it("oculta acciones de entrega cuando el flag está apagado y las muestra cuando está encendido", () => {

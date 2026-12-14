@@ -95,7 +95,10 @@ export function EncargoRefundExecuteForm({
   return (
     <div className="grid gap-3">
       <p className="text-sm">
-        Autorizado: <span className="font-medium">${formatPrice(amount)}</span>
+        Autorizado:{" "}
+        <span className="font-medium whitespace-nowrap tabular-nums">
+          ${formatPrice(amount)}
+        </span>
       </p>
       {shiftQuery.data?.shift ? null : (
         <p className="text-warning text-sm">
@@ -113,7 +116,6 @@ export function EncargoRefundExecuteForm({
                 aria-pressed={selected}
                 key={option.value}
                 onClick={() => setMethod(option.value)}
-                size="sm"
                 type="button"
                 variant={selected ? "default" : "outline"}
               >
@@ -132,7 +134,6 @@ export function EncargoRefundExecuteForm({
           <Button
             aria-pressed={channel === "pickup"}
             onClick={() => setChannel("pickup")}
-            size="sm"
             type="button"
             variant={channel === "pickup" ? "default" : "outline"}
           >
@@ -141,7 +142,6 @@ export function EncargoRefundExecuteForm({
           <Button
             aria-pressed={channel === "delivery"}
             onClick={() => setChannel("delivery")}
-            size="sm"
             type="button"
             variant={channel === "delivery" ? "default" : "outline"}
           >

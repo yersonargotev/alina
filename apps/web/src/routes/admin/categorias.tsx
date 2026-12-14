@@ -1,18 +1,16 @@
-import { Badge } from "@alina/ui/components/badge";
+import type { AppRouter } from "@alina/api/routers/index";
 import { Button } from "@alina/ui/components/button";
-import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-} from "@alina/ui/components/card";
+import { DataList } from "@alina/ui/components/data-list";
+import type { DataListColumn } from "@alina/ui/components/data-list";
 import { Input } from "@alina/ui/components/input";
 import { Label } from "@alina/ui/components/label";
+import { Page, PageHeader } from "@alina/ui/components/page";
 import { ResponsiveDialog } from "@alina/ui/components/responsive-dialog";
 import { CardGridSkeleton } from "@alina/ui/components/skeletons/card-grid-skeleton";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { ArrowDown, ArrowUp, Pencil, Plus } from "lucide-react";
+import type { inferRouterOutputs } from "@trpc/server";
+import { ArrowDown, ArrowUp, Plus, Tags } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
@@ -28,11 +26,109 @@ interface CategoryFormData {
   sortOrder: string;
 }
 
+const DEFAULT_COLOR = "#6366f1";
+
 const EMPTY_FORM: CategoryFormData = {
   name: "",
-  color: "#6366f1",
+  color: DEFAULT_COLOR,
   sortOrder: "0",
 };
+
+type Category = inferRouterOutputs<AppRouter>["categories"]["list"][number];
+
+const productCountLabel = (count: number) =>
+  count === 1 ? "1 producto" : `${count} productos`;
+
+/** The category's own color, picked by the admin; data, not a design token */
+function CategorySwatch({ color }: { color: string | null }) {
+  return (
+    <span
+      aria-hidden="true"
+      className="ring-border size-5 shrink-0 rounded-full ring-1"
+      style={{ backgroundColor: color ?? DEFAULT_COLOR }}
+    />
+  );
+}
+
+const categoryColumnsFor = ({
+  categories,
+  countFor,
+  onMoveDown,
+  onMoveUp,
+  reorderPending,
+}: {
+  categories: Category[];
+  countFor: (category: Category) => number;
+  onMoveDown: (index: number) => void;
+  onMoveUp: (index: number) => void;
+  reorderPending: boolean;
+}): DataListColumn<Category>[] => [
+  {
+    key: "name",
+    header: "Categoría",
+    cell: (category) => (
+      <span className="flex items-center gap-3">
+        <CategorySwatch color={category.color} />
+        <span className="font-medium">{category.name}</span>
+      </span>
+    ),
+  },
+  {
+    key: "products",
+    header: "Productos",
+    cell: (category) => (
+      <span className="text-muted-foreground whitespace-nowrap tabular-nums">
+        {productCountLabel(countFor(category))}
+      </span>
+    ),
+  },
+  {
+    key: "order",
+    header: "Orden",
+    hideBelow: "lg",
+    cell: (category) => (
+      <span className="text-muted-foreground tabular-nums">
+        {category.sortOrder}
+      </span>
+    ),
+  },
+  {
+    key: "move",
+    header: <span className="sr-only">Reordenar</span>,
+    className: "w-px pr-0",
+    cell: (category) => {
+      const index = categories.findIndex((entry) => entry.id === category.id);
+      return (
+        <span className="flex gap-1">
+          <Button
+            aria-label={`Subir ${category.name}`}
+            disabled={index === 0 || reorderPending}
+            onClick={(event) => {
+              event.stopPropagation();
+              onMoveUp(index);
+            }}
+            size="icon-sm"
+            variant="ghost"
+          >
+            <ArrowUp aria-hidden="true" />
+          </Button>
+          <Button
+            aria-label={`Bajar ${category.name}`}
+            disabled={index >= categories.length - 1 || reorderPending}
+            onClick={(event) => {
+              event.stopPropagation();
+              onMoveDown(index);
+            }}
+            size="icon-sm"
+            variant="ghost"
+          >
+            <ArrowDown aria-hidden="true" />
+          </Button>
+        </span>
+      );
+    },
+  },
+];
 
 function AdminCategorias() {
   const trpc = useTRPC();
@@ -119,7 +215,7 @@ function AdminCategorias() {
     setEditingId(cat.id);
     setForm({
       name: cat.name,
-      color: cat.color ?? "#6366f1",
+      color: cat.color ?? DEFAULT_COLOR,
       sortOrder: String(cat.sortOrder),
     });
     setDialogOpen(true);
@@ -180,9 +276,41 @@ function AdminCategorias() {
   };
 
   const isPending = createCategory.isPending || updateCategory.isPending;
+  const editingIndex = editingId
+    ? categories.findIndex((category) => category.id === editingId)
+    : -1;
+
+  const header = (
+    <PageHeader
+      actions={
+        <Button onClick={handleOpenCreate}>
+          <Plus aria-hidden="true" data-icon="inline-start" />
+          Nueva categoría
+        </Button>
+      }
+      description="Nombre, color y orden en que aparecen en el menú."
+      title="Categorías"
+    />
+  );
 
   if (categoriesQuery.isLoading) {
-    return <CardGridSkeleton cards={4} />;
+    return (
+      <Page>
+        {header}
+        <CardGridSkeleton cards={4} />
+      </Page>
+    );
+  }
+
+  if (categoriesQuery.error) {
+    return (
+      <Page>
+        {header}
+        <p className="text-destructive p-8 text-center text-sm">
+          Error al cargar las categorías.
+        </p>
+      </Page>
+    );
   }
 
   const submitButton = (
@@ -198,17 +326,72 @@ function AdminCategorias() {
     </Button>
   );
 
-  return (
-    <div className="p-3 md:p-4">
-      <div className="mb-3 flex items-center justify-between md:mb-4">
-        <h1 className="text-lg font-bold md:text-xl">Categorias</h1>
-
-        <Button onClick={handleOpenCreate} size="sm">
-          <Plus aria-hidden="true" className="mr-1 size-4" />
-          <span className="hidden sm:inline">Nueva Categoria</span>
-          <span className="sm:hidden">Nueva</span>
+  // The table moves rows in place; on mobile the edit dialog does it
+  const moveButtons =
+    editingIndex >= 0 ? (
+      <div className="flex gap-2 sm:mr-auto">
+        <Button
+          className="flex-1 sm:flex-none"
+          disabled={editingIndex === 0 || reorderCategories.isPending}
+          onClick={() => handleMoveUp(editingIndex)}
+          variant="outline"
+        >
+          <ArrowUp aria-hidden="true" data-icon="inline-start" />
+          Subir
+        </Button>
+        <Button
+          className="flex-1 sm:flex-none"
+          disabled={
+            editingIndex >= categories.length - 1 || reorderCategories.isPending
+          }
+          onClick={() => handleMoveDown(editingIndex)}
+          variant="outline"
+        >
+          <ArrowDown aria-hidden="true" data-icon="inline-start" />
+          Bajar
         </Button>
       </div>
+    ) : null;
+
+  return (
+    <Page>
+      {header}
+
+      <DataList
+        aria-label="Categorías"
+        card={(category) => ({
+          badge: <CategorySwatch color={category.color} />,
+          meta: `Orden: ${category.sortOrder}`,
+          subtitle: productCountLabel(productCountMap.get(category.id) ?? 0),
+          title: category.name,
+        })}
+        columns={categoryColumnsFor({
+          categories,
+          countFor: (category) => productCountMap.get(category.id) ?? 0,
+          onMoveDown: handleMoveDown,
+          onMoveUp: handleMoveUp,
+          reorderPending: reorderCategories.isPending,
+        })}
+        empty={
+          <div className="text-center">
+            <Tags
+              aria-hidden="true"
+              className="text-muted-foreground mx-auto mb-3 size-10"
+            />
+            <p className="text-sm font-medium">No hay categorías registradas</p>
+            <p className="text-muted-foreground mt-1 text-sm">
+              Crea la primera con «Nueva categoría».
+            </p>
+          </div>
+        }
+        rowAction={{
+          cardLabel: "Editar categoría",
+          label: "Editar",
+          onSelect: handleOpenEdit,
+        }}
+        rowKey={(category) => category.id}
+        rows={categories}
+      />
 
       <ResponsiveDialog
         description={
@@ -216,7 +399,12 @@ function AdminCategorias() {
             ? "Modifique los datos de la categoria."
             : "Complete los datos de la nueva categoria."
         }
-        footer={submitButton}
+        footer={
+          <>
+            {moveButtons}
+            {submitButton}
+          </>
+        }
         onOpenChange={setDialogOpen}
         open={dialogOpen}
         title={editingId ? "Editar Categoria" : "Nueva Categoria"}
@@ -272,74 +460,6 @@ function AdminCategorias() {
           )}
         </form>
       </ResponsiveDialog>
-
-      {categories.length === 0 ? (
-        <p className="text-muted-foreground py-8 text-center text-sm">
-          No hay categorias registradas
-        </p>
-      ) : (
-        <div className="space-y-3">
-          {categories.map((cat, index) => (
-            <Card key={cat.id}>
-              <CardHeader className="py-3">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-3">
-                    <div
-                      className="size-5 rounded-sm border"
-                      style={{ backgroundColor: cat.color ?? "#6366f1" }}
-                    />
-                    <CardTitle className="text-sm">{cat.name}</CardTitle>
-                  </div>
-                  <Badge variant="secondary">
-                    {productCountMap.get(cat.id) ?? 0} productos
-                  </Badge>
-                </div>
-              </CardHeader>
-              <CardContent className="pt-0 pb-3">
-                <div className="flex items-center justify-between">
-                  <span className="text-muted-foreground text-xs">
-                    Orden: {cat.sortOrder}
-                  </span>
-                  <div className="flex gap-1">
-                    <Button
-                      aria-label="Mover arriba"
-                      className="min-h-11 min-w-11"
-                      disabled={index === 0 || reorderCategories.isPending}
-                      onClick={() => handleMoveUp(index)}
-                      size="sm"
-                      variant="ghost"
-                    >
-                      <ArrowUp aria-hidden="true" className="size-3" />
-                    </Button>
-                    <Button
-                      aria-label="Mover abajo"
-                      className="min-h-11 min-w-11"
-                      disabled={
-                        index >= categories.length - 1 ||
-                        reorderCategories.isPending
-                      }
-                      onClick={() => handleMoveDown(index)}
-                      size="sm"
-                      variant="ghost"
-                    >
-                      <ArrowDown aria-hidden="true" className="size-3" />
-                    </Button>
-                    <Button
-                      className="min-h-11"
-                      onClick={() => handleOpenEdit(cat)}
-                      size="sm"
-                      variant="outline"
-                    >
-                      <Pencil aria-hidden="true" className="mr-1 size-3" />
-                      Editar
-                    </Button>
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-          ))}
-        </div>
-      )}
-    </div>
+    </Page>
   );
 }
