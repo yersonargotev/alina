@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 
 import {
   addMovementToBucket,
+  bogotaHour,
   bogotaPeriodBounds,
   classifyMovementReason,
   historicalMaterialMargin,
@@ -113,5 +114,13 @@ describe("bogotaPeriodBounds", () => {
     );
     expect(start.toISOString()).toBe("2026-03-01T05:00:00.000Z");
     expect(endExclusive.toISOString()).toBe("2026-03-02T05:00:00.000Z");
+  });
+});
+
+describe("bogotaHour", () => {
+  it("reads the hour on the store's clock in America/Bogota", () => {
+    expect(bogotaHour(new Date("2026-03-02T04:30:00.000Z"))).toBe(23);
+    expect(bogotaHour(new Date("2026-03-02T05:10:00.000Z"))).toBe(0);
+    expect(bogotaHour(new Date("2026-03-01T17:59:59.999Z"))).toBe(12);
   });
 });
