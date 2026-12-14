@@ -72,6 +72,8 @@ Each step is one or more pull requests; the next step starts after the previous 
 **3. Hosting → Workers.**
 
 - First task: a short spike on Workers deciding whether `db` and `auth` stay at module scope (default) or are created per request (fallback if cross-request I/O errors appear).
+  - **Decided by the spike ([#61](https://github.com/yersonargotev/alina/issues/61)): `db` per request, `auth` at module scope.** The Worker entry wraps each request in `withDatabase(createDatabase(env))`; `db` is an `AsyncLocalStorage`-backed proxy, so callers are unchanged, and Bun scripts and tests fall back to one database from env. The Better Auth instance stays at module scope because its only I/O goes through `db`.
+  - Evidence (local workerd against `turso dev`, waves of ~37 overlapping requests with a sign-in per wave): module-scope `db` failed 345 of 387 requests on the production bundle and left the Worker hung until restart; per-request `db` failed 0 of 1147. Cause: `@libsql/client`'s `HttpClient` caps concurrency at 20 with `promise-limit`, so a queued statement is started from another request's context, workerd cancels its `fetch`, and the slot is never released. Unlimited concurrency also passed, but the shared client keeps other cross-request state. Details: [#48 comment](https://github.com/yersonargotev/alina/issues/48#issuecomment-7686657441).
 - `@cloudflare/vite-plugin` 1.x + `wrangler.jsonc` (`nodejs_compat`, current `compatibility_date`) + `src/server.ts`; deploy with `wrangler deploy`. Remove Nitro and `dotenv` from the server bundle; `wrangler types` for env typing.
 - Env: the Worker reads `env` from `cloudflare:workers`; Bun scripts (seed, drizzle-kit) keep `process.env`. `packages/env` validates both sources with the same schema.
 - Driver entry `@libsql/client/web` + `drizzle-orm/libsql/web`.
@@ -112,6 +114,7 @@ Each step is one or more pull requests; the next step starts after the previous 
 | Domain | `workers.dev` in steps 3–4, custom domain at cutover |
 | Auth rate limit | `storage: "database"` |
 | Realtime | Own Durable Object hub, no PartyServer, own small client, domain events |
+| Worker `db` / `auth` scope | `db` per request (`withDatabase`), `auth` at module scope (spike #61) |
 
 ## Testing Decisions
 
@@ -132,4 +135,4 @@ Each step is one or more pull requests; the next step starts after the previous 
 ## Further Notes
 
 - Risks to watch: write-lock hold time across Worker↔Turso round trips (placement is part of correctness), TEXT decimals misused in SQL, millisecond timestamp ties, Turso Cloud foreign-key enforcement (unverified), Vite plugin 1.x maintenance horizon, Turso now being part of Supabase.
-- Unverified until tried: whether the Vite plugin build picks the `workerd` scrypt export; whether Wrangler reuses the `cf` CLI's OAuth session.
+- Unverified until tried: whether Wrangler reuses the `cf` CLI's OAuth session. The spike (#61) confirmed the Vite plugin build imports scrypt from `node:crypto` (workerd's native implementation), not `@noble/hashes/scrypt`.
