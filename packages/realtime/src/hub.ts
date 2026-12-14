@@ -1,6 +1,7 @@
 import { DurableObject } from "cloudflare:workers";
 
 import type { RealtimeEvent } from "./events";
+import { HEARTBEAT_PING, HEARTBEAT_PONG } from "./protocol";
 
 /**
  * The store's live-update hub: one instance holds every session's WebSocket
@@ -18,7 +19,7 @@ export class RealtimeHub extends DurableObject<unknown> {
     super(...args);
     // Heartbeats are answered without waking the hub
     this.ctx.setWebSocketAutoResponse(
-      new WebSocketRequestResponsePair("ping", "pong")
+      new WebSocketRequestResponsePair(HEARTBEAT_PING, HEARTBEAT_PONG)
     );
   }
 

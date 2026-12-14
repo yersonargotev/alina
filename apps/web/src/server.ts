@@ -1,8 +1,9 @@
 import { createDatabase, withDatabase } from "@alina/db";
 import { env } from "@alina/env/server";
+import { REALTIME_PATH } from "@alina/realtime/protocol";
 import handler from "@tanstack/react-start/server-entry";
 
-import { handleRealtimeRequest, REALTIME_PATH } from "./server/realtime-route";
+import { handleRealtimeRequest } from "./server/realtime-route";
 
 export { RealtimeHub } from "@alina/realtime/hub";
 

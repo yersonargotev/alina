@@ -1,12 +1,10 @@
 import { db } from "@alina/db";
 import { order, orderItem, product } from "@alina/db/schema";
+import { storeHour } from "@alina/db/store-time";
 import { and, eq, gte, isNull, lt, sql } from "drizzle-orm";
 import { z } from "zod";
 
-import {
-  bogotaHour,
-  bogotaPeriodBounds,
-} from "../../lib/inventory/report-math";
+import { bogotaPeriodBounds } from "../../lib/inventory/report-math";
 import { cajaProcedure } from "../../middleware/rbac";
 
 // ── Shared Zod Schemas ────────────────────────────────────────────────────
@@ -152,7 +150,7 @@ const revenueByStoreHour = (rows: TimedRevenue[]): HourlyRevenue[] => {
   }));
 
   for (const row of rows) {
-    const bucket = buckets[bogotaHour(row.createdAt)];
+    const bucket = buckets[storeHour(row.createdAt)];
     if (bucket) {
       bucket.orderIds.add(row.orderId);
       bucket.totalRevenue += row.revenue;

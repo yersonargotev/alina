@@ -7,12 +7,13 @@ import {
   stockReservation,
 } from "@alina/db/schema";
 import type { StockCorrectionSnapshot } from "@alina/db/schema";
+import { businessDate } from "@alina/db/store-time";
 import { TRPCError } from "@trpc/server";
 import type { Decimal } from "decimal.js";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 
-import { businessDate, stockBalance } from "./balance";
+import { stockBalance } from "./balance";
 import {
   costInput,
   costString,

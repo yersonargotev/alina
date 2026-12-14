@@ -1,12 +1,11 @@
 import type { OrderEvent, RealtimeEvent, RealtimeTopic } from "./events";
+import { HEARTBEAT_PING, HEARTBEAT_PONG } from "./protocol";
 import type { ConnectionStatus, RealtimeProvider } from "./types";
 
 const FIRST_RETRY_MS = 1000;
 const RETRY_GROWTH = 2;
 const MAX_RETRY_MS = 10_000;
-/** The hub answers "ping" with "pong" without waking up */
 const HEARTBEAT_MS = 30_000;
-const PING = "ping";
 
 /**
  * The part of the browser WebSocket the client uses: it emits "open",
@@ -24,7 +23,7 @@ export interface RealtimeClientOptions {
 }
 
 const parseEvents = (data: unknown): RealtimeEvent[] => {
-  if (typeof data !== "string" || data === "pong") {
+  if (typeof data !== "string" || data === HEARTBEAT_PONG) {
     return [];
   }
   try {
@@ -87,7 +86,7 @@ export const createRealtimeClient = ({
       return;
     }
     awaitingPong = true;
-    socket?.send(PING);
+    socket?.send(HEARTBEAT_PING);
   };
 
   const open = () => {

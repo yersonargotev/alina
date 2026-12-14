@@ -14,9 +14,10 @@ import {
   stockItem,
   stockMovement,
 } from "@alina/db/schema";
+import { businessDate } from "@alina/db/store-time";
 import { and, eq, gte, inArray, lt } from "drizzle-orm";
 
-import { businessDate, stockBalances } from "./balance";
+import { stockBalances } from "./balance";
 import { Exact, signedCostString, signedQuantityString } from "./decimal";
 import { aggregateDemand } from "./demand";
 import { estimateMaterials } from "./estimate";

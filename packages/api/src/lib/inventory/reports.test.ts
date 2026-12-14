@@ -1,8 +1,9 @@
 import { describe, expect, it } from "bun:test";
 
+import { storeHour } from "@alina/db/store-time";
+
 import {
   addMovementToBucket,
-  bogotaHour,
   bogotaPeriodBounds,
   classifyMovementReason,
   historicalMaterialMargin,
@@ -117,10 +118,10 @@ describe("bogotaPeriodBounds", () => {
   });
 });
 
-describe("bogotaHour", () => {
+describe("storeHour", () => {
   it("reads the hour on the store's clock in America/Bogota", () => {
-    expect(bogotaHour(new Date("2026-03-02T04:30:00.000Z"))).toBe(23);
-    expect(bogotaHour(new Date("2026-03-02T05:10:00.000Z"))).toBe(0);
-    expect(bogotaHour(new Date("2026-03-01T17:59:59.999Z"))).toBe(12);
+    expect(storeHour(new Date("2026-03-02T04:30:00.000Z"))).toBe(23);
+    expect(storeHour(new Date("2026-03-02T05:10:00.000Z"))).toBe(0);
+    expect(storeHour(new Date("2026-03-01T17:59:59.999Z"))).toBe(12);
   });
 });

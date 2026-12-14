@@ -1,3 +1,4 @@
+import { businessDate } from "@alina/db/store-time";
 import { Button } from "@alina/ui/components/button";
 import { ResponsiveDialog } from "@alina/ui/components/responsive-dialog";
 import { useState } from "react";
@@ -5,12 +6,6 @@ import { useState } from "react";
 import { TextField } from "@/components/inventory/fields";
 
 import type { KitchenBoardItem } from "./helpers";
-
-function todayInBogota() {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: "America/Bogota",
-  }).format(new Date());
-}
 
 export function KitchenReadyDialog({
   item,
@@ -33,7 +28,7 @@ export function KitchenReadyDialog({
 }) {
   const [outputQuantity, setOutputQuantity] = useState("");
   const [label, setLabel] = useState("Pedido");
-  const [receivedDate, setReceivedDate] = useState(todayInBogota);
+  const [receivedDate, setReceivedDate] = useState(() => businessDate());
   const [expiryDate, setExpiryDate] = useState("");
   const needsLots = item.recipeOutput?.lotTracked === true;
   const needsExpiry = item.recipeOutput?.expiryTracked === true;

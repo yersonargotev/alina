@@ -8,21 +8,13 @@ import {
   stockRemoval,
   stockReservation,
 } from "@alina/db/schema";
+import { businessDate } from "@alina/db/store-time";
 import { TRPCError } from "@trpc/server";
 import { and, asc, desc, eq, inArray } from "drizzle-orm";
 
 import { Exact, quantityString } from "./decimal";
 import { lotEligibility } from "./eligibility";
 import type { InventoryReader } from "./stock-item";
-
-export function businessDate(now = new Date()): string {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: "America/Bogota",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(now);
-}
 
 // Shared availability boundary. Future reservations subtract here, never from physical stock.
 export async function stockBalance(
