@@ -67,6 +67,7 @@ const formatSignedPrice = (cents: number): string => {
 export function ReceiptTicket({ order, settings }: ReceiptTicketProps) {
   const tableLabel = order.table.label ?? `Mesa ${order.table.number}`;
   const total = computeTotal(order);
+  // oxlint-disable-next-line typescript/prefer-nullish-coalescing -- a blank name also falls back
   const businessName = settings?.businessName?.trim() || "Comprobante interno";
   const address = settings?.address?.trim();
   const phone = settings?.phone?.trim();

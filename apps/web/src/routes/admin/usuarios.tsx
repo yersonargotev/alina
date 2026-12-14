@@ -570,7 +570,7 @@ function CreateUserDialog({
           <Select
             onValueChange={(value) => {
               if (value) {
-                setRole(value as AppRole);
+                setRole(value);
               }
             }}
             value={role}

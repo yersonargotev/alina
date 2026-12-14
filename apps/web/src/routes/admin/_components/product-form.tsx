@@ -69,9 +69,7 @@ export function FulfillmentModeField({
     <div className="grid gap-1.5">
       <Label htmlFor="product-fulfillment-mode">Tipo de entrega</Label>
       <Select
-        onValueChange={(next) =>
-          onValueChange((next ?? value) as ProductFormData["fulfillmentMode"])
-        }
+        onValueChange={(next) => onValueChange(next ?? value)}
         value={value}
       >
         <SelectTrigger className="w-full" id="product-fulfillment-mode">
@@ -106,9 +104,7 @@ export function InventoryPolicyField({
       <Label htmlFor="product-inventory-policy">Política de inventario</Label>
       <Select
         disabled={disabled}
-        onValueChange={(next) =>
-          onValueChange((next ?? value) as InventoryPolicy)
-        }
+        onValueChange={(next) => onValueChange(next ?? value)}
         value={value}
       >
         <SelectTrigger className="w-full" id="product-inventory-policy">

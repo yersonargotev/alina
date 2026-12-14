@@ -82,7 +82,8 @@ export const createAuthOptions = (serverEnv: ServerEnv) => {
           return Promise.resolve();
         }
         const { session } = ctx.context;
-        const targetUserId = ctx.body?.userId as string | undefined;
+        const targetUserId = (ctx.body as { userId?: string } | undefined)
+          ?.userId;
         if (session?.user?.id && targetUserId === session.user.id) {
           throw new APIError("BAD_REQUEST", {
             message: "No puedes realizar esta acción sobre tu propia cuenta",

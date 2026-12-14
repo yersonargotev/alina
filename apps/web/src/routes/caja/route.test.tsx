@@ -125,7 +125,7 @@ beforeEach(async () => {
   mock.module("@tanstack/react-query", () => ({
     useMutation: (options: {
       onError?: (error: Error, payload: unknown, context: unknown) => void;
-      onMutate?: (payload: unknown) => Promise<unknown> | unknown;
+      onMutate?: (payload: unknown) => unknown;
       onSuccess?: (
         data: { value: boolean },
         payload: unknown,
@@ -158,10 +158,7 @@ beforeEach(async () => {
       getQueryData: (queryKey: readonly unknown[]) =>
         store.get(keyToString(queryKey)),
       invalidateQueries: noop,
-      setQueryData: (
-        queryKey: readonly unknown[],
-        updater: unknown | ((previous: unknown) => unknown)
-      ) => {
+      setQueryData: (queryKey: readonly unknown[], updater: unknown) => {
         const serializedKey = keyToString(queryKey);
         const previous = store.get(serializedKey);
         const nextValue =
@@ -221,13 +218,13 @@ const getToggleState = (element: HTMLElement): boolean => {
 describe("caja route toggle", () => {
   it("hace rollback visual del switch cuando falla la mutación", async () => {
     const view = renderWithRouter();
-    const desktopSwitch = (await waitFor(() => {
+    const desktopSwitch = await waitFor<HTMLElement>(() => {
       const element = view.container.querySelector("#caja-manage-toggle");
       if (!(element instanceof HTMLElement)) {
         throw new TypeError("switch not ready");
       }
       return element;
-    })) as HTMLElement;
+    });
 
     expect(getToggleState(desktopSwitch)).toBe(false);
 

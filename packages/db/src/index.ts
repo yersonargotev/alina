@@ -56,8 +56,10 @@ const currentDatabase = (): Database => {
   return processDatabase;
 };
 
+// The target is never read: every access goes to the current database.
+// oxlint-disable-next-line typescript/no-unsafe-class-instance-assignment
 export const db = new Proxy({} as Database, {
-  get: (_target, key) => {
+  get: (_target, key): unknown => {
     const database = currentDatabase();
     const value: unknown = Reflect.get(database, key, database);
     return typeof value === "function" ? value.bind(database) : value;

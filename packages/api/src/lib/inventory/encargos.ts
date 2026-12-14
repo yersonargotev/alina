@@ -326,7 +326,7 @@ export function paymentStatus(totalAmount: number, paidAmount: number) {
 }
 
 export function monetaryTotals(
-  events: { amount: number; kind: "payment" | "refund" | string }[]
+  events: { amount: number; kind: "payment" | "refund" }[]
 ) {
   let collectedAmount = 0;
   let refundedAmount = 0;

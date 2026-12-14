@@ -18,6 +18,23 @@ export default defineConfig({
     ".agents/**",
     ".claude/**",
   ],
+  overrides: [
+    {
+      // Tests feed hand-built fixtures and mocks through `any`, as the
+      // Cloudflare Oxlint preset allows.
+      files: [
+        "**/*.test.{ts,tsx}",
+        "**/*.integration.ts",
+        "**/integration/**",
+        "**/e2e/**",
+        "**/test/**",
+      ],
+      rules: {
+        "typescript/no-unsafe-argument": "off",
+        "typescript/no-unsafe-assignment": "off",
+      },
+    },
+  ],
   rules: {
     // Style rules added by Ultracite 8 that conflict with the existing codebase
     // conventions (function declarations, hoisted helpers, sequential awaits
@@ -32,8 +49,6 @@ export default defineConfig({
     // Type-aware rules that fail on the current code base. Each one is
     // enabled with its fixes, or explained, in a later commit.
     "typescript/await-thenable": "off",
-    "typescript/consistent-return": "off",
-    "typescript/no-base-to-string": "off",
     "typescript/no-confusing-void-expression": "off",
     // bun:test types mock.module() as `void | Promise<void>`, but it runs
     // synchronously for the synchronous factories the tests pass it.
@@ -54,27 +69,23 @@ export default defineConfig({
       "error",
       { checksVoidReturn: { attributes: false } },
     ],
-    "typescript/no-redundant-type-constituents": "off",
-    "typescript/no-unnecessary-boolean-literal-compare": "off",
-    "typescript/no-unnecessary-type-arguments": "off",
-    "typescript/no-unnecessary-type-assertion": "off",
-    "typescript/no-unnecessary-type-conversion": "off",
-    "typescript/no-unnecessary-type-parameters": "off",
-    "typescript/no-unsafe-argument": "off",
-    "typescript/no-unsafe-assignment": "off",
-    "typescript/no-unsafe-class-instance-assignment": "off",
-    "typescript/no-unsafe-member-access": "off",
-    "typescript/no-unsafe-return": "off",
+    // TanStack Router's redirect() is meant to be thrown.
+    "typescript/only-throw-error": [
+      "error",
+      {
+        allow: [
+          {
+            from: "package",
+            name: "Redirect",
+            package: "@tanstack/router-core",
+          },
+        ],
+      },
+    ],
+    // Off: a useEffect returns a cleanup on some paths and nothing on others.
+    "typescript/consistent-return": "off",
     "typescript/no-unsafe-type-assertion": "off",
-    "typescript/only-throw-error": "off",
-    "typescript/prefer-nullish-coalescing": "off",
-    "typescript/prefer-regexp-exec": "off",
     "typescript/promise-function-async": "off",
-    "typescript/require-array-sort-compare": "off",
-    "typescript/restrict-template-expressions": "off",
-    "typescript/return-await": "off",
     "typescript/strict-boolean-expressions": "off",
-    "typescript/unbound-method": "off",
-    "typescript/use-unknown-in-catch-callback-variable": "off",
   },
 });

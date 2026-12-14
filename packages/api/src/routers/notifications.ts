@@ -63,7 +63,8 @@ export const notificationsRouter = router({
     const userId = ctx.session.user.id;
 
     const [result] = await db
-      .select({ count: sql<number>`count(*)` })
+      // The driver can return the count as a string.
+      .select({ count: sql<number | string>`count(*)` })
       .from(notification)
       .where(
         and(

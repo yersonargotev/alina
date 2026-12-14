@@ -451,21 +451,12 @@ function AdminProductos() {
               key={product.id}
               onEdit={() => handleOpenEdit(product)}
               onHistory={() => setHistoryProduct(product)}
-              onModifiers={() =>
-                handleOpenModifiers(
-                  product as {
-                    id: string;
-                    modifierGroups: ModifierGroupData[];
-                    name: string;
-                  }
-                )
-              }
+              onModifiers={() => handleOpenModifiers(product)}
               onRecipe={() =>
                 setRecipeProduct({
                   id: product.id,
                   name: product.name,
-                  modifierGroups: (product.modifierGroups ??
-                    []) as ModifierGroupData[],
+                  modifierGroups: product.modifierGroups ?? [],
                 })
               }
               onStockMapping={() => setMappingProduct(product)}

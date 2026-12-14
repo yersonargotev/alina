@@ -204,7 +204,7 @@ beforeEach(async () => {
     useMutation: (options: {
       __kind?: string;
       onError?: (error: Error, payload: unknown, context: unknown) => void;
-      onMutate?: (payload: unknown) => Promise<unknown> | unknown;
+      onMutate?: (payload: unknown) => unknown;
       onSuccess?: (
         data?: { value: boolean },
         payload?: unknown,
@@ -251,10 +251,7 @@ beforeEach(async () => {
       getQueryData: (queryKey: readonly unknown[]) =>
         store.get(keyToString(queryKey)),
       invalidateQueries: noop,
-      setQueryData: (
-        queryKey: readonly unknown[],
-        updater: unknown | ((previous: unknown) => unknown)
-      ) => {
+      setQueryData: (queryKey: readonly unknown[], updater: unknown) => {
         const serializedKey = keyToString(queryKey);
         const previous = store.get(serializedKey);
         const nextValue =

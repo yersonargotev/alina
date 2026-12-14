@@ -66,7 +66,7 @@ const setup = (...sockets: FakeSocket[]) => {
       // The runtime answers heartbeats
     },
   };
-  return new RealtimeHub(state as never, {} as never);
+  return new RealtimeHub(state as never, {});
 };
 
 describe("realtime hub", () => {

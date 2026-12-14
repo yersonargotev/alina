@@ -359,7 +359,11 @@ function IngresosHoraTab({
               />
               <Tooltip
                 formatter={formatChartTooltip}
-                labelFormatter={(label) => `Hora: ${label}`}
+                labelFormatter={(label) =>
+                  typeof label === "number" || typeof label === "string"
+                    ? `Hora: ${label}`
+                    : label
+                }
               />
               <Legend />
               <Bar

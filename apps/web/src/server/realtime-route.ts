@@ -17,7 +17,7 @@ export const handleRealtimeRequest = async (request: Request) => {
   if (!session) {
     return new Response("Authentication required", { status: 401 });
   }
-  return storeHub().fetch(request);
+  return await storeHub().fetch(request);
 };
 
 /** Delivers committed mutation events to every connected session */

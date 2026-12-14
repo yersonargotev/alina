@@ -24,6 +24,9 @@ const closeQuietly = (socket: WebSocket, code: number, reason: string) => {
   }
 };
 
+// The default Env differs between packages (apps/web declares its own), so
+// keep the type argument explicit.
+// oxlint-disable-next-line typescript/no-unnecessary-type-arguments
 export class RealtimeHub extends DurableObject<unknown> {
   constructor(...args: ConstructorParameters<typeof DurableObject>) {
     super(...args);
