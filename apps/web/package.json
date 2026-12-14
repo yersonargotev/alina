@@ -44,7 +44,7 @@
   },
   "devDependencies": {
     "@alina/config": "workspace:*",
-    "@playwright/test": "^1.59.1",
+    "@playwright/test": "^1.66.0",
     "@tanstack/react-query-devtools": "^5.108.7",
     "@tanstack/react-router-devtools": "^1.141.1",
     "@testing-library/dom": "^10.4.0",
@@ -53,8 +53,8 @@
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
     "@vitejs/plugin-react": "^5.0.4",
-    "jsdom": "^26.0.0",
-    "react-grab": "^0.1.28",
+    "jsdom": "31.0.1",
+    "react-grab": "^0.2.0",
     "typescript": "catalog:",
     "vite": "^7.0.2"
   }
