@@ -46,7 +46,11 @@ export default defineConfig({
         ],
       },
     ],
-    "typescript/no-misused-promises": "off",
+    // Async JSX handlers are fine when they catch their own rejections.
+    "typescript/no-misused-promises": [
+      "error",
+      { checksVoidReturn: { attributes: false } },
+    ],
     "typescript/no-redundant-type-constituents": "off",
     "typescript/no-unnecessary-boolean-literal-compare": "off",
     "typescript/no-unnecessary-type-arguments": "off",
@@ -67,7 +71,6 @@ export default defineConfig({
     "typescript/restrict-template-expressions": "off",
     "typescript/return-await": "off",
     "typescript/strict-boolean-expressions": "off",
-    "typescript/strict-void-return": "off",
     "typescript/unbound-method": "off",
     "typescript/use-unknown-in-catch-callback-variable": "off",
   },
