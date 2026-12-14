@@ -2,7 +2,11 @@ import { describe, expect, it, mock } from "bun:test";
 
 import type { RealtimeEvent } from "@alina/realtime/events";
 
-import { protectedProcedure, t } from "./index";
+mock.module("@alina/env/server", () => ({
+  env: { BETTER_AUTH_URL: "http://localhost:3001" },
+}));
+
+const { protectedProcedure, t } = await import("./index");
 
 const session = {
   user: { id: "user-1", role: "admin" },

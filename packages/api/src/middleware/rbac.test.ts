@@ -1,9 +1,13 @@
-import { describe, expect, it } from "bun:test";
+import { describe, expect, it, mock } from "bun:test";
 
 import { TRPCError } from "@trpc/server";
 
-import { t } from "../index";
-import { createRoleProcedure } from "./rbac";
+mock.module("@alina/env/server", () => ({
+  env: { BETTER_AUTH_URL: "http://localhost:3001" },
+}));
+
+const { t } = await import("../index");
+const { createRoleProcedure } = await import("./rbac");
 
 /**
  * Helper to create a caller for a router that uses createRoleProcedure,

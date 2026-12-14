@@ -1,6 +1,7 @@
 import { db } from "@alina/db";
 import * as schema from "@alina/db/schema/auth";
 import { env } from "@alina/env/server";
+import { isDeployed } from "@alina/env/server-env";
 import type { ServerEnv } from "@alina/env/server-env";
 import { betterAuth } from "better-auth";
 import type { BetterAuthOptions } from "better-auth";
@@ -15,13 +16,11 @@ import {
 import { ac, roles } from "./permissions";
 
 /**
- * Auth for the given env. A deployment serves the app over HTTPS (Workers);
- * local development and tests use http://localhost. That, not
- * NODE_ENV (which a Worker does not see), turns on secure cookies and rate
- * limiting.
+ * Auth for the given env. A deployment (see isDeployed) gets secure cookies
+ * and rate limiting.
  */
 export const createAuthOptions = (serverEnv: ServerEnv) => {
-  const deployed = new URL(serverEnv.BETTER_AUTH_URL).protocol === "https:";
+  const deployed = isDeployed(serverEnv);
   return {
     database: drizzleAdapter(db, {
       provider: "sqlite",

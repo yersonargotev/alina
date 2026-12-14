@@ -39,6 +39,10 @@ const mockDb = {
   batch: mock(async (queries: unknown[]) => await Promise.all(queries)),
 };
 
+mock.module("@alina/env/server", () => ({
+  env: { BETTER_AUTH_URL: "http://localhost:3001" },
+}));
+
 mock.module("@alina/db", () => ({ db: mockDb }));
 mock.module("@alina/db/notification-config-defaults", () => ({
   NOTIFICATION_CONFIG_DEFAULTS: [

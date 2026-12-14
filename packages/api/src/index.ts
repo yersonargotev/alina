@@ -1,3 +1,5 @@
+import { env } from "@alina/env/server";
+import { isDeployed } from "@alina/env/server-env";
 import type { RealtimeTopic } from "@alina/realtime/events";
 import { initTRPC, TRPCError } from "@trpc/server";
 
@@ -9,7 +11,11 @@ interface Meta {
   changes?: RealtimeTopic[];
 }
 
-export const t = initTRPC.context<Context>().meta<Meta>().create();
+// Error responses carry stack traces only outside a deployment.
+export const t = initTRPC
+  .context<Context>()
+  .meta<Meta>()
+  .create({ isDev: !isDeployed(env) });
 
 export const { router } = t;
 

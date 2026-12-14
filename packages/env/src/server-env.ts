@@ -44,3 +44,11 @@ export const createServerEnv = (source: EnvSource) =>
   });
 
 export type ServerEnv = ReturnType<typeof createServerEnv>;
+
+/**
+ * A deployment serves the app over HTTPS (Workers); local development and
+ * tests use http://localhost. Use this, not NODE_ENV (which a Worker does not
+ * see), for production-only behaviour.
+ */
+export const isDeployed = (serverEnv: Pick<ServerEnv, "BETTER_AUTH_URL">) =>
+  new URL(serverEnv.BETTER_AUTH_URL).protocol === "https:";
