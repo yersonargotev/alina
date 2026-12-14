@@ -1,28 +1,28 @@
+import type {
+  NotificationEvent,
+  OrderStatus,
+  UserRole,
+} from "@alina/db/schema/enums";
 import type { OrderEvent } from "@alina/realtime/events";
 
-type NotificationEvent =
-  | "order_created"
-  | "items_added"
-  | "order_cancelled"
-  | "order_in_progress"
-  | "order_ready"
-  | "order_delivered"
-  | "order_paid";
-
-type Role = "admin" | "mesera" | "cocina" | "caja";
+/** Partial deliveries are stored notifications only; they never toast or ring */
+type LiveNotificationEvent = Exclude<
+  NotificationEvent,
+  "order_partially_delivered"
+>;
 
 export type NotificationSound = "playNewOrder" | "playItemReady" | "playAlert";
 
 /** The part of a notification_config row the browser acts on */
 export interface NotificationConfigRow {
   ephemeral: boolean;
-  event: string;
-  role: string;
+  event: NotificationEvent;
+  role: UserRole;
   sound: boolean;
 }
 
 export interface NotificationViewer {
-  role: Role;
+  role: UserRole;
   userId: string;
 }
 
@@ -32,7 +32,7 @@ export interface OrderNotification {
   toast?: string;
 }
 
-const SOUNDS: Record<NotificationEvent, NotificationSound> = {
+const SOUNDS: Record<LiveNotificationEvent, NotificationSound> = {
   order_created: "playNewOrder",
   items_added: "playNewOrder",
   order_cancelled: "playAlert",
@@ -42,7 +42,7 @@ const SOUNDS: Record<NotificationEvent, NotificationSound> = {
   order_paid: "playItemReady",
 };
 
-const TOASTS: Record<NotificationEvent, string> = {
+const TOASTS: Record<LiveNotificationEvent, string> = {
   order_created: "Nuevo pedido",
   items_added: "Ítems agregados al pedido",
   order_cancelled: "Pedido cancelado",
@@ -53,16 +53,16 @@ const TOASTS: Record<NotificationEvent, string> = {
 };
 
 /** The statuses an order reaches ready from while the kitchen works on it */
-const PREPARING_STATUSES = new Set<string>([
+const PREPARING_STATUSES = new Set<OrderStatus>([
   "pending",
   "in_progress",
   "partially_ready",
 ]);
 
 const statusNotification = (
-  from: string,
-  to: string
-): NotificationEvent | undefined => {
+  from: OrderStatus,
+  to: OrderStatus
+): LiveNotificationEvent | undefined => {
   if (from === "pending" && to === "in_progress") {
     return "order_in_progress";
   }
@@ -84,7 +84,7 @@ const statusNotification = (
 const notificationEventFor = (
   event: OrderEvent,
   viewer: NotificationViewer
-): NotificationEvent | undefined => {
+): LiveNotificationEvent | undefined => {
   if (event.type === "order.created") {
     return event.waitressId === viewer.userId ? undefined : "order_created";
   }

@@ -4,6 +4,8 @@
  * clients refetch through tRPC, which enforces role permissions.
  */
 
+import type { OrderStatus } from "@alina/db/schema/enums";
+
 export const realtimeTopics = [
   "order",
   "order_item",
@@ -15,15 +17,7 @@ export const realtimeTopics = [
 
 export type RealtimeTopic = (typeof realtimeTopics)[number];
 
-export type OrderStatus =
-  | "pending"
-  | "in_progress"
-  | "partially_ready"
-  | "ready"
-  | "partially_delivered"
-  | "delivered"
-  | "paid"
-  | "cancelled";
+export type { OrderStatus } from "@alina/db/schema/enums";
 
 /** Rows of a topic may have changed; subscribers refetch what they show */
 export interface TopicChangedEvent {

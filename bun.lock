@@ -135,6 +135,7 @@
     "packages/realtime": {
       "name": "@alina/realtime",
       "dependencies": {
+        "@alina/db": "workspace:*",
         "react": "catalog:",
       },
       "devDependencies": {

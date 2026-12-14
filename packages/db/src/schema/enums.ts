@@ -3,6 +3,8 @@
 
 export const userRoles = ["admin", "mesera", "cocina", "caja"] as const;
 
+export type UserRole = (typeof userRoles)[number];
+
 export const orderStatuses = [
   "pending",
   "in_progress",
@@ -13,6 +15,8 @@ export const orderStatuses = [
   "paid",
   "cancelled",
 ] as const;
+
+export type OrderStatus = (typeof orderStatuses)[number];
 
 export const fulfillmentModes = ["kitchen_required", "ready_to_serve"] as const;
 
@@ -32,3 +36,5 @@ export const notificationEvents = [
   "order_delivered",
   "order_paid",
 ] as const;
+
+export type NotificationEvent = (typeof notificationEvents)[number];
