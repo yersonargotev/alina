@@ -1,5 +1,10 @@
 import { expect, test } from "@playwright/test";
 
+import {
+  inventoryCell,
+  inventoryRow,
+  openInventoryItem,
+} from "../../fixtures/inventory";
 import { authStatePath } from "../../fixtures/test-data";
 
 test.use({ storageState: authStatePath("admin") });
@@ -16,20 +21,18 @@ test("admin receives fractional supplier packs and inspects preserved stock hist
   await page.getByLabel("Nombre de unidad de compra 1").fill("Bolsa");
   await page.getByLabel("Factor de conversión 1").fill("1000");
   await page.getByRole("button", { name: "Crear artículo" }).click();
-  const item = page.getByRole("article", { name });
+  const item = inventoryRow(page, name);
   await expect(item).toBeVisible();
-  await item.getByRole("button", { name: "Recibir" }).click();
+  await openInventoryItem(page, item, "Recibir");
   await page.getByLabel("Cantidad recibida").fill("1.250");
   await page.getByLabel("Proveedor o referencia").fill("Proveedor E2E");
   await page.getByRole("checkbox", { name: "Costo total conocido" }).check();
   await page.getByLabel("Costo total (centavos USD)").fill("50000");
   await page.getByRole("button", { name: "Registrar recepción" }).click();
-  await expect(item.getByText("Físico: 1250 g", { exact: true })).toBeVisible();
-  await expect(
-    item.getByText("Disponible: 1250 g", { exact: true })
-  ).toBeVisible();
-  await expect(item.getByText("Stock bajo", { exact: true })).toBeVisible();
-  await item.getByRole("button", { name: "Ver detalle" }).click();
+  await expect(await inventoryCell(item, "Físico")).toHaveText("1250 g");
+  await expect(await inventoryCell(item, "Disponible")).toHaveText("1250 g");
+  await expect(item.getByText("Bajo mínimo", { exact: true })).toBeVisible();
+  await openInventoryItem(page, item);
   await expect(page.getByText("Proveedor E2E", { exact: true })).toBeVisible();
   await expect(
     page.getByText("1.25 Bolsa × 1000", { exact: true })
@@ -53,8 +56,8 @@ test("lot eligibility stays explicit and operational users cannot see purchase c
   await page.getByLabel("Nombre de unidad de compra 1").fill("Envase");
   await page.getByRole("checkbox", { name: "Controlar vencimientos" }).check();
   await page.getByRole("button", { name: "Crear artículo" }).click();
-  const item = page.getByRole("article", { name });
-  await item.getByRole("button", { name: "Recibir" }).click();
+  const item = inventoryRow(page, name);
+  await openInventoryItem(page, item, "Recibir");
   await page.getByLabel("Cantidad recibida").fill("3");
   await page.getByLabel("Proveedor o referencia").fill("Recepción por lotes");
   await expect(
@@ -77,14 +80,11 @@ test("lot eligibility stays explicit and operational users cannot see purchase c
   await page.getByLabel("Cantidad del lote 3 (g)").fill("1");
   await page.getByLabel("Fecha de recepción del lote 3").fill("2020-01-01");
   await page.getByRole("button", { name: "Registrar recepción" }).click();
-  await expect(item.getByText("Físico: 3 g", { exact: true })).toBeVisible();
-  await expect(
-    item.getByText("Disponible: 1 g", { exact: true })
-  ).toBeVisible();
-  await expect(item.getByText("Vencido: 1 g", { exact: true })).toBeVisible();
-  await expect(
-    item.getByText("Elegibilidad desconocida: 1 g", { exact: true })
-  ).toBeVisible();
+  await expect(await inventoryCell(item, "Físico")).toHaveText("3 g");
+  await expect(await inventoryCell(item, "Disponible")).toHaveText("1 g");
+  const unavailable = await inventoryCell(item, "No disponible");
+  await expect(unavailable).toContainText("Vencido 1 g");
+  await expect(unavailable).toContainText("Elegibilidad desconocida 1 g");
   await expect(
     item.getByText("Valoración incompleta", { exact: true })
   ).toBeVisible();
@@ -97,19 +97,24 @@ test("lot eligibility stays explicit and operational users cannot see purchase c
   });
   const operationalPage = await operationalContext.newPage();
   await operationalPage.goto("/mesera/inventario");
-  const operationalItem = operationalPage.getByRole("article", { name });
-  await expect(
-    operationalItem.getByText("Disponible: 1 g", { exact: true })
-  ).toBeVisible();
+  const operationalItem = inventoryRow(operationalPage, name);
+  await expect(await inventoryCell(operationalItem, "Disponible")).toHaveText(
+    "1 g"
+  );
   await expect(
     operationalPage.getByRole("button", { name: "Nuevo artículo" })
   ).toHaveCount(0);
+  const operationalDetail = await openInventoryItem(
+    operationalPage,
+    operationalItem
+  );
   await expect(
-    operationalItem.getByRole("button", { name: "Recibir" })
+    operationalDetail.getByRole("button", { name: "Recibir" })
   ).toHaveCount(0);
-  await operationalItem.getByRole("button", { name: "Ver detalle" }).click();
   await expect(
-    operationalPage.getByText("Elegibilidad desconocida", { exact: true })
+    operationalPage
+      .getByRole("region", { name: "Lotes", exact: true })
+      .getByText("Elegibilidad desconocida", { exact: true })
   ).toBeVisible();
   await expect(
     operationalPage.getByText(
@@ -125,18 +130,20 @@ test("lot eligibility stays explicit and operational users cannot see purchase c
   ).toHaveCount(0);
   await operationalContext.close();
 
-  await item.getByRole("button", { name: "Editar" }).click();
+  await openInventoryItem(page, item, "Editar");
   await page.getByLabel("Stock mínimo").fill("2");
   await page.getByRole("button", { name: "Guardar cambios" }).click();
-  await expect(item.getByText("Stock bajo", { exact: true })).toBeVisible();
-  await item.getByRole("button", { name: "Archivar", exact: true }).click();
+  await expect(item.getByText("Bajo mínimo", { exact: true })).toBeVisible();
+  await openInventoryItem(page, item, "Archivar");
   await page.getByRole("button", { name: "Confirmar archivo" }).click();
   await expect(item).toHaveCount(0);
-  await page.getByRole("checkbox", { name: "Mostrar archivados" }).check();
+  await page.getByRole("button", { name: "Archivados" }).click();
   await expect(item.getByText("Archivado", { exact: true })).toBeVisible();
-  await expect(item.getByText("Físico: 3 g", { exact: true })).toBeVisible();
-  await expect(item.getByRole("button", { name: "Recibir" })).toHaveCount(0);
-  await item.getByRole("button", { name: "Ver detalle" }).click();
+  await expect(await inventoryCell(item, "Físico")).toHaveText("3 g");
+  const archivedDetail = await openInventoryItem(page, item);
+  await expect(
+    archivedDetail.getByRole("button", { name: "Recibir" })
+  ).toHaveCount(0);
   await expect(
     page.getByText("Recepción por lotes", { exact: true })
   ).toBeVisible();
@@ -154,8 +161,8 @@ test("cocina records waste and admin corrects it through a linked correction", a
   await page.getByLabel("Factor de conversión 1").fill("1000");
   await page.getByRole("checkbox", { name: "Controlar lotes" }).check();
   await page.getByRole("button", { name: "Crear artículo" }).click();
-  const item = page.getByRole("article", { name });
-  await item.getByRole("button", { name: "Recibir" }).click();
+  const item = inventoryRow(page, name);
+  await openInventoryItem(page, item, "Recibir");
   await page.getByLabel("Cantidad recibida").fill("0.002");
   await page.getByLabel("Proveedor o referencia").fill("Proveedor E2E");
   await page.getByRole("checkbox", { name: "Costo total conocido" }).check();
@@ -164,23 +171,21 @@ test("cocina records waste and admin corrects it through a linked correction", a
   await page.getByLabel("Cantidad del lote 1 (g)").fill("2");
   await page.getByLabel("Fecha de recepción del lote 1").fill("2026-01-01");
   await page.getByRole("button", { name: "Registrar recepción" }).click();
-  await expect(item.getByText("Físico: 2 g", { exact: true })).toBeVisible();
+  await expect(await inventoryCell(item, "Físico")).toHaveText("2 g");
 
   const cocinaContext = await browser.newContext({
     storageState: authStatePath("cocina"),
   });
   const cocinaPage = await cocinaContext.newPage();
   await cocinaPage.goto("/cocina/inventario");
-  const cocinaItem = cocinaPage.getByRole("article", { name });
-  await cocinaItem.getByRole("button", { name: "Retirar" }).click();
+  const cocinaItem = inventoryRow(cocinaPage, name);
+  await openInventoryItem(cocinaPage, cocinaItem, "Retirar");
   await cocinaPage.getByLabel("Motivo").click();
   await cocinaPage.getByRole("option", { name: "Consumo propio" }).click();
   await cocinaPage.getByLabel("Cantidad (g)").fill("1");
   await cocinaPage.getByRole("button", { name: "Registrar retiro" }).click();
-  await expect(
-    cocinaItem.getByText("Físico: 1 g", { exact: true })
-  ).toBeVisible();
-  await cocinaItem.getByRole("button", { name: "Ver detalle" }).click();
+  await expect(await inventoryCell(cocinaItem, "Físico")).toHaveText("1 g");
+  await openInventoryItem(cocinaPage, cocinaItem);
   await expect(
     cocinaPage.getByText("Consumo propio", { exact: true }).first()
   ).toBeVisible();
@@ -192,21 +197,22 @@ test("cocina records waste and admin corrects it through a linked correction", a
   });
   const meseraPage = await meseraContext.newPage();
   await meseraPage.goto("/mesera/inventario");
+  const meseraDetail = await openInventoryItem(
+    meseraPage,
+    inventoryRow(meseraPage, name)
+  );
+  await expect(meseraDetail).toBeVisible();
   await expect(
-    meseraPage.getByRole("article", { name }).getByRole("button", {
-      name: "Retirar",
-    })
+    meseraDetail.getByRole("button", { name: "Retirar" })
   ).toHaveCount(0);
   await meseraContext.close();
 
-  await item.getByRole("button", { name: "Ver detalle" }).click();
+  await openInventoryItem(page, item);
   await page.getByRole("button", { name: "Corregir retiro" }).click();
-  await item.getByRole("button", { name: "Ver detalle" }).click();
+  await openInventoryItem(page, item);
   await expect(page.getByText("Corregido por")).toBeVisible();
   await page.reload();
   await expect(
-    page
-      .getByRole("article", { name })
-      .getByText("Físico: 2 g", { exact: true })
-  ).toBeVisible();
+    await inventoryCell(inventoryRow(page, name), "Físico")
+  ).toHaveText("2 g");
 });

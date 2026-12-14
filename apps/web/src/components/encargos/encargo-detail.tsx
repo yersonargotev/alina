@@ -6,6 +6,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@alina/ui/components/card";
+import { Page, PageHeader } from "@alina/ui/components/page";
 import { Separator } from "@alina/ui/components/separator";
 import { OrderFormSkeleton } from "@alina/ui/components/skeletons/order-form-skeleton";
 import { formatPrice } from "@alina/ui/lib/utils";
@@ -26,21 +27,19 @@ import {
   CANCELLED_LABEL,
   CONFIRMATION_LABEL,
   channelLabel,
-  EXCESS_LABEL,
+  ENTRY_CLASS,
   formatEventTime,
   handoverLabel,
   handoverTone,
   methodLabel,
+  moneyState,
   PaymentSummary,
-  paymentLabel,
-  paymentTone,
   preparationLabel,
   preparationTone,
-  REFUND_PENDING_LABEL,
-  RETAINED_LABEL,
   StateBadge,
 } from "./encargo-copy";
 import { EncargoHandoverPanel } from "./encargo-handover-form";
+import { formatFulfillmentDate } from "./encargo-list.helpers";
 import { EncargoPaymentForm } from "./encargo-payment-form";
 import {
   EncargoLots,
@@ -86,11 +85,9 @@ function agreementCaption(encargo: {
 }
 
 function EncargoMoneyBadge({
-  cancelled,
   payment,
   pendingRefund,
 }: {
-  cancelled: boolean;
   payment: {
     excessAmount: number;
     retainedAmount: number;
@@ -98,21 +95,8 @@ function EncargoMoneyBadge({
   };
   pendingRefund: boolean;
 }) {
-  if (pendingRefund) {
-    return <StateBadge label={REFUND_PENDING_LABEL} tone="pay" />;
-  }
-  if (payment.excessAmount > 0) {
-    return <StateBadge label={EXCESS_LABEL} tone="pay" />;
-  }
-  if ((cancelled || payment.retainedAmount > 0) && payment.retainedAmount > 0) {
-    return <StateBadge label={RETAINED_LABEL} tone="ok" />;
-  }
-  return (
-    <StateBadge
-      label={paymentLabel(payment.status)}
-      tone={paymentTone(payment.status)}
-    />
-  );
+  const state = moneyState({ payment, pendingRefund });
+  return <StateBadge label={state.label} tone={state.tone} />;
 }
 
 function eventChannelLabel(event: {
@@ -188,9 +172,9 @@ function EncargoSettlementCard({
       </CardHeader>
       <CardContent className="grid gap-3 text-sm">
         {encargo.refundAuthorizations.map((row) => (
-          <div className="rounded-md border px-3 py-2" key={row.id}>
+          <div className={ENTRY_CLASS} key={row.id}>
             <div className="flex justify-between gap-3">
-              <p className="font-medium">
+              <p className="font-medium tabular-nums">
                 Devolver ${formatPrice(row.amount)} · Retener $
                 {formatPrice(row.retainedAmount)}
               </p>
@@ -341,19 +325,15 @@ function AgreementSummaryCard({ encargo }: { encargo: EncargoDetailData }) {
         <CardTitle>Resumen del acuerdo</CardTitle>
       </CardHeader>
       <CardContent className="grid gap-2 text-sm">
-        <p>
-          {encargo.customerName} · {encargo.customerPhone}
-        </p>
-        <p>
-          {encargo.fulfillmentDate} · {channelLabel(encargo.fulfillmentChannel)}
-        </p>
         {encargo.deliveryAddress ? (
-          <p>
-            {encargo.deliveryAddress}
-            {encargo.deliveryDetails ? ` · ${encargo.deliveryDetails}` : ""}
-          </p>
+          <>
+            <p>
+              {encargo.deliveryAddress}
+              {encargo.deliveryDetails ? ` · ${encargo.deliveryDetails}` : ""}
+            </p>
+            <Separator />
+          </>
         ) : null}
-        <Separator />
         {encargo.agreement.lines.map((line) => (
           <div className="flex justify-between gap-3" key={line.orderItemId}>
             <div>
@@ -366,7 +346,9 @@ function AgreementSummaryCard({ encargo }: { encargo: EncargoDetailData }) {
                 </p>
               ) : null}
             </div>
-            <p>${formatPrice(line.unitPrice * line.quantity)}</p>
+            <p className="whitespace-nowrap tabular-nums">
+              ${formatPrice(line.unitPrice * line.quantity)}
+            </p>
           </div>
         ))}
         <Separator />
@@ -408,9 +390,9 @@ function PaymentEventList({
     );
   }
   return events.map((event) => (
-    <div className="rounded-md border px-3 py-2" key={event.id}>
+    <div className={ENTRY_CLASS} key={event.id}>
       <div className="flex justify-between gap-3">
-        <p className="font-medium">
+        <p className="font-medium tabular-nums">
           {event.kind === "refund" ? "Devolución" : "Cobro"} $
           {formatPrice(event.amount)}
         </p>
@@ -492,16 +474,31 @@ export function EncargoDetail({
   const canRecordPayment = basePath === "/caja";
   const canRevise = basePath === "/caja";
 
+  const backAction = (
+    <Button render={<Link to={listTo} />} variant="outline">
+      <ArrowLeft aria-hidden="true" className="size-4" />
+      Encargos
+    </Button>
+  );
+
   if (detailQuery.isLoading) {
-    return <OrderFormSkeleton />;
+    return (
+      <Page>
+        <PageHeader actions={backAction} title="Encargo" />
+        <OrderFormSkeleton />
+      </Page>
+    );
   }
 
   const encargo = detailQuery.data;
   if (!encargo) {
     return (
-      <p className="text-muted-foreground p-4 text-sm">
-        Encargo no encontrado.
-      </p>
+      <Page>
+        <PageHeader actions={backAction} title="Encargo" />
+        <p className="text-muted-foreground p-8 text-center text-sm">
+          Encargo no encontrado.
+        </p>
+      </Page>
     );
   }
 
@@ -514,15 +511,13 @@ export function EncargoDetail({
     );
 
   return (
-    <div className="mx-auto flex max-w-3xl flex-col gap-4 p-4">
-      <div className="flex items-center gap-2">
-        <Button render={<Link to={listTo} />} variant="ghost">
-          <ArrowLeft aria-hidden="true" className="size-4" />
-          Encargos
-        </Button>
-        <h1 className="text-lg font-semibold">{encargo.customerName}</h1>
-      </div>
-      <div className="flex flex-wrap gap-1">
+    <Page>
+      <PageHeader
+        actions={backAction}
+        description={`${encargo.customerPhone} · ${formatFulfillmentDate(encargo.fulfillmentDate)} · ${channelLabel(encargo.fulfillmentChannel)}`}
+        title={encargo.customerName}
+      />
+      <div className="-mt-2 flex flex-wrap gap-1.5">
         <StateBadge label={CONFIRMATION_LABEL} tone="ok" />
         {cancelled ? (
           <StateBadge label={CANCELLED_LABEL} tone="stop" />
@@ -545,96 +540,103 @@ export function EncargoDetail({
           />
         )}
         <EncargoMoneyBadge
-          cancelled={cancelled}
           payment={encargo.payment}
           pendingRefund={pendingRefund}
         />
       </div>
-      <AgreementSummaryCard encargo={encargo} />
-      <PaymentHistoryCard
-        canRecordPayment={canRecordPayment}
-        cancelled={cancelled}
-        encargo={encargo}
-      />
-      <EncargoSettlementCard
-        canAuthorizeRefund={canAuthorizeRefund}
-        canExecuteRefund={canExecuteRefund}
-        encargo={encargo}
-        pendingRefund={pendingRefund}
-      />
-      <EncargoCancelCard
-        collectedAmount={encargo.payment.collectedAmount}
-        encargoId={encargo.id}
-        outputs={cancelOutputs(encargo)}
-        prepared={!unprepared}
-        show={
-          canAuthorizeRefund &&
-          !cancelled &&
-          encargo.handover.status !== "completed"
-        }
-      />
-      {canRevise && !cancelled && encargo.handover.status === "pending" ? (
-        <Card>
-          <CardHeader>
-            <CardTitle>Revisar cantidades</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <EncargoReviseForm
-              encargoId={encargo.id}
-              expectedRevisionId={encargo.agreement.revisionId}
-              key={encargo.agreement.revisionId}
-              lines={encargo.agreement.lines}
-              preparedOrderItemIds={preparedOrderItemIds(encargo)}
-            />
-          </CardContent>
-        </Card>
-      ) : null}
-      {actions}
-      <Card>
-        <CardHeader>
-          <CardTitle>Despacho y entrega al cliente</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <EncargoHandoverPanel
-            canComplete={canCompleteHandover}
-            canDispatch={canDispatch}
+      {/* Agreement and money on the left, kitchen and handover on the right;
+          stacked on narrow screens in the same order. */}
+      <div className="grid items-start gap-4 lg:grid-cols-2">
+        <div className="grid gap-4">
+          <AgreementSummaryCard encargo={encargo} />
+          <PaymentHistoryCard
+            canRecordPayment={canRecordPayment}
+            cancelled={cancelled}
             encargo={encargo}
           />
-        </CardContent>
-      </Card>
-      <EncargoRequirements encargo={encargo} />
-      <EncargoLots encargo={encargo} />
-      <EncargoProductions encargo={encargo} />
-      {encargo.dispositions.length ? (
-        <Card>
-          <CardHeader>
-            <CardTitle>Disposición de productos preparados</CardTitle>
-          </CardHeader>
-          <CardContent className="grid gap-3 text-sm">
-            {encargo.dispositions.map((row) => (
-              <div className="rounded-md border px-3 py-2" key={row.id}>
-                <div className="flex justify-between gap-3">
-                  <p className="font-medium">
-                    {row.itemName} · {row.quantity}
-                  </p>
-                  <p>{dispositionLabel(row.destination)}</p>
-                </div>
+          <EncargoSettlementCard
+            canAuthorizeRefund={canAuthorizeRefund}
+            canExecuteRefund={canExecuteRefund}
+            encargo={encargo}
+            pendingRefund={pendingRefund}
+          />
+          <EncargoCancelCard
+            collectedAmount={encargo.payment.collectedAmount}
+            encargoId={encargo.id}
+            outputs={cancelOutputs(encargo)}
+            prepared={!unprepared}
+            show={
+              canAuthorizeRefund &&
+              !cancelled &&
+              encargo.handover.status !== "completed"
+            }
+          />
+          {canRevise && !cancelled && encargo.handover.status === "pending" ? (
+            <Card>
+              <CardHeader>
+                <CardTitle>Revisar cantidades</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <EncargoReviseForm
+                  encargoId={encargo.id}
+                  expectedRevisionId={encargo.agreement.revisionId}
+                  key={encargo.agreement.revisionId}
+                  lines={encargo.agreement.lines}
+                  preparedOrderItemIds={preparedOrderItemIds(encargo)}
+                />
+              </CardContent>
+            </Card>
+          ) : null}
+        </div>
+        <div className="grid gap-4">
+          {actions}
+          <Card>
+            <CardHeader>
+              <CardTitle>Despacho y entrega al cliente</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <EncargoHandoverPanel
+                canComplete={canCompleteHandover}
+                canDispatch={canDispatch}
+                encargo={encargo}
+              />
+            </CardContent>
+          </Card>
+          <EncargoRequirements encargo={encargo} />
+          <EncargoLots encargo={encargo} />
+          <EncargoProductions encargo={encargo} />
+          {encargo.dispositions.length ? (
+            <Card>
+              <CardHeader>
+                <CardTitle>Disposición de productos preparados</CardTitle>
+              </CardHeader>
+              <CardContent className="grid gap-3 text-sm">
+                {encargo.dispositions.map((row) => (
+                  <div className={ENTRY_CLASS} key={row.id}>
+                    <div className="flex justify-between gap-3">
+                      <p className="font-medium">
+                        {row.itemName} · {row.quantity}
+                      </p>
+                      <p>{dispositionLabel(row.destination)}</p>
+                    </div>
+                    <p className="text-muted-foreground text-xs">
+                      {row.lotLabel ?? "Sin lote"}
+                      {row.expiryDate ? ` · vence ${row.expiryDate}` : ""}
+                      {row.removalId
+                        ? " · movimiento de inventario"
+                        : " · sin salida extra"}
+                    </p>
+                  </div>
+                ))}
                 <p className="text-muted-foreground text-xs">
-                  {row.lotLabel ?? "Sin lote"}
-                  {row.expiryDate ? ` · vence ${row.expiryDate}` : ""}
-                  {row.removalId
-                    ? " · movimiento de inventario"
-                    : " · sin salida extra"}
+                  Los cobros y devoluciones están en el historial financiero.
+                  Esta lista solo registra efectos físicos.
                 </p>
-              </div>
-            ))}
-            <p className="text-muted-foreground text-xs">
-              Los cobros y devoluciones están en el historial financiero. Esta
-              lista solo registra efectos físicos.
-            </p>
-          </CardContent>
-        </Card>
-      ) : null}
-    </div>
+              </CardContent>
+            </Card>
+          ) : null}
+        </div>
+      </div>
+    </Page>
   );
 }

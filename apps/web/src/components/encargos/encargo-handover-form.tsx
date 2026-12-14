@@ -9,7 +9,7 @@ import { toast } from "sonner";
 import { useTRPC } from "@/utils/trpc";
 import { useOperationId } from "@/utils/use-operation-id";
 
-import { formatEventTime } from "./encargo-copy";
+import { ENTRY_CLASS, formatEventTime } from "./encargo-copy";
 
 type HandoverStatus = "pending" | "dispatched" | "completed";
 
@@ -92,7 +92,7 @@ export function EncargoHandoverPanel({
     <div className="grid gap-3 text-sm">
       {encargo.handover.events.length ? (
         encargo.handover.events.map((event) => (
-          <div className="rounded-md border px-3 py-2" key={event.id}>
+          <div className={ENTRY_CLASS} key={event.id}>
             <p className="font-medium">
               {event.kind === "dispatch"
                 ? "Despacho a domicilio"

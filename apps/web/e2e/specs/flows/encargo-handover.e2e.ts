@@ -1,6 +1,12 @@
 import { expect, test } from "@playwright/test";
 
 import { loadCatalog } from "../../fixtures/db-helpers";
+import {
+  inventoryCell,
+  inventoryRow,
+  openInventoryItem,
+} from "../../fixtures/inventory";
+import { clickUntilVisible } from "../../fixtures/sign-in";
 import { authStatePath } from "../../fixtures/test-data";
 
 const OPENING_CASH_LABEL = /Fondo inicial/;
@@ -43,15 +49,18 @@ async function createMappedProduct(
   await page.getByLabel("Nombre", { exact: true }).fill(name);
   await page.getByLabel("Nombre de unidad de compra 1").fill("Unidad");
   await page.getByRole("button", { name: "Crear artículo" }).click();
-  const item = page.getByRole("article", { name });
-  await item.getByRole("button", { name: "Recibir" }).click();
+  const item = inventoryRow(page, name);
+  await openInventoryItem(page, item, "Recibir");
   await page.getByLabel("Cantidad recibida").fill("5");
   await page.getByLabel("Proveedor o referencia").fill("Stock encargo");
   await page.getByRole("button", { name: "Registrar recepción" }).click();
-  await expect(item.getByText("Físico: 5 g", { exact: true })).toBeVisible();
+  await expect(await inventoryCell(item, "Físico")).toHaveText("5 g");
 
   await page.goto("/admin/productos");
-  await page.getByRole("button", { name: "Nuevo Producto" }).click();
+  await clickUntilVisible(
+    page.getByRole("button", { name: "Nuevo producto" }),
+    page.getByRole("dialog")
+  );
   await page.getByLabel("Nombre", { exact: true }).fill(name);
   await page.getByLabel("Precio (USD)").fill("8");
   await page.getByRole("combobox", { name: "Categoria" }).click();
@@ -62,9 +71,13 @@ async function createMappedProduct(
     .click();
   await page.getByRole("button", { name: "Crear producto" }).click();
   const product = page
-    .locator("[data-slot='card']")
+    .getByRole("table", { name: "Productos" })
+    .getByRole("row")
     .filter({ has: page.getByText(name, { exact: true }) });
-  await product.getByRole("button", { name: "Vincular inventario" }).click();
+  await product
+    .getByRole("button", { name: `Más acciones para ${name}` })
+    .click();
+  await page.getByRole("menuitem", { name: "Vincular inventario" }).click();
   await page.getByRole("combobox", { name: "Artículo físico" }).click();
   await page.getByRole("option", { name: `${name} (g)`, exact: true }).click();
   await page.getByLabel("Cantidad del artículo por unidad vendida").fill("1");
@@ -227,7 +240,7 @@ test("home dispatch stays unpaid until caja records collection and a second sess
   });
   const observerPage = await observer.newPage();
   await observerPage.goto("/caja/encargos");
-  await observerPage.locator("a").filter({ hasText: name }).click();
+  await observerPage.getByRole("link", { name }).click();
   await expect(observerPage).toHaveURL(CAJA_ENCARGO_DETAIL_URL);
   await expect(
     observerPage.getByText("Despacho y entrega al cliente")
@@ -299,7 +312,7 @@ test("caja revises a paid pickup and executes the resulting refund", async ({
   });
   const observerPage = await observer.newPage();
   await observerPage.goto("/caja/encargos");
-  await observerPage.locator("a").filter({ hasText: name }).click();
+  await observerPage.getByRole("link", { name }).click();
   await expect(observerPage).toHaveURL(CAJA_ENCARGO_DETAIL_URL);
   await expect(observerPage.getByText("Devolución $8.00")).toBeVisible();
   await waitress.close();

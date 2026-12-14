@@ -1,38 +1,41 @@
 import type { AppRouter } from "@alina/api/routers/index";
-import { Badge } from "@alina/ui/components/badge";
 import { Button } from "@alina/ui/components/button";
 import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardFooter,
-  CardHeader,
-  CardTitle,
-} from "@alina/ui/components/card";
-import {
-  Empty,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyTitle,
-} from "@alina/ui/components/empty";
+  DataList,
+  DataListToolbar,
+  ToneBadge,
+} from "@alina/ui/components/data-list";
+import type {
+  DataListColumn,
+  DataListFilterOption,
+} from "@alina/ui/components/data-list";
+import { Page, PageHeader } from "@alina/ui/components/page";
 import { ResponsiveDialog } from "@alina/ui/components/responsive-dialog";
 import { CardGridSkeleton } from "@alina/ui/components/skeletons/card-grid-skeleton";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  keepPreviousData,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import type { inferRouterOutputs } from "@trpc/server";
-import { useEffect, useState } from "react";
+import { Package } from "lucide-react";
+import type * as React from "react";
+import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 
 import { useTRPC } from "@/utils/trpc";
 
 import { CorrectionForm } from "./correction-form";
 import { CutoverPanel } from "./cutover-panel";
-import { CheckField } from "./fields";
 import { ItemForm } from "./item-form";
+import { centsToMoney, FactList, matchesSearch } from "./list";
 import { ReceiptForm } from "./receipt-form";
 import { RemovalForm } from "./removal-form";
 import { displayQuantity, StockDetailView } from "./stock-detail";
 
 type StockItem = inferRouterOutputs<AppRouter>["inventory"]["list"][number];
+type InventoryFilter = "active" | "low" | "expiring" | "archived";
 type Editor =
   | { kind: "create" }
   | {
@@ -41,15 +44,11 @@ type Editor =
     }
   | null;
 
-function InventoryCutoverSection({ isAdmin }: { isAdmin: boolean }) {
-  if (!isAdmin) {
-    return null;
-  }
-  return <CutoverPanel />;
-}
-
 function editorTitle(editor: Editor): string {
   let title = "Detalle de inventario";
+  if (editor?.kind === "detail") {
+    title = editor.item.name;
+  }
   if (editor?.kind === "create") {
     title = "Nuevo artículo";
   }
@@ -71,7 +70,220 @@ function editorTitle(editor: Editor): string {
   return title;
 }
 
-function InventoryItemCard({
+const quantity = (value: string, unit: string) =>
+  `${displayQuantity(value)} ${unit}`;
+
+const hasUpcomingExpiry = (item: StockItem) =>
+  item.lots.some((lot) => lot.upcomingExpiry);
+
+function matchesFilter(item: StockItem, filter: InventoryFilter) {
+  if (filter === "archived") {
+    return item.archived;
+  }
+  if (item.archived) {
+    return false;
+  }
+  if (filter === "low") {
+    return item.lowStock;
+  }
+  if (filter === "expiring") {
+    return hasUpcomingExpiry(item);
+  }
+  return true;
+}
+
+function valuationLabel(item: StockItem) {
+  if (!item.valuation) {
+    return "—";
+  }
+  return item.valuation.status === "incomplete"
+    ? "Valoración incompleta"
+    : centsToMoney(item.valuation.stockValue ?? "0");
+}
+
+function StockBadges({ item }: { item: StockItem }) {
+  const upcoming = hasUpcomingExpiry(item);
+  if (!(item.archived || item.lowStock || upcoming)) {
+    return <span className="text-muted-foreground">—</span>;
+  }
+  return (
+    <span className="flex flex-wrap justify-end gap-1.5 md:justify-start">
+      {item.archived ? <ToneBadge tone="muted">Archivado</ToneBadge> : null}
+      {item.lowStock ? <ToneBadge tone="warning">Bajo mínimo</ToneBadge> : null}
+      {upcoming ? <ToneBadge tone="warning">Próximo a vencer</ToneBadge> : null}
+    </span>
+  );
+}
+
+function UnavailableSummary({ item }: { item: StockItem }) {
+  const expired = Number(item.expiredQuantity) > 0;
+  const unknown = Number(item.unknownEligibilityQuantity) > 0;
+  if (!(expired || unknown)) {
+    return <span className="text-muted-foreground">—</span>;
+  }
+  return (
+    <span className="flex flex-col text-xs whitespace-nowrap tabular-nums">
+      {expired ? (
+        <span className="text-destructive">
+          Vencido {quantity(item.expiredQuantity, item.canonicalUnit)}
+        </span>
+      ) : null}
+      {unknown ? (
+        <span className="text-muted-foreground">
+          Elegibilidad desconocida{" "}
+          {quantity(item.unknownEligibilityQuantity, item.canonicalUnit)}
+        </span>
+      ) : null}
+    </span>
+  );
+}
+
+function Quantity({
+  emphasis = false,
+  unit,
+  value,
+}: {
+  emphasis?: boolean;
+  unit: string;
+  value: string;
+}) {
+  return (
+    <span
+      className={
+        emphasis
+          ? "font-medium whitespace-nowrap"
+          : "text-muted-foreground whitespace-nowrap"
+      }
+    >
+      {quantity(value, unit)}
+    </span>
+  );
+}
+
+const columnsFor = (isAdmin: boolean): DataListColumn<StockItem>[] => [
+  {
+    key: "name",
+    header: "Artículo",
+    cell: (item) => (
+      <span className="flex flex-col">
+        <span className="font-medium">{item.name}</span>
+        <span className="text-muted-foreground text-xs whitespace-nowrap">
+          Unidad {item.canonicalUnit} · incremento{" "}
+          {displayQuantity(item.increment)}
+        </span>
+      </span>
+    ),
+  },
+  {
+    key: "available",
+    header: "Disponible",
+    align: "right",
+    cell: (item) => (
+      <Quantity
+        emphasis
+        unit={item.canonicalUnit}
+        value={item.availableQuantity}
+      />
+    ),
+  },
+  {
+    key: "physical",
+    header: "Físico",
+    align: "right",
+    cell: (item) => (
+      <Quantity unit={item.canonicalUnit} value={item.physicalQuantity} />
+    ),
+  },
+  {
+    key: "reserved",
+    header: "Reservado",
+    align: "right",
+    hideBelow: "lg",
+    cell: (item) => (
+      <Quantity unit={item.canonicalUnit} value={item.reservedQuantity} />
+    ),
+  },
+  {
+    key: "minimum",
+    header: "Mínimo",
+    align: "right",
+    hideBelow: "lg",
+    cell: (item) => (
+      <Quantity unit={item.canonicalUnit} value={item.lowStockThreshold} />
+    ),
+  },
+  {
+    key: "unavailable",
+    header: "No disponible",
+    hideBelow: "xl",
+    cell: (item) => <UnavailableSummary item={item} />,
+  },
+  ...(isAdmin
+    ? [
+        {
+          key: "value",
+          header: "Valor",
+          align: "right",
+          hideBelow: "xl",
+          cell: (item) => (
+            <span className="whitespace-nowrap">{valuationLabel(item)}</span>
+          ),
+        } satisfies DataListColumn<StockItem>,
+      ]
+    : []),
+  {
+    key: "status",
+    header: "Estado",
+    cell: (item) => <StockBadges item={item} />,
+  },
+];
+
+function StockSummary({
+  item,
+  isAdmin,
+}: {
+  item: StockItem;
+  isAdmin: boolean;
+}) {
+  const unit = item.canonicalUnit;
+  const valuation = isAdmin ? item.valuation : undefined;
+  return (
+    <FactList
+      facts={[
+        { label: "Disponible", value: quantity(item.availableQuantity, unit) },
+        { label: "Físico", value: quantity(item.physicalQuantity, unit) },
+        { label: "Reservado", value: quantity(item.reservedQuantity, unit) },
+        { label: "Vencido", value: quantity(item.expiredQuantity, unit) },
+        {
+          label: "Elegibilidad desconocida",
+          value: quantity(item.unknownEligibilityQuantity, unit),
+        },
+        { label: "Mínimo", value: quantity(item.lowStockThreshold, unit) },
+        { label: "Incremento", value: quantity(item.increment, unit) },
+        {
+          label: "Alerta de vencimiento",
+          value: `${item.expiryAlertDays} días`,
+        },
+        ...(valuation
+          ? [
+              { label: "Valor", value: valuationLabel(item) },
+              ...(valuation.status === "incomplete"
+                ? []
+                : [
+                    {
+                      label: "Costo promedio",
+                      value: `${displayQuantity(valuation.averageCost ?? "0")} centavos USD / ${unit}`,
+                    },
+                  ]),
+            ]
+          : []),
+      ]}
+      label="Existencias"
+    />
+  );
+}
+
+function StockActions({
   item,
   isAdmin,
   canRecordRemoval,
@@ -82,127 +294,47 @@ function InventoryItemCard({
   canRecordRemoval: boolean;
   onOpen: (editor: Editor) => void;
 }) {
+  if (item.archived || !(isAdmin || canRecordRemoval)) {
+    return null;
+  }
   return (
-    <article aria-label={item.name}>
-      <Card className="h-full">
-        <CardHeader>
-          <CardTitle>{item.name}</CardTitle>
-          <CardDescription>
-            Unidad: {item.canonicalUnit} · Incremento:{" "}
-            {displayQuantity(item.increment)}
-          </CardDescription>
-          <div className="flex flex-wrap gap-2">
-            {item.archived ? (
-              <Badge variant="secondary">Archivado</Badge>
-            ) : null}
-            {item.lowStock ? (
-              <Badge variant="destructive">Stock bajo</Badge>
-            ) : null}
-            {item.lots.some((lot) => lot.upcomingExpiry) ? (
-              <Badge variant="secondary">Próximo a vencer</Badge>
-            ) : null}
-          </div>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-3">
-          <div className="flex flex-col gap-1 text-sm">
-            <p>
-              Físico: {displayQuantity(item.physicalQuantity)}{" "}
-              {item.canonicalUnit}
-            </p>
-            <p>
-              Disponible: {displayQuantity(item.availableQuantity)}{" "}
-              {item.canonicalUnit}
-            </p>
-            <p>
-              Reservado: {displayQuantity(item.reservedQuantity)}{" "}
-              {item.canonicalUnit}
-            </p>
-            <p>
-              Vencido: {displayQuantity(item.expiredQuantity)}{" "}
-              {item.canonicalUnit}
-            </p>
-            <p>
-              Elegibilidad desconocida:{" "}
-              {displayQuantity(item.unknownEligibilityQuantity)}{" "}
-              {item.canonicalUnit}
-            </p>
-            <p>
-              Mínimo: {displayQuantity(item.lowStockThreshold)}{" "}
-              {item.canonicalUnit}
-            </p>
-            <p>Alerta de vencimiento: {item.expiryAlertDays} días</p>
-          </div>
-          {isAdmin && item.valuation ? (
-            <div className="text-sm">
-              {item.valuation.status === "incomplete" ? (
-                <p>Valoración incompleta</p>
-              ) : (
-                <>
-                  <p>
-                    Valor: {displayQuantity(item.valuation.stockValue ?? "0")}{" "}
-                    centavos USD
-                  </p>
-                  <p>
-                    Costo promedio:{" "}
-                    {displayQuantity(item.valuation.averageCost ?? "0")}{" "}
-                    centavos USD / {item.canonicalUnit}
-                  </p>
-                </>
-              )}
-            </div>
-          ) : null}
-        </CardContent>
-        <CardFooter className="flex-wrap gap-2">
+    <div className="flex flex-wrap gap-2">
+      {isAdmin ? (
+        <Button onClick={() => onOpen({ kind: "receive", item })}>
+          Recibir
+        </Button>
+      ) : null}
+      {canRecordRemoval ? (
+        <Button
+          onClick={() => onOpen({ kind: "remove", item })}
+          variant={isAdmin ? "outline" : "default"}
+        >
+          Retirar
+        </Button>
+      ) : null}
+      {isAdmin ? (
+        <>
           <Button
-            onClick={() => onOpen({ kind: "detail", item })}
-            size="sm"
+            onClick={() => onOpen({ kind: "correct", item })}
             variant="outline"
           >
-            Ver detalle
+            Corregir inventario
           </Button>
-          {isAdmin && !item.archived ? (
-            <>
-              <Button
-                onClick={() => onOpen({ kind: "receive", item })}
-                size="sm"
-              >
-                Recibir
-              </Button>
-              <Button
-                onClick={() => onOpen({ kind: "correct", item })}
-                size="sm"
-                variant="outline"
-              >
-                Corregir inventario
-              </Button>
-              <Button
-                onClick={() => onOpen({ kind: "edit", item })}
-                size="sm"
-                variant="outline"
-              >
-                Editar
-              </Button>
-              <Button
-                onClick={() => onOpen({ kind: "archive", item })}
-                size="sm"
-                variant="outline"
-              >
-                Archivar
-              </Button>
-            </>
-          ) : null}
-          {canRecordRemoval && !item.archived ? (
-            <Button
-              onClick={() => onOpen({ kind: "remove", item })}
-              size="sm"
-              variant="outline"
-            >
-              Retirar
-            </Button>
-          ) : null}
-        </CardFooter>
-      </Card>
-    </article>
+          <Button
+            onClick={() => onOpen({ kind: "edit", item })}
+            variant="outline"
+          >
+            Editar
+          </Button>
+          <Button
+            onClick={() => onOpen({ kind: "archive", item })}
+            variant="outline"
+          >
+            Archivar
+          </Button>
+        </>
+      ) : null}
+    </div>
   );
 }
 
@@ -293,17 +425,24 @@ function InventoryDetailPanel({
 }
 
 function InventoryEditorBody({
+  canRecordRemoval,
   detail,
   editor,
   isAdmin,
+  liveItem,
   mutations,
   onClose,
+  onOpen,
 }: {
+  canRecordRemoval: boolean;
   detail: InventoryDetailQuery;
   editor: Editor;
   isAdmin: boolean;
+  /** The detail item as the list last refreshed it */
+  liveItem: StockItem | undefined;
   mutations: InventoryMutations;
   onClose: () => void;
+  onOpen: (editor: Editor) => void;
 }) {
   const { pending } = mutations;
   return (
@@ -350,11 +489,20 @@ function InventoryEditorBody({
         />
       ) : null}
       {editor?.kind === "detail" ? (
-        <InventoryDetailPanel
-          detail={detail}
-          isAdmin={isAdmin}
-          mutations={mutations}
-        />
+        <div className="flex flex-col gap-5">
+          <StockSummary isAdmin={isAdmin} item={liveItem ?? editor.item} />
+          <StockActions
+            canRecordRemoval={canRecordRemoval}
+            isAdmin={isAdmin}
+            item={liveItem ?? editor.item}
+            onOpen={onOpen}
+          />
+          <InventoryDetailPanel
+            detail={detail}
+            isAdmin={isAdmin}
+            mutations={mutations}
+          />
+        </div>
       ) : null}
       {editor?.kind === "archive" ? (
         <div className="flex flex-col gap-4">
@@ -401,7 +549,8 @@ export function InventoryPage({
   const items = useQuery(
     trpc.inventory.list.queryOptions(
       { includeArchived },
-      { refetchInterval: 5000 }
+      // Keeps the list and its toolbar up while archived items load
+      { placeholderData: keepPreviousData, refetchInterval: 5000 }
     )
   );
   useEffect(() => {
@@ -436,57 +585,134 @@ export function InventoryPage({
     setError(null);
     setEditor(next);
   };
-  return (
-    <div className="flex flex-col gap-4 p-3 md:p-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-bold">Inventario</h1>
-          <p className="text-muted-foreground text-sm">
-            Artículos físicos compartidos por todas las líneas de negocio.
-          </p>
-        </div>
-        {isAdmin ? (
+  const [filter, setFilter] = useState<InventoryFilter>("active");
+  const [query, setQuery] = useState("");
+  const columns = useMemo(() => columnsFor(isAdmin), [isAdmin]);
+  const searched = useMemo(
+    () => (items.data ?? []).filter((item) => matchesSearch(query, item.name)),
+    [items.data, query]
+  );
+  const rows = searched.filter((item) => matchesFilter(item, filter));
+  const countOf = (value: InventoryFilter) =>
+    searched.filter((item) => matchesFilter(item, value)).length;
+  const filters: DataListFilterOption[] = [
+    { value: "active", label: "Activos", count: countOf("active") },
+    {
+      value: "low",
+      label: "Bajo mínimo",
+      count: countOf("low"),
+      tone: "warning",
+    },
+    {
+      value: "expiring",
+      label: "Por vencer",
+      count: countOf("expiring"),
+      tone: "warning",
+    },
+    {
+      value: "archived",
+      label: "Archivados",
+      // Archived items load only once asked for, so their count waits too
+      count: includeArchived ? countOf("archived") : undefined,
+      tone: "muted",
+    },
+  ];
+  const liveItem =
+    editor && editor.kind !== "create"
+      ? items.data?.find((row) => row.id === editor.item.id)
+      : undefined;
+  const hasSearch = query.trim().length > 0;
+
+  const header = (
+    <PageHeader
+      actions={
+        isAdmin ? (
           <Button
             disabled={items.isPending}
             onClick={() => open({ kind: "create" })}
           >
             Nuevo artículo
           </Button>
-        ) : null}
-      </div>
-      <CheckField
-        checked={includeArchived}
-        label="Mostrar archivados"
-        onChange={setIncludeArchived}
-      />
-      <InventoryCutoverSection isAdmin={isAdmin} />
-      {items.isPending ? <CardGridSkeleton cards={4} /> : null}
-      {items.error ? (
-        <p role="alert">
-          No se pudo cargar el inventario: {items.error.message}
-        </p>
-      ) : null}
-      {items.data?.length === 0 ? (
-        <Empty>
-          <EmptyHeader>
-            <EmptyTitle>Sin artículos</EmptyTitle>
-            <EmptyDescription>
-              Los artículos registrados aparecerán aquí.
-            </EmptyDescription>
-          </EmptyHeader>
-        </Empty>
-      ) : null}
-      <div className="grid gap-3 lg:grid-cols-2 xl:grid-cols-3">
-        {items.data?.map((item) => (
-          <InventoryItemCard
-            canRecordRemoval={canRecordRemoval}
-            isAdmin={isAdmin}
-            item={item}
-            key={item.id}
-            onOpen={open}
+        ) : null
+      }
+      description="Artículos físicos compartidos por todas las líneas de negocio."
+      title="Inventario"
+    />
+  );
+
+  let list: React.ReactNode = null;
+  if (items.isPending) {
+    list = <CardGridSkeleton cards={4} />;
+  } else if (items.error) {
+    list = (
+      <p className="text-destructive p-8 text-center text-sm" role="alert">
+        No se pudo cargar el inventario: {items.error.message}
+      </p>
+    );
+  } else {
+    list = (
+      <DataList
+        aria-label="Artículos de inventario"
+        card={(item) => ({
+          amount: quantity(item.availableQuantity, item.canonicalUnit),
+          badge: <StockBadges item={item} />,
+          meta: "Disponible",
+          subtitle: `Físico ${quantity(item.physicalQuantity, item.canonicalUnit)} · Reservado ${quantity(item.reservedQuantity, item.canonicalUnit)} · Mínimo ${quantity(item.lowStockThreshold, item.canonicalUnit)}`,
+          title: item.name,
+        })}
+        columns={columns}
+        empty={
+          <div className="text-center">
+            <Package
+              aria-hidden="true"
+              className="text-muted-foreground mx-auto mb-3 size-10"
+            />
+            <p className="text-sm font-medium">
+              {hasSearch || filter !== "active"
+                ? "No hay artículos que coincidan con los filtros"
+                : "Sin artículos"}
+            </p>
+            <p className="text-muted-foreground mt-1 text-sm">
+              {hasSearch || filter !== "active"
+                ? "Prueba con otro filtro o nombre."
+                : "Los artículos registrados aparecerán aquí."}
+            </p>
+          </div>
+        }
+        rowAction={{
+          cardLabel: "Ver detalle",
+          label: "Ver",
+          onSelect: (item) => open({ kind: "detail", item }),
+        }}
+        rowKey={(item) => item.id}
+        rows={rows}
+        toolbar={
+          <DataListToolbar
+            filter={filter}
+            filterLabel="Filtrar artículos"
+            filters={filters}
+            onFilterChange={(value) => {
+              setFilter(value as InventoryFilter);
+              if (value === "archived") {
+                setIncludeArchived(true);
+              }
+            }}
+            onSearchChange={setQuery}
+            search={query}
+            searchLabel="Buscar artículo por nombre"
+            searchPlaceholder="Nombre del artículo…"
           />
-        ))}
-      </div>
+        }
+        total={(items.data ?? []).length}
+      />
+    );
+  }
+
+  return (
+    <Page>
+      {header}
+      {list}
+      {isAdmin ? <CutoverPanel /> : null}
       <ResponsiveDialog
         description="Cantidades, configuración e historial del artículo."
         onOpenChange={(visible) => {
@@ -504,14 +730,17 @@ export function InventoryPage({
             </p>
           ) : null}
           <InventoryEditorBody
+            canRecordRemoval={canRecordRemoval}
             detail={detail}
             editor={editor}
             isAdmin={isAdmin}
+            liveItem={liveItem}
             mutations={mutations}
             onClose={() => open(null)}
+            onOpen={open}
           />
         </div>
       </ResponsiveDialog>
-    </div>
+    </Page>
   );
 }

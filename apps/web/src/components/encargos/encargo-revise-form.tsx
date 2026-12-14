@@ -1,7 +1,7 @@
 import { Button } from "@alina/ui/components/button";
 import { Input } from "@alina/ui/components/input";
 import { Label } from "@alina/ui/components/label";
-import { formatPrice } from "@alina/ui/lib/utils";
+import { cn, formatPrice } from "@alina/ui/lib/utils";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
@@ -10,7 +10,7 @@ import { parseCashToCents } from "@/routes/caja/cierre.helpers";
 import { useTRPC } from "@/utils/trpc";
 import { useOperationId } from "@/utils/use-operation-id";
 
-import { money } from "./encargo-copy";
+import { ENTRY_CLASS, money, NATIVE_SELECT_CLASS } from "./encargo-copy";
 
 interface AgreementLine {
   options: { name: string }[];
@@ -265,7 +265,7 @@ export function EncargoReviseForm({
       <div className="grid gap-1.5">
         <Label htmlFor="encargo-add-product">Agregar producto</Label>
         <select
-          className="bg-background h-9 rounded-md border px-3 text-sm"
+          className={NATIVE_SELECT_CLASS}
           id="encargo-add-product"
           onChange={(event) => setAddProductId(event.target.value)}
           value={addProductId}
@@ -291,7 +291,10 @@ export function EncargoReviseForm({
         </Button>
       </div>
       {additions.map((row) => (
-        <div className="flex justify-between text-sm" key={row.key}>
+        <div
+          className="flex items-center justify-between gap-3 text-sm"
+          key={row.key}
+        >
           <p>
             {row.quantity} × {row.productName}
           </p>
@@ -302,7 +305,6 @@ export function EncargoReviseForm({
               );
               setQuoted(null);
             }}
-            size="sm"
             type="button"
             variant="ghost"
           >
@@ -319,7 +321,7 @@ export function EncargoReviseForm({
         {quoteQuery.isPending ? "Cotizando..." : "Cotizar revisión"}
       </Button>
       {quoted ? (
-        <div className="grid gap-2 rounded-md border px-3 py-2 text-sm">
+        <div className="border-border bg-muted/40 grid gap-2 rounded-lg border px-3 py-2 text-sm">
           <p className="font-medium">Antes y después</p>
           {quoted.changes.map((change) => (
             <p
@@ -343,7 +345,7 @@ export function EncargoReviseForm({
           </p>
           {quoted.preparedEffects.map((effect) => (
             <div
-              className="grid gap-2 rounded-md border px-3 py-2"
+              className={cn("bg-card grid gap-2", ENTRY_CLASS)}
               key={effect.orderItemId}
             >
               <p className="font-medium">{effect.productName}</p>
@@ -358,7 +360,7 @@ export function EncargoReviseForm({
                     <div className="grid gap-1.5" key={row.key}>
                       <Label htmlFor={`dest-${row.key}`}>Destino</Label>
                       <select
-                        className="bg-background h-9 rounded-md border px-3 text-sm"
+                        className={NATIVE_SELECT_CLASS}
                         id={`dest-${row.key}`}
                         onChange={(event) => {
                           const destination = event.target.value as Destination;
@@ -398,7 +400,7 @@ export function EncargoReviseForm({
                       />
                       {effect.lots.length > 1 ? (
                         <select
-                          className="bg-background h-9 rounded-md border px-3 text-sm"
+                          className={NATIVE_SELECT_CLASS}
                           onChange={(event) => {
                             const lotId = event.target.value;
                             setAllocations((prev) => ({

@@ -1,9 +1,10 @@
 import type { AppRouter } from "@alina/api/routers/index";
-import { Badge } from "@alina/ui/components/badge";
 import { Button } from "@alina/ui/components/button";
+import { ToneBadge } from "@alina/ui/components/data-list";
 import { FieldGroup } from "@alina/ui/components/field";
 import type { OrderData } from "@alina/ui/components/pos/order-card";
 import { ResponsiveDialog } from "@alina/ui/components/responsive-dialog";
+import type { Tone } from "@alina/ui/lib/tone";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { inferRouterOutputs } from "@trpc/server";
 import { useState } from "react";
@@ -31,6 +32,12 @@ const STATUS_LABELS = {
   released: "Liberado",
   consumed: "Entregado",
   shortage: "Faltante",
+};
+const STATUS_TONES: Record<keyof typeof STATUS_LABELS, Tone> = {
+  active: "info",
+  released: "muted",
+  consumed: "brand",
+  shortage: "destructive",
 };
 const DESTINATIONS = [
   { value: "another_sale", label: "Otro venta" },
@@ -215,7 +222,7 @@ export function OrderReservationsDialog({
             <ul className="flex flex-col gap-4">
               {reservations.data?.map((entry) => (
                 <li
-                  className="flex flex-col gap-2 border-b pb-3"
+                  className="border-border flex flex-col gap-2 border-b pb-3 text-sm last:border-b-0"
                   key={entry.id}
                 >
                   <strong>
@@ -241,18 +248,17 @@ export function OrderReservationsDialog({
                   {entry.expiryDate ? (
                     <span>Vencimiento: {entry.expiryDate}</span>
                   ) : null}
-                  <Badge
-                    variant={
-                      entry.status === "shortage" ? "destructive" : "secondary"
-                    }
+                  <ToneBadge
+                    className="self-start"
+                    tone={STATUS_TONES[entry.status]}
                   >
                     {STATUS_LABELS[entry.status]}
-                  </Badge>
+                  </ToneBadge>
                   {entry.lotId &&
                   (entry.status === "active" || entry.status === "shortage") ? (
                     <Button
+                      className="self-start"
                       onClick={() => setSelected(entry)}
-                      size="sm"
                       variant="outline"
                     >
                       Cambiar lote
