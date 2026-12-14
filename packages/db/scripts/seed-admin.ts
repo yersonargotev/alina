@@ -5,7 +5,8 @@
  *   bun run packages/db/scripts/seed-admin.ts
  *
  * Environment:
- *   Reads DATABASE_URL from apps/web/.env via dotenv.
+ *   Reads TURSO_DATABASE_URL (and TURSO_AUTH_TOKEN) from apps/web/.env via
+ *   dotenv; variables already set in the environment win.
  *
  * This script uses Better Auth's `auth.api.createUser` to ensure
  * passwords are properly hashed. It is idempotent — running twice

@@ -11,7 +11,8 @@
  * their orders via FK cleanup) so password and role are guaranteed fresh.
  *
  * Environment:
- *   Reads DATABASE_URL from apps/web/.env via dotenv.
+ *   Reads TURSO_DATABASE_URL (and TURSO_AUTH_TOKEN) from apps/web/.env via
+ *   dotenv; variables already set in the environment win.
  *
  * WARNING: Destructive. Do NOT run in production — it deletes every order
  * and the rows that depend on it to allow user deletion.

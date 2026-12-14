@@ -158,7 +158,7 @@ try {
   const env = {
     PATH: process.env.PATH ?? "",
     HOME: process.env.HOME ?? "",
-    DATABASE_URL: databaseURL,
+    TURSO_DATABASE_URL: databaseURL,
     ALINA_PROCEDURE_TEST: name,
     BETTER_AUTH_SECRET: "disposable-test-secret-at-least-32-characters",
     BETTER_AUTH_URL: baseURL,

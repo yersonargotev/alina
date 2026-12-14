@@ -5,10 +5,13 @@ import * as schema from "./schema";
 
 // Write transactions open with BEGIN IMMEDIATE and serialize on SQLite's single
 // writer (ADR 0006). A remote libSQL server queues waiting writers itself.
-const createDatabase = (url: string) => {
+const createDatabase = (url: string, authToken?: string) => {
   // On a local file: database a writer from another process waits this long for
   // the lock instead of failing at once with SQLITE_BUSY.
-  const database = drizzle({ connection: { url, timeout: 5000 }, schema });
+  const database = drizzle({
+    connection: { url, authToken, timeout: 5000 },
+    schema,
+  });
   if (!url.startsWith("file:")) {
     return database;
   }
@@ -26,4 +29,4 @@ const createDatabase = (url: string) => {
   return database;
 };
 
-export const db = createDatabase(env.DATABASE_URL);
+export const db = createDatabase(env.TURSO_DATABASE_URL, env.TURSO_AUTH_TOKEN);

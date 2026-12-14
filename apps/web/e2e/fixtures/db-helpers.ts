@@ -2,7 +2,7 @@
  * DB helpers for E2E tests.
  *
  * These helpers run server-side (Node context) from Playwright test hooks.
- * Depends on DATABASE_URL being available via apps/web/.env.
+ * Depends on TURSO_DATABASE_URL being available via apps/web/.env.
  */
 
 import { db } from "@alina/db";

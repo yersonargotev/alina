@@ -18,7 +18,7 @@ const journal: { entries: unknown[] } = JSON.parse(
 );
 
 test("runs on a libSQL file database in a temporary directory", () => {
-  expect(process.env.DATABASE_URL).toMatch(temporaryDatabase);
+  expect(process.env.TURSO_DATABASE_URL).toMatch(temporaryDatabase);
 });
 
 test("applies every generated migration", async () => {

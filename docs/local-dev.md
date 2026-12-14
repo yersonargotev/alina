@@ -45,6 +45,16 @@ cp apps/web/.env.cloud.bak apps/web/.env    # volver a nube
 cp apps/web/.env.example apps/web/.env      # volver a local
 ```
 
+## Producción (Turso Cloud)
+
+La app en Vercel lee `TURSO_DATABASE_URL` (`libsql://…turso.io`) y `TURSO_AUTH_TOKEN` (token de la base de datos); en local el token se deja vacío. Para aplicar migraciones a la nube, pasa ambas variables solo a ese comando (ganan sobre `apps/web/.env`):
+
+```bash
+TURSO_DATABASE_URL=libsql://… TURSO_AUTH_TOKEN=… bun -F @alina/db db:migrate
+```
+
+No corras `seed:users` ni E2E contra la nube: borran pedidos.
+
 ## Apagar
 
 Ctrl+C en la terminal de `turso dev`. Los datos quedan en `local.db`; bórralo (`rm local.db*`) para empezar de cero y repite los pasos 3 y 4.
@@ -58,5 +68,5 @@ Ctrl+C en la terminal de `turso dev`. Los datos quedan en `local.db`; bórralo (
 
 - Las pantallas en vivo (cocina, caja, mesera, admin) se refrescan por sondeo cada ~5 s.
 - Si `bun dev` levanta en otro puerto (3002, 3003…), un servidor viejo sigue ocupando el 3001: mátalo (`lsof -ti:3001 | xargs kill -9`) y reintenta.
-- Si `turso dev` falla con "address already in use", otro proceso ocupa el 8080: usa `--port` y ajusta `DATABASE_URL`.
+- Si `turso dev` falla con "address already in use", otro proceso ocupa el 8080: usa `--port` y ajusta `TURSO_DATABASE_URL`.
 - `seed:users` y `global-setup.ts` borran pedidos: nunca los apuntes a una DB compartida (ver Safety Notes en `AGENTS.md`).
