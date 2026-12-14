@@ -64,7 +64,7 @@ function AdminDashboard() {
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <p className="text-3xl font-bold text-emerald-700 dark:text-emerald-400">
+            <p className="text-success text-3xl font-bold">
               ${formatPrice(summary?.totalSales ?? 0)}
             </p>
           </CardContent>

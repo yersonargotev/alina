@@ -56,18 +56,17 @@ function TableCard({ table, isSelected, onSelect }: TableCardProps) {
       aria-label={getTableAriaLabel(table)}
       aria-pressed={isSelected}
       className={cn(
-        "flex min-h-11 flex-col items-center gap-2 rounded-lg border-2 p-4 transition-all",
-        "focus-visible:ring-ring hover:shadow-md focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none",
-        isFree
-          ? "border-green-500/40 bg-green-500/10 hover:border-green-500/60 dark:bg-green-500/5"
-          : "border-amber-500/40 bg-amber-500/10 hover:border-amber-500/60 dark:bg-amber-500/5",
-        isSelected &&
-          "ring-offset-background ring-2 ring-blue-500 ring-offset-2"
+        "bg-card shadow-surface rounded-surface flex min-h-11 flex-col items-center gap-2 border p-4 transition-[transform,box-shadow,border-color] duration-150 ease-out active:scale-[0.97] motion-reduce:active:scale-100",
+        "focus-visible:ring-ring focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none",
+        isFree ? "border-success-line" : "border-warning-line",
+        isSelected && "ring-offset-background ring-brand ring-2 ring-offset-2"
       )}
       onClick={onSelect}
       type="button"
     >
-      <span className="text-2xl font-bold">{table.number}</span>
+      <span className="font-display text-3xl font-semibold">
+        {table.number}
+      </span>
 
       <span className="text-muted-foreground line-clamp-1 text-xs">
         {table.label ?? `Mesa ${table.number}`}
@@ -84,8 +83,8 @@ function TableCard({ table, isSelected, onSelect }: TableCardProps) {
         className={cn(
           "rounded-full px-2 py-0.5 text-xs font-medium",
           isFree
-            ? "bg-green-500/20 text-green-700 dark:text-green-400"
-            : "bg-amber-500/20 text-amber-700 dark:text-amber-400"
+            ? "bg-success-soft text-success"
+            : "bg-warning-soft text-warning"
         )}
       >
         {getStatusLabel(table.activeOrders)}
@@ -96,8 +95,8 @@ function TableCard({ table, isSelected, onSelect }: TableCardProps) {
 
 /**
  * Displays a grid of restaurant tables with color-coded status.
- * Free tables are green, occupied tables are amber, and the
- * selected table has a blue ring.
+ * Free tables use the success tone, occupied tables the warning tone,
+ * and the selected table has a brand ring.
  */
 export function TableGrid({
   tables,

@@ -50,8 +50,9 @@ describe("CHART_COLORS", () => {
     expect(CHART_COLORS.periodA).not.toBe(CHART_COLORS.periodB);
   });
 
-  it("primary uses CSS variable", () => {
-    expect(CHART_COLORS.primary).toContain("hsl(var(--primary))");
+  it("periods read the design-system chart tokens", () => {
+    expect(CHART_COLORS.periodA).toBe("var(--chart-1)");
+    expect(CHART_COLORS.periodB).toBe("var(--chart-2)");
   });
 });
 

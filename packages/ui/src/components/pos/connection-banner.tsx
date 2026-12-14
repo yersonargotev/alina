@@ -14,7 +14,7 @@ export function ConnectionBanner() {
 
   return (
     <div
-      className="flex items-center justify-center gap-2 border-b border-yellow-500/30 bg-yellow-500/15 px-4 py-1.5 text-xs font-medium text-yellow-700 dark:border-yellow-500/20 dark:text-yellow-400"
+      className="border-warning-line bg-warning-soft text-warning flex items-center justify-center gap-2 border-b px-4 py-1.5 text-xs font-medium"
       role="alert"
     >
       <RefreshCw

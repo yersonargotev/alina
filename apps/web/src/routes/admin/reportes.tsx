@@ -291,7 +291,7 @@ function TopProductosTab({
                     <td className="px-4 py-3 text-right">
                       {formatNumber(item.totalQuantity)}
                     </td>
-                    <td className="px-4 py-3 text-right font-medium text-emerald-700 dark:text-emerald-400">
+                    <td className="text-success px-4 py-3 text-right font-medium">
                       {formatCurrency(item.totalRevenue)}
                     </td>
                   </tr>
@@ -425,25 +425,25 @@ function ComparativasTab({
           label: "Ingresos A",
           value: formatCurrency(data.periodA.totalRevenue),
           sub: `${formatNumber(data.periodA.orderCount)} órdenes`,
-          color: "text-blue-600 dark:text-blue-400",
+          color: "text-chart-1",
         },
         {
           label: "Ingresos B",
           value: formatCurrency(data.periodB.totalRevenue),
           sub: `${formatNumber(data.periodB.orderCount)} órdenes`,
-          color: "text-orange-600 dark:text-orange-400",
+          color: "text-chart-2",
         },
         {
           label: "Ticket Prom. A",
           value: formatCurrency(data.periodA.avgTicket),
           sub: "por orden",
-          color: "text-blue-600 dark:text-blue-400",
+          color: "text-chart-1",
         },
         {
           label: "Ticket Prom. B",
           value: formatCurrency(data.periodB.avgTicket),
           sub: "por orden",
-          color: "text-orange-600 dark:text-orange-400",
+          color: "text-chart-2",
         },
       ]
     : [];
@@ -541,12 +541,12 @@ function ComparativasTab({
                 Comparativa de períodos
               </CardTitle>
               <p className="text-muted-foreground text-xs">
-                <span className="font-medium text-blue-600 dark:text-blue-400">
+                <span className="text-chart-1 font-medium">
                   A: {formatDateLabel(periodAFrom)} —{" "}
                   {formatDateLabel(periodATo)}
                 </span>
                 {" · "}
-                <span className="font-medium text-orange-600 dark:text-orange-400">
+                <span className="text-chart-2 font-medium">
                   B: {formatDateLabel(periodBFrom)} —{" "}
                   {formatDateLabel(periodBTo)}
                 </span>

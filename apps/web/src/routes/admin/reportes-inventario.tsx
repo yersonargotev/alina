@@ -67,9 +67,7 @@ function QuantityCell({
     <td className="px-3 py-2 text-right whitespace-nowrap tabular-nums">
       {formatSignedQuantity(quantity)}
       {status === "incomplete" ? (
-        <span className="ml-1 text-xs text-amber-700 dark:text-amber-400">
-          Incompleto
-        </span>
+        <span className="text-warning ml-1 text-xs">Incompleto</span>
       ) : null}
     </td>
   );

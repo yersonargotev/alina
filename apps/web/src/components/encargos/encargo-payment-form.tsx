@@ -107,7 +107,7 @@ export function EncargoPaymentForm({
   return (
     <div className="grid gap-3">
       {shiftQuery.data?.shift ? null : (
-        <p className="text-sm text-amber-700 dark:text-amber-400">
+        <p className="text-warning text-sm">
           Abra un turno de caja antes de registrar un cobro.
         </p>
       )}

@@ -181,7 +181,7 @@ export function OrderCard({
                   <div className="flex items-center gap-1.5">
                     <span className="font-medium">{item.product.name}</span>
                     {item.fulfillmentMode === "ready_to_serve" && (
-                      <span className="rounded bg-green-500/15 px-1 py-0.5 text-[10px] text-green-700 dark:text-green-400">
+                      <span className="bg-success-soft text-success rounded px-1 py-0.5 text-[10px]">
                         Listo
                       </span>
                     )}
@@ -208,7 +208,7 @@ export function OrderCard({
                   <>
                     {item.deliveryStatus === "delivered" && (
                       <Badge
-                        className="border-purple-500/30 bg-purple-500/15 text-purple-700 dark:text-purple-400"
+                        className="border-brand-line bg-brand-soft text-brand"
                         variant="outline"
                       >
                         Entregado
@@ -244,7 +244,7 @@ export function OrderCard({
                       >
                         <Undo2
                           aria-hidden="true"
-                          className="size-3 text-amber-600"
+                          className="text-warning size-3"
                         />
                       </Button>
                     )}

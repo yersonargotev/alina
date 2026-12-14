@@ -230,7 +230,7 @@ function CajaLayout() {
           </div>
 
           <NotificationBell />
-          <div className="rounded-md bg-emerald-500/10 px-2 py-1 text-emerald-700 md:px-3 dark:text-emerald-400">
+          <div className="bg-success-soft text-success rounded-md px-2 py-1 md:px-3">
             <span className="text-xs font-medium md:text-sm">
               Hoy: ${formatPrice(dailyTotal)}
             </span>

@@ -55,6 +55,10 @@ bun -F web test:e2e:report
 
 Local setup (`turso dev` + `bun -F web dev`), environment variables, tests, Wrangler deploys, cloud migrations, and resetting the local database live in `docs/local-dev.md`. Reach for it when starting the local stack, changing which database `apps/web/.env` points to, running the test suites, or deploying.
 
+## Design system
+
+UI tokens (color, status tones, type, radius, density, motion) and their rules live in `docs/design-system.md`. Read it before styling UI; use tokens, never raw Tailwind palette colors.
+
 ## Agent skills
 
 ### Issue tracker
