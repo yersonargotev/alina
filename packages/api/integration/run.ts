@@ -159,6 +159,9 @@ try {
     PATH: process.env.PATH ?? "",
     HOME: process.env.HOME ?? "",
     TURSO_DATABASE_URL: databaseURL,
+    // The dev server runs the Worker in workerd, which sees only the vars
+    // Wrangler hands it; this hands it the variables set here.
+    CLOUDFLARE_INCLUDE_PROCESS_ENV: "true",
     ALINA_PROCEDURE_TEST: name,
     BETTER_AUTH_SECRET: "disposable-test-secret-at-least-32-characters",
     BETTER_AUTH_URL: baseURL,
