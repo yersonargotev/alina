@@ -1,12 +1,10 @@
 import { db } from "@alina/db";
 import { order, orderItem, product } from "@alina/db/schema";
+import { storeHour } from "@alina/db/store-time";
 import { and, eq, gte, isNull, lt, sql } from "drizzle-orm";
 import { z } from "zod";
 
-import {
-  bogotaHour,
-  bogotaPeriodBounds,
-} from "../../lib/inventory/report-math";
+import { bogotaPeriodBounds } from "../../lib/inventory/report-math";
 import { cajaProcedure } from "../../middleware/rbac";
 
 // ── Shared Zod Schemas ────────────────────────────────────────────────────
@@ -152,7 +150,7 @@ const revenueByStoreHour = (rows: TimedRevenue[]): HourlyRevenue[] => {
   }));
 
   for (const row of rows) {
-    const bucket = buckets[bogotaHour(row.createdAt)];
+    const bucket = buckets[storeHour(row.createdAt)];
     if (bucket) {
       bucket.orderIds.add(row.orderId);
       bucket.totalRevenue += row.revenue;
@@ -166,17 +164,34 @@ const revenueByStoreHour = (rows: TimedRevenue[]): HourlyRevenue[] => {
   }));
 };
 
-const getPeriodSummary = async (
-  dateFrom: string,
-  dateTo: string
-): Promise<ComparativePeriod> => {
+/** A period's paid orders and its best-selling product */
+const periodQueries = (dateFrom: string, dateTo: string) => {
   const conditions = buildPaidOrderConditions(dateFrom, dateTo);
+  return [
+    db.query.order.findMany({
+      where: and(...conditions),
+      with: { items: { where: isNull(orderItem.removedAt) } },
+    }),
+    db
+      .select({
+        productId: orderItem.productId,
+        productName: product.name,
+        totalQuantity: sql<number>`cast(sum(${orderItem.quantity}) as int)`,
+      })
+      .from(orderItem)
+      .innerJoin(order, eq(orderItem.orderId, order.id))
+      .innerJoin(product, eq(orderItem.productId, product.id))
+      .where(and(...conditions, isNull(orderItem.removedAt)))
+      .groupBy(orderItem.productId, product.name)
+      .orderBy(sql`sum(${orderItem.quantity}) desc`)
+      .limit(1),
+  ] as const;
+};
 
-  const paidOrders = await db.query.order.findMany({
-    where: and(...conditions),
-    with: { items: { where: isNull(orderItem.removedAt) } },
-  });
-
+const summarizePeriod = (
+  paidOrders: Awaited<ReturnType<typeof periodQueries>[0]>,
+  topProductRows: Awaited<ReturnType<typeof periodQueries>[1]>
+): ComparativePeriod => {
   let totalRevenue = 0;
   const byPaymentMethod: Record<string, number> = {
     efectivo: 0,
@@ -196,21 +211,6 @@ const getPeriodSummary = async (
         (byPaymentMethod[paymentMethod] ?? 0) + 1;
     }
   }
-
-  // Top product query for this period
-  const topProductRows = await db
-    .select({
-      productId: orderItem.productId,
-      productName: product.name,
-      totalQuantity: sql<number>`cast(sum(${orderItem.quantity}) as int)`,
-    })
-    .from(orderItem)
-    .innerJoin(order, eq(orderItem.orderId, order.id))
-    .innerJoin(product, eq(orderItem.productId, product.id))
-    .where(and(...conditions, isNull(orderItem.removedAt)))
-    .groupBy(orderItem.productId, product.name)
-    .orderBy(sql`sum(${orderItem.quantity}) desc`)
-    .limit(1);
 
   const topProduct = topProductRows[0]?.productName ?? "—";
   const orderCount = paidOrders.length;
@@ -326,10 +326,13 @@ export const reportQueries = {
   getComparativeSummary: cajaProcedure
     .input(comparativeInputSchema)
     .query(async ({ input }): Promise<ComparativeResponse> => {
-      const [periodA, periodB] = await Promise.all([
-        getPeriodSummary(input.periodA.dateFrom, input.periodA.dateTo),
-        getPeriodSummary(input.periodB.dateFrom, input.periodB.dateTo),
+      // One batch, so both periods are compared at the same moment
+      const [ordersA, topA, ordersB, topB] = await db.batch([
+        ...periodQueries(input.periodA.dateFrom, input.periodA.dateTo),
+        ...periodQueries(input.periodB.dateFrom, input.periodB.dateTo),
       ]);
+      const periodA = summarizePeriod(ordersA, topA);
+      const periodB = summarizePeriod(ordersB, topB);
 
       return { periodA, periodB };
     }),

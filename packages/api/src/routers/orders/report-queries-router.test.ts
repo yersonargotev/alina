@@ -67,6 +67,7 @@ const createSelectChain = (): Record<string, unknown> => {
 };
 
 const mockDb = {
+  batch: (queries: unknown[]) => Promise.all(queries),
   query: {
     order: {
       findMany: mock(() => Promise.resolve(mockOrderMany)),

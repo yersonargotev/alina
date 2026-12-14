@@ -2,8 +2,6 @@ import { auth } from "@alina/auth";
 import type { RealtimePublisher } from "@alina/realtime/events";
 import { env } from "cloudflare:workers";
 
-export const REALTIME_PATH = "/realtime";
-
 /** The store has one hub; every session connects to it */
 const storeHub = () => env.REALTIME.getByName("store");
 

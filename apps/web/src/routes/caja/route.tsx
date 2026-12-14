@@ -1,4 +1,4 @@
-import { useRealtimeConnection, useRealtimeTopic } from "@alina/realtime";
+import { useRealtimeTopic } from "@alina/realtime";
 import { Button } from "@alina/ui/components/button";
 import { Label } from "@alina/ui/components/label";
 import {
@@ -36,7 +36,7 @@ import { authClient } from "@/lib/auth-client";
 import { createRoleGuard } from "@/lib/role-guard";
 import { getPrivatePageHead } from "@/lib/seo";
 import { useTRPC } from "@/utils/trpc";
-import { useOrderNotifications } from "@/utils/use-order-notifications";
+import { useLiveSession } from "@/utils/use-live-session";
 
 export const Route = createFileRoute("/caja")({
   head: () => getPrivatePageHead("Caja", "/caja"),
@@ -70,8 +70,7 @@ function handleLogout() {
 
 function CajaLayout() {
   const { session } = Route.useRouteContext();
-  useRealtimeConnection();
-  useOrderNotifications({ role: "caja", userId: session.user.id });
+  useLiveSession({ role: "caja", userId: session.user.id });
   const trpc = useTRPC();
   const queryClient = useQueryClient();
   const [sheetOpen, setSheetOpen] = useState(false);

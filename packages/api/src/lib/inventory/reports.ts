@@ -12,13 +12,19 @@ import {
   productStockMapping,
   recipe,
   stockItem,
+  stockLot,
   stockMovement,
+  stockReservation,
 } from "@alina/db/schema";
+import { businessDate } from "@alina/db/store-time";
 import { and, eq, gte, inArray, lt } from "drizzle-orm";
+import type { SQL } from "drizzle-orm";
+import type { SQLiteColumn } from "drizzle-orm/sqlite-core";
 
-import { businessDate, stockBalances } from "./balance";
+import { projectBalances } from "./balance";
 import { Exact, signedCostString, signedQuantityString } from "./decimal";
 import { aggregateDemand } from "./demand";
+import type { RecipeRevisionDemand } from "./demand";
 import { estimateMaterials } from "./estimate";
 import type { MaterialEstimate } from "./estimate";
 import { loadRevisionDemand } from "./recipes";
@@ -328,38 +334,14 @@ async function itemIdsForProduct(
   return [...ids];
 }
 
-async function loadItems(
-  tx: InventoryReader,
-  ids: string[]
-): Promise<Map<string, typeof stockItem.$inferSelect>> {
-  if (ids.length === 0) {
-    return new Map();
-  }
-  const rows = await tx
-    .select()
-    .from(stockItem)
-    .where(inArray(stockItem.id, ids));
-  return new Map(rows.map((row) => [row.id, row]));
-}
-
-async function theoreticalFromProductions(
-  tx: InventoryReader,
-  start: Date,
-  endExclusive: Date,
+const theoreticalFromProductions = (
+  productions: (typeof production.$inferSelect)[],
+  demands: Map<string, RecipeRevisionDemand>,
   accByItem: Map<string, ItemAccumulator>
-) {
-  const rows = await tx
-    .select()
-    .from(production)
-    .where(
-      and(
-        gte(production.recordedAt, start),
-        lt(production.recordedAt, endExclusive)
-      )
-    );
-  for (const row of rows) {
-    const loaded = await loadRevisionDemand(tx, row.recipeRevisionId);
-    if (!loaded) {
+) => {
+  for (const row of productions) {
+    const revisionDemand = demands.get(row.recipeRevisionId);
+    if (!revisionDemand) {
       continue;
     }
     const demand = aggregateDemand(
@@ -370,7 +352,7 @@ async function theoreticalFromProductions(
           modifierIds: row.modifierIds,
         },
       ],
-      new Map([[row.productId, loaded.demand]])
+      new Map([[row.productId, revisionDemand]])
     );
     for (const line of demand) {
       const acc = accByItem.get(line.itemId);
@@ -379,7 +361,7 @@ async function theoreticalFromProductions(
       }
     }
   }
-}
+};
 
 function theoreticalFromDirectSales(
   saleRows: {
@@ -409,81 +391,33 @@ function agreedAmountForSale(
   return new Exact(unitPrice).mul(productQty).toDecimalPlaces(0).toString();
 }
 
-async function buildHistoricalMargins(
-  tx: InventoryReader,
+const buildHistoricalMargins = (
   sales: MovementRow[],
-  items: Map<string, typeof stockItem.$inferSelect>
-): Promise<HistoricalMarginLine[]> {
-  const orderItemIds = [
-    ...new Set(
-      sales
-        .map((row) => row.orderItemId)
-        .filter((id): id is string => Boolean(id))
+  items: Map<string, typeof stockItem.$inferSelect>,
+  snapshot: ReportSnapshot
+): HistoricalMarginLine[] => {
+  const lookup: MarginLookup = {
+    agreementByOrderItem: new Map(
+      snapshot.agreementLines.map((row) => [row.orderItemId, row])
     ),
-  ];
-  const lines = orderItemIds.length
-    ? await tx
-        .select()
-        .from(orderItem)
-        .where(inArray(orderItem.id, orderItemIds))
-    : [];
-  const orders = lines.length
-    ? await tx
-        .select()
-        .from(order)
-        .where(
-          inArray(
-            order.id,
-            lines.map((row) => row.orderId)
-          )
-        )
-    : [];
-  const encargos = orders.length
-    ? await tx
-        .select()
-        .from(encargo)
-        .where(
-          inArray(
-            encargo.orderId,
-            orders.map((row) => row.id)
-          )
-        )
-    : [];
-  const agreementLines = encargos.length
-    ? await tx
-        .select()
-        .from(encargoAgreementLine)
-        .where(
-          inArray(
-            encargoAgreementLine.revisionId,
-            encargos.map((row) => row.currentRevisionId)
-          )
-        )
-    : [];
-  const mappings = await tx.select().from(productStockMapping);
-  const lineById = new Map(lines.map((row) => [row.id, row]));
-  const orderById = new Map(orders.map((row) => [row.id, row]));
-  const encargoByOrderId = new Map(encargos.map((row) => [row.orderId, row]));
-  const agreementByOrderItem = new Map(
-    agreementLines.map((row) => [row.orderItemId, row])
-  );
-  const mappingByProduct = new Map(mappings.map((row) => [row.productId, row]));
-  const result = sales.map((sale) =>
-    historicalMarginLine(sale, {
-      agreementByOrderItem,
-      encargoByOrderId,
-      items,
-      lineById,
-      mappingByProduct,
-      orderById,
-    })
-  );
-  return result.toSorted(
-    (left, right) =>
-      left.fulfillmentOccurredAt.getTime() -
-      right.fulfillmentOccurredAt.getTime()
-  );
-}
+    encargoByOrderId: new Map(
+      snapshot.encargos.map((row) => [row.orderId, row])
+    ),
+    items,
+    lineById: new Map(snapshot.soldLines.map((row) => [row.id, row])),
+    mappingByProduct: new Map(
+      snapshot.mappings.map((row) => [row.productId, row])
+    ),
+    orderById: new Map(snapshot.orders.map((row) => [row.id, row])),
+  };
+  return sales
+    .map((sale) => historicalMarginLine(sale, lookup))
+    .toSorted(
+      (left, right) =>
+        left.fulfillmentOccurredAt.getTime() -
+        right.fulfillmentOccurredAt.getTime()
+    );
+};
 
 interface MarginLookup {
   agreementByOrderItem: Map<string, typeof encargoAgreementLine.$inferSelect>;
@@ -558,135 +492,103 @@ function absPostedCost(value: string | null): string | null {
   return new Exact(value).abs().toFixed(10);
 }
 
-async function buildCurrentEstimates(
-  tx: InventoryReader,
-  sales: MovementRow[],
+const currentEstimate = (
+  target: typeof product.$inferSelect,
+  soldQuantity: number,
+  revisionDemand: RecipeRevisionDemand,
+  snapshot: ReportSnapshot,
+  items: Map<string, typeof stockItem.$inferSelect>,
   asOf: string
-): Promise<CurrentEstimateRow[]> {
-  const orderItemIds = [
-    ...new Set(
-      sales
-        .map((row) => row.orderItemId)
-        .filter((id): id is string => Boolean(id))
+): MaterialEstimate => {
+  const demand = aggregateDemand(
+    [{ productId: target.id, quantity: soldQuantity, modifierIds: [] }],
+    new Map([[target.id, revisionDemand]])
+  );
+  const componentItems = demand.flatMap((row) => {
+    const item = items.get(row.itemId);
+    return item ? [item] : [];
+  });
+  const balances = projectBalances(
+    componentItems,
+    snapshot.lots,
+    snapshot.reservations,
+    asOf,
+    true
+  );
+  return estimateMaterials(
+    demand,
+    new Map(
+      balances.map((balance) => [
+        balance.id,
+        {
+          averageCost: balance.valuation?.averageCost ?? null,
+          status: balance.valuation?.status ?? "incomplete",
+        },
+      ])
     ),
-  ];
-  if (orderItemIds.length === 0) {
-    return [];
-  }
-  const lines = await tx
-    .select()
-    .from(orderItem)
-    .where(inArray(orderItem.id, orderItemIds));
+    String(target.price * soldQuantity)
+  );
+};
+
+const buildCurrentEstimates = (
+  snapshot: ReportSnapshot,
+  demands: Map<string, RecipeRevisionDemand>,
+  items: Map<string, typeof stockItem.$inferSelect>,
+  asOf: string
+): CurrentEstimateRow[] => {
   const soldByProduct = new Map<string, number>();
-  for (const line of lines) {
+  for (const line of snapshot.soldLines) {
     soldByProduct.set(
       line.productId,
       (soldByProduct.get(line.productId) ?? 0) + line.quantity
     );
   }
-  const productIds = [...soldByProduct.keys()];
-  const products = await tx
-    .select()
-    .from(product)
-    .where(inArray(product.id, productIds));
-  const productById = new Map(products.map((row) => [row.id, row]));
+  const productById = new Map(snapshot.products.map((row) => [row.id, row]));
+  const recipeByProduct = new Map(
+    snapshot.recipes.map((row) => [row.productId, row])
+  );
   const estimates: CurrentEstimateRow[] = [];
   for (const [productId, soldQuantity] of soldByProduct) {
     const target = productById.get(productId);
     if (!target) {
       continue;
     }
-    const [pointer] = await tx
-      .select()
-      .from(recipe)
-      .where(eq(recipe.productId, productId));
-    if (!pointer) {
-      estimates.push({
-        currentCatalogPrice: target.price,
-        currentSellingAmount: target.price * soldQuantity,
-        disclaimer: CURRENT_ESTIMATE_DISCLAIMER,
-        estimate: null,
-        productId,
-        productName: target.name,
-        purpose: "estimacion_actual_receta",
-        recipeRevisionId: null,
-        soldQuantity,
-      });
+    const pointer = recipeByProduct.get(productId);
+    const revisionDemand = pointer
+      ? demands.get(pointer.currentRevisionId)
+      : undefined;
+    if (pointer && !revisionDemand) {
       continue;
     }
-    const loaded = await loadRevisionDemand(tx, pointer.currentRevisionId);
-    if (!loaded) {
-      continue;
-    }
-    const demand = aggregateDemand(
-      [{ productId, quantity: soldQuantity, modifierIds: [] }],
-      new Map([[productId, loaded.demand]])
-    );
-    const componentItems = await loadItems(
-      tx,
-      demand.map((row) => row.itemId)
-    );
-    const balances = await stockBalances(
-      tx,
-      [...componentItems.values()],
-      asOf,
-      true
-    );
-    const estimate = estimateMaterials(
-      demand,
-      new Map(
-        balances.map((balance) => [
-          balance.id,
-          {
-            averageCost: balance.valuation?.averageCost ?? null,
-            status: balance.valuation?.status ?? "incomplete",
-          },
-        ])
-      ),
-      String(target.price * soldQuantity)
-    );
     estimates.push({
       currentCatalogPrice: target.price,
       currentSellingAmount: target.price * soldQuantity,
       disclaimer: CURRENT_ESTIMATE_DISCLAIMER,
-      estimate,
+      estimate: revisionDemand
+        ? currentEstimate(
+            target,
+            soldQuantity,
+            revisionDemand,
+            snapshot,
+            items,
+            asOf
+          )
+        : null,
       productId,
       productName: target.name,
       purpose: "estimacion_actual_receta",
-      recipeRevisionId: pointer.currentRevisionId,
+      recipeRevisionId: pointer?.currentRevisionId ?? null,
       soldQuantity,
     });
   }
   return estimates.toSorted((left, right) =>
     left.productName.localeCompare(right.productName)
   );
-}
+};
 
-async function buildMonetaryEvents(
-  tx: InventoryReader,
-  start: Date,
-  endExclusive: Date
-): Promise<MonetaryEventRow[]> {
-  const payments = await tx
-    .select()
-    .from(encargoPayment)
-    .where(
-      and(
-        gte(encargoPayment.occurredAt, start),
-        lt(encargoPayment.occurredAt, endExclusive)
-      )
-    );
-  const authorizations = await tx
-    .select()
-    .from(encargoRefundAuthorization)
-    .where(
-      and(
-        gte(encargoRefundAuthorization.authorizedAt, start),
-        lt(encargoRefundAuthorization.authorizedAt, endExclusive)
-      )
-    );
+const buildMonetaryEvents = (snapshot: ReportSnapshot): MonetaryEventRow[] => {
   const events: MonetaryEventRow[] = [];
-  for (const row of payments) {
+  for (const row of snapshot.payments) {
     events.push({
       amount: row.amount,
       cashShiftId: row.cashShiftId,
@@ -699,7 +601,7 @@ async function buildMonetaryEvents(
       referenceId: row.authorizationId,
     });
   }
-  for (const row of authorizations) {
+  for (const row of snapshot.authorizations) {
     if (row.retainedAmount <= 0) {
       continue;
     }
@@ -718,23 +620,12 @@ async function buildMonetaryEvents(
   return events.toSorted(
     (left, right) => left.occurredAt.getTime() - right.occurredAt.getTime()
   );
-}
+};
 
-async function buildFulfillmentEvents(
-  tx: InventoryReader,
-  start: Date,
-  endExclusive: Date
-): Promise<FulfillmentEventRow[]> {
-  const rows = await tx
-    .select()
-    .from(encargoHandoverEvent)
-    .where(
-      and(
-        gte(encargoHandoverEvent.occurredAt, start),
-        lt(encargoHandoverEvent.occurredAt, endExclusive)
-      )
-    );
-  return rows
+const buildFulfillmentEvents = (
+  snapshot: ReportSnapshot
+): FulfillmentEventRow[] =>
+  snapshot.handovers
     .map((row) => ({
       encargoId: row.encargoId,
       id: row.id,
@@ -746,7 +637,6 @@ async function buildFulfillmentEvents(
     .toSorted(
       (left, right) => left.occurredAt.getTime() - right.occurredAt.getTime()
     );
-}
 
 function usageWasTouched(row: UsageRow): boolean {
   return (
@@ -812,6 +702,159 @@ function emptyReport(
   };
 }
 
+// The period's report data, read in one batch so usage, margins, estimates and
+// cash events all describe the same moment (ADR 0006: read-only snapshots use
+// db.batch). Sets that depend on the period's sales are subqueries of the same
+// statements rather than follow-up reads.
+const readReportSnapshot = async (
+  movementFilter: SQL | undefined,
+  start: Date,
+  endExclusive: Date
+) => {
+  const periodSaleLineIds = () =>
+    db
+      .select({ id: stockMovement.orderItemId })
+      .from(stockMovement)
+      .where(
+        and(
+          movementFilter,
+          eq(stockMovement.reason, "sale"),
+          gte(stockMovement.effectiveAt, start)
+        )
+      );
+  const soldLineColumn = <T extends SQLiteColumn>(column: T) =>
+    db
+      .select({ value: column })
+      .from(orderItem)
+      .where(inArray(orderItem.id, periodSaleLineIds()));
+  const [
+    movements,
+    items,
+    productions,
+    soldLines,
+    orders,
+    encargos,
+    agreementLines,
+    mappings,
+    products,
+    recipes,
+    lots,
+    reservations,
+    payments,
+    authorizations,
+    handovers,
+  ] = await db.batch([
+    db.select().from(stockMovement).where(movementFilter),
+    db.select().from(stockItem),
+    db
+      .select()
+      .from(production)
+      .where(
+        and(
+          gte(production.recordedAt, start),
+          lt(production.recordedAt, endExclusive)
+        )
+      ),
+    db
+      .select()
+      .from(orderItem)
+      .where(inArray(orderItem.id, periodSaleLineIds())),
+    db
+      .select()
+      .from(order)
+      .where(inArray(order.id, soldLineColumn(orderItem.orderId))),
+    db
+      .select()
+      .from(encargo)
+      .where(inArray(encargo.orderId, soldLineColumn(orderItem.orderId))),
+    db
+      .select()
+      .from(encargoAgreementLine)
+      .where(
+        inArray(
+          encargoAgreementLine.revisionId,
+          db
+            .select({ id: encargo.currentRevisionId })
+            .from(encargo)
+            .where(inArray(encargo.orderId, soldLineColumn(orderItem.orderId)))
+        )
+      ),
+    db.select().from(productStockMapping),
+    db
+      .select()
+      .from(product)
+      .where(inArray(product.id, soldLineColumn(orderItem.productId))),
+    db
+      .select()
+      .from(recipe)
+      .where(inArray(recipe.productId, soldLineColumn(orderItem.productId))),
+    db.select().from(stockLot),
+    db
+      .select()
+      .from(stockReservation)
+      .where(eq(stockReservation.status, "active")),
+    db
+      .select()
+      .from(encargoPayment)
+      .where(
+        and(
+          gte(encargoPayment.occurredAt, start),
+          lt(encargoPayment.occurredAt, endExclusive)
+        )
+      ),
+    db
+      .select()
+      .from(encargoRefundAuthorization)
+      .where(
+        and(
+          gte(encargoRefundAuthorization.authorizedAt, start),
+          lt(encargoRefundAuthorization.authorizedAt, endExclusive)
+        )
+      ),
+    db
+      .select()
+      .from(encargoHandoverEvent)
+      .where(
+        and(
+          gte(encargoHandoverEvent.occurredAt, start),
+          lt(encargoHandoverEvent.occurredAt, endExclusive)
+        )
+      ),
+  ]);
+  return {
+    agreementLines,
+    authorizations,
+    encargos,
+    handovers,
+    items,
+    lots,
+    mappings,
+    movements,
+    orders,
+    payments,
+    productions,
+    products,
+    recipes,
+    reservations,
+    soldLines,
+  };
+};
+
+type ReportSnapshot = Awaited<ReturnType<typeof readReportSnapshot>>;
+
+// Recipe revisions never change once written, so reading them after the
+// snapshot cannot disagree with it.
+const loadRevisionDemands = async (revisionIds: Iterable<string>) => {
+  const demands = new Map<string, RecipeRevisionDemand>();
+  for (const revisionId of new Set(revisionIds)) {
+    const loaded = await loadRevisionDemand(db, revisionId);
+    if (loaded) {
+      demands.set(revisionId, loaded.demand);
+    }
+  }
+  return demands;
+};
+
 export async function inventoryReport(
   input: InventoryReportInput
 ): Promise<InventoryReport> {
@@ -820,56 +863,51 @@ export async function inventoryReport(
     parsed.dateFrom,
     parsed.dateTo
   );
+  // A product filter covers the items its current mapping and recipe use
   const productItemIds = parsed.productId
     ? await itemIdsForProduct(db, parsed.productId)
     : null;
   if (productItemIds && productItemIds.length === 0) {
     return emptyReport(parsed, businessDate());
   }
-  const movementFilters = [lt(stockMovement.effectiveAt, endExclusive)];
-  if (parsed.itemId) {
-    movementFilters.push(eq(stockMovement.itemId, parsed.itemId));
-  }
-  if (productItemIds) {
-    movementFilters.push(inArray(stockMovement.itemId, productItemIds));
-  }
-  const movements = await db
-    .select()
-    .from(stockMovement)
-    .where(and(...movementFilters));
-  const itemIds = [...new Set(movements.map((row) => row.itemId))];
-  const items = await loadItems(db, itemIds);
-  const accByItem = accumulateMovements(movements, items, start, endExclusive);
-  const periodSales = movements.filter(
+  const snapshot = await readReportSnapshot(
+    and(
+      lt(stockMovement.effectiveAt, endExclusive),
+      parsed.itemId ? eq(stockMovement.itemId, parsed.itemId) : undefined,
+      productItemIds ? inArray(stockMovement.itemId, productItemIds) : undefined
+    ),
+    start,
+    endExclusive
+  );
+  const asOf = businessDate();
+  const items = new Map(snapshot.items.map((row) => [row.id, row]));
+  const movedItemIds = new Set(snapshot.movements.map((row) => row.itemId));
+  const accByItem = accumulateMovements(
+    snapshot.movements,
+    new Map([...items].filter(([id]) => movedItemIds.has(id))),
+    start,
+    endExclusive
+  );
+  const periodSales = snapshot.movements.filter(
     (row) =>
       row.reason === "sale" &&
       row.effectiveAt >= start &&
       row.effectiveAt < endExclusive
   );
-  await theoreticalFromProductions(db, start, endExclusive, accByItem);
+  const demands = await loadRevisionDemands([
+    ...snapshot.productions.map((row) => row.recipeRevisionId),
+    ...snapshot.recipes.map((row) => row.currentRevisionId),
+  ]);
+  theoreticalFromProductions(snapshot.productions, demands, accByItem);
   theoreticalFromDirectSales(periodSales, accByItem);
-  const usage = finishUsageRows(accByItem);
-  const historicalMargins = await buildHistoricalMargins(
-    db,
-    periodSales,
-    items
-  );
-  const asOf = businessDate();
-  const currentEstimates = await buildCurrentEstimates(db, periodSales, asOf);
-  const monetaryEvents = await buildMonetaryEvents(db, start, endExclusive);
-  const fulfillmentEvents = await buildFulfillmentEvents(
-    db,
-    start,
-    endExclusive
-  );
   return {
     asOf,
-    currentEstimates,
+    currentEstimates: buildCurrentEstimates(snapshot, demands, items, asOf),
     disclaimer: REPORT_DISCLAIMER,
-    fulfillmentEvents,
-    historicalMargins,
-    monetaryEvents,
+    fulfillmentEvents: buildFulfillmentEvents(snapshot),
+    historicalMargins: buildHistoricalMargins(periodSales, items, snapshot),
+    monetaryEvents: buildMonetaryEvents(snapshot),
     period: { dateFrom: parsed.dateFrom, dateTo: parsed.dateTo },
-    usage,
+    usage: finishUsageRows(accByItem),
   };
 }

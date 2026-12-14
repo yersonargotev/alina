@@ -7,10 +7,10 @@ import {
   stockLot,
 } from "@alina/db/schema";
 import type { EncargoPreparedEffect } from "@alina/db/schema";
+import { businessDate } from "@alina/db/store-time";
 import { TRPCError } from "@trpc/server";
 import { eq } from "drizzle-orm";
 
-import { businessDate } from "./balance";
 import { Exact, quantityString } from "./decimal";
 import { lotEligibility } from "./eligibility";
 import type { EncargoSnapshot } from "./encargos";

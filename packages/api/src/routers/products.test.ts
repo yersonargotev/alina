@@ -37,6 +37,7 @@ const mockSelect = () => ({
 });
 
 const mockDb = {
+  batch: (queries: unknown[]) => Promise.all(queries),
   select: mockSelect,
   query: {
     product: {

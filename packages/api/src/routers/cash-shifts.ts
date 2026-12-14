@@ -28,8 +28,8 @@ const closeShiftInput = z.object({
  */
 type ShiftReader = Pick<typeof db, "query">;
 
-async function paidOrdersSince(reader: ShiftReader, since: Date) {
-  return await reader.query.order.findMany({
+const paidOrdersSince = (reader: ShiftReader, since: Date) =>
+  reader.query.order.findMany({
     where: and(
       eq(order.status, "paid"),
       eq(order.kind, "table"),
@@ -40,26 +40,11 @@ async function paidOrdersSince(reader: ShiftReader, since: Date) {
     ),
     with: { items: true },
   });
-}
 
-async function encargoPaymentsForShift(reader: ShiftReader, shiftId: string) {
-  return await reader.query.encargoPayment.findMany({
+const encargoPaymentsForShift = (reader: ShiftReader, shiftId: string) =>
+  reader.query.encargoPayment.findMany({
     where: eq(encargoPayment.cashShiftId, shiftId),
   });
-}
-
-async function shiftSummary(
-  reader: ShiftReader,
-  shift: {
-    id: string;
-    openedAt: Date;
-    openingCash: number;
-  }
-) {
-  const paidOrders = await paidOrdersSince(reader, shift.openedAt);
-  const encargoEvents = await encargoPaymentsForShift(reader, shift.id);
-  return summarizeShiftPayments(paidOrders, shift.openingCash, encargoEvents);
-}
 
 export const cashShiftsRouter = router({
   /** Open a new shift. Only one shift may be open at a time. */
@@ -113,7 +98,16 @@ export const cashShiftsRouter = router({
       return null;
     }
 
-    const summary = await shiftSummary(db, shift);
+    // One batch, so table orders and encargo payments agree
+    const [paidOrders, encargoEvents] = await db.batch([
+      paidOrdersSince(db, shift.openedAt),
+      encargoPaymentsForShift(db, shift.id),
+    ]);
+    const summary = summarizeShiftPayments(
+      paidOrders,
+      shift.openingCash,
+      encargoEvents
+    );
 
     return { shift, summary };
   }),
@@ -137,7 +131,11 @@ export const cashShiftsRouter = router({
             });
           }
 
-          const summary = await shiftSummary(tx, shift);
+          const summary = summarizeShiftPayments(
+            await paidOrdersSince(tx, shift.openedAt),
+            shift.openingCash,
+            await encargoPaymentsForShift(tx, shift.id)
+          );
           const { difference, kind } = describeDifference(
             input.closingCash,
             summary.expectedCash

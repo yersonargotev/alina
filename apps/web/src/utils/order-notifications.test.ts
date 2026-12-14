@@ -1,5 +1,12 @@
 import { describe, expect, it } from "bun:test";
 
+import type {
+  NotificationEvent,
+  OrderStatus,
+  UserRole,
+} from "@alina/db/schema/enums";
+import type { OrderEvent } from "@alina/realtime/events";
+
 import { planOrderNotification } from "./order-notifications";
 import type {
   NotificationConfigRow,
@@ -10,7 +17,10 @@ const MESERA = "mesera-1";
 const OTHER_MESERA = "mesera-2";
 
 /** A role's config with toast and sound on for every listed event */
-const allOn = (role: string, ...events: string[]): NotificationConfigRow[] =>
+const allOn = (
+  role: UserRole,
+  ...events: NotificationEvent[]
+): NotificationConfigRow[] =>
   events.map((event) => ({ role, event, ephemeral: true, sound: true }));
 
 describe("planOrderNotification", () => {
@@ -48,16 +58,19 @@ describe("planOrderNotification", () => {
   });
 });
 
-const statusChange = (from: string, to: string, waitressId = MESERA) =>
-  ({
-    type: "order.status_changed",
-    orderId: "o-1",
-    from,
-    to,
-    waitressId,
-  }) as Parameters<typeof planOrderNotification>[0];
+const statusChange = (
+  from: OrderStatus,
+  to: OrderStatus,
+  waitressId = MESERA
+): OrderEvent => ({
+  type: "order.status_changed",
+  orderId: "o-1",
+  from,
+  to,
+  waitressId,
+});
 
-const STATUS_EVENTS = [
+const STATUS_EVENTS: NotificationEvent[] = [
   "order_cancelled",
   "order_in_progress",
   "order_ready",
@@ -69,7 +82,12 @@ describe("planOrderNotification for status changes", () => {
   const mesera = { role: "mesera", userId: MESERA } as const;
   const meseraConfig = allOn("mesera", ...STATUS_EVENTS);
 
-  const notifiedTransitions: [string, string, string, NotificationSound][] = [
+  const notifiedTransitions: [
+    OrderStatus,
+    OrderStatus,
+    string,
+    NotificationSound,
+  ][] = [
     [
       "pending",
       "in_progress",
@@ -94,16 +112,21 @@ describe("planOrderNotification for status changes", () => {
     }
   );
 
-  it.each([
+  const quietTransitions: [OrderStatus, OrderStatus][] = [
     ["ready", "pending"],
     ["in_progress", "partially_ready"],
     ["delivered", "partially_delivered"],
     ["partially_ready", "in_progress"],
-  ])("stays quiet when an order goes from %s to %s", (from, to) => {
-    expect(
-      planOrderNotification(statusChange(from, to), mesera, meseraConfig)
-    ).toBeUndefined();
-  });
+  ];
+
+  it.each(quietTransitions)(
+    "stays quiet when an order goes from %s to %s",
+    (from, to) => {
+      expect(
+        planOrderNotification(statusChange(from, to), mesera, meseraConfig)
+      ).toBeUndefined();
+    }
+  );
 
   it("does not tell a mesera about another mesera's order", () => {
     expect(
@@ -144,7 +167,10 @@ const created = {
 const kitchen = { role: "cocina", userId: "cocina-1" } as const;
 
 /** The kitchen's order_created row with the given toast and sound flags */
-const configWith = (ephemeral: boolean, sound: boolean) => [
+const configWith = (
+  ephemeral: boolean,
+  sound: boolean
+): NotificationConfigRow[] => [
   { role: "cocina", event: "order_created", ephemeral, sound },
 ];
 

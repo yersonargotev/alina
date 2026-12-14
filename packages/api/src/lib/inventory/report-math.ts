@@ -1,3 +1,4 @@
+import { addDays, storeDayStart } from "@alina/db/store-time";
 import { z } from "zod";
 
 import { Exact, signedCostString, signedQuantityString } from "./decimal";
@@ -21,8 +22,6 @@ export type MovementBucketName =
   (typeof MOVEMENT_BUCKETS)[keyof typeof MOVEMENT_BUCKETS];
 
 const MAX_REPORT_DAYS = 90;
-const BOGOTA_OFFSET = "-05:00";
-const BOGOTA_OFFSET_MS = -5 * 3_600_000;
 
 export function classifyMovementReason(
   reason: string
@@ -33,16 +32,12 @@ export function classifyMovementReason(
   return null;
 }
 
+/** The instants an inclusive range of business dates starts and ends */
 export function bogotaPeriodBounds(dateFrom: string, dateTo: string) {
-  const start = new Date(`${dateFrom}T00:00:00${BOGOTA_OFFSET}`);
-  const endExclusive = new Date(`${dateTo}T00:00:00${BOGOTA_OFFSET}`);
-  endExclusive.setTime(endExclusive.getTime() + 86_400_000);
-  return { start, endExclusive };
-}
-
-// Bogota has no DST, so the store's clock is UTC shifted by a fixed offset.
-export function bogotaHour(instant: Date): number {
-  return new Date(instant.getTime() + BOGOTA_OFFSET_MS).getUTCHours();
+  return {
+    start: storeDayStart(dateFrom),
+    endExclusive: storeDayStart(addDays(dateTo, 1)),
+  };
 }
 
 export const inventoryReportInput = z
@@ -53,8 +48,8 @@ export const inventoryReportInput = z
     productId: z.string().uuid().optional(),
   })
   .superRefine((data, ctx) => {
-    const from = new Date(`${data.dateFrom}T00:00:00${BOGOTA_OFFSET}`);
-    const to = new Date(`${data.dateTo}T00:00:00${BOGOTA_OFFSET}`);
+    const from = storeDayStart(data.dateFrom);
+    const to = storeDayStart(data.dateTo);
     if (from > to) {
       ctx.addIssue({
         code: "custom",

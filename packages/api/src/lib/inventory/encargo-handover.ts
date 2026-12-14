@@ -166,13 +166,7 @@ async function markCurrentLinesDelivered(
     .update(order)
     .set({ status: derivedStatus, updatedAt: new Date() })
     .where(eq(order.id, orderId));
-  realtime.order({
-    type: "order.status_changed",
-    orderId,
-    from: locked.status,
-    to: derivedStatus,
-    waitressId: locked.waitressId,
-  });
+  realtime.orderStatusChanged(orderId, locked, derivedStatus);
 }
 
 async function insertHandoverEvent(

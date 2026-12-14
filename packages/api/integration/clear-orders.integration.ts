@@ -1,5 +1,9 @@
 import { beforeAll, expect, test } from "bun:test";
 
+import type { UserRole } from "@alina/db/schema/enums";
+
+import { required, testSession } from "./sessions";
+
 if (!process.env.ALINA_PROCEDURE_TEST?.startsWith("alina-procedure-")) {
   throw new Error("Run this suite through integration/run.ts");
 }
@@ -19,40 +23,13 @@ const {
 const { count, eq, isNotNull } = await import("drizzle-orm");
 const { appRouter } = await import("../src/routers");
 
-function required<T>(value: T | null | undefined): T {
-  if (value === null || value === undefined) {
-    throw new Error("Fixture operation returned no result");
-  }
-  return value;
-}
-
 const adminId = "c1000000-0000-4000-8000-000000000021";
 const cajaId = "c1000000-0000-4000-8000-000000000022";
 
-function callerFor(role: "admin" | "caja", userId: string) {
-  return appRouter.createCaller({
-    session: {
-      user: {
-        id: userId,
-        name: `Clear ${role}`,
-        email: `${role}-clear@example.test`,
-        emailVerified: true,
-        role,
-        banned: false,
-        createdAt: new Date(),
-        updatedAt: new Date(),
-      },
-      session: {
-        id: `clear-${role}`,
-        userId,
-        token: `clear-${role}`,
-        expiresAt: new Date(Date.now() + 3_600_000),
-        createdAt: new Date(),
-        updatedAt: new Date(),
-      },
-    },
+const callerFor = (role: UserRole, userId: string) =>
+  appRouter.createCaller({
+    session: testSession({ id: userId, role, name: `Clear ${role}` }),
   });
-}
 
 const admin = callerFor("admin", adminId);
 const caja = callerFor("caja", cajaId);

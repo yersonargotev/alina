@@ -3,6 +3,7 @@ import {
   createRealtimeClient,
   RealtimeProviderComponent,
 } from "@alina/realtime";
+import { REALTIME_PATH } from "@alina/realtime/protocol";
 import { ConnectionBanner } from "@alina/ui/components/pos/connection-banner";
 import { Toaster } from "@alina/ui/components/sonner";
 import type { QueryClient } from "@tanstack/react-query";
@@ -59,7 +60,7 @@ export const Route = createRootRouteWithContext<RouterAppContext>()({
 /** The hub's socket, on the page's own origin so the session cookie goes along */
 const realtimeUrl = () => {
   const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
-  return `${protocol}//${window.location.host}/realtime`;
+  return `${protocol}//${window.location.host}${REALTIME_PATH}`;
 };
 
 async function loadReactGrab() {

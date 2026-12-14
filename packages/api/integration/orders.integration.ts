@@ -1,5 +1,9 @@
 import { beforeAll, expect, test } from "bun:test";
 
+import type { UserRole } from "@alina/db/schema/enums";
+
+import { testSession } from "./sessions";
+
 if (!process.env.ALINA_PROCEDURE_TEST?.startsWith("alina-procedure-")) {
   throw new Error("Run this suite through integration/run.ts");
 }
@@ -8,9 +12,7 @@ const { db } = await import("@alina/db");
 const { user } = await import("@alina/db/schema");
 const { appRouter } = await import("../src/routers");
 
-type Role = "admin" | "mesera" | "cocina" | "caja";
-
-const ids: Record<Role, string> = {
+const ids: Record<UserRole, string> = {
   admin: "58000000-0000-4000-8000-000000000031",
   mesera: "58000000-0000-4000-8000-000000000032",
   cocina: "58000000-0000-4000-8000-000000000033",
@@ -18,31 +20,10 @@ const ids: Record<Role, string> = {
 };
 const SOUP_PRICE = 1800;
 
-const callerFor = (role: Role) => {
-  const now = new Date();
-  return appRouter.createCaller({
-    session: {
-      user: {
-        id: ids[role],
-        name: `Orders ${role}`,
-        email: `orders-${role}@example.test`,
-        emailVerified: true,
-        role,
-        banned: false,
-        createdAt: now,
-        updatedAt: now,
-      },
-      session: {
-        id: `orders-${role}`,
-        userId: ids[role],
-        token: `orders-${role}`,
-        expiresAt: new Date(Date.now() + 3_600_000),
-        createdAt: now,
-        updatedAt: now,
-      },
-    },
+const callerFor = (role: UserRole) =>
+  appRouter.createCaller({
+    session: testSession({ id: ids[role], role, name: `Orders ${role}` }),
   });
-};
 const admin = callerFor("admin");
 const mesera = callerFor("mesera");
 const cocina = callerFor("cocina");
@@ -53,7 +34,7 @@ let soupId = "";
 
 beforeAll(async () => {
   await db.insert(user).values(
-    (Object.keys(ids) as Role[]).map((role) => ({
+    (Object.keys(ids) as UserRole[]).map((role) => ({
       id: ids[role],
       name: `Orders ${role}`,
       email: `orders-${role}@example.test`,

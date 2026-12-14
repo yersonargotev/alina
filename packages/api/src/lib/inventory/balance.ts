@@ -8,21 +8,13 @@ import {
   stockRemoval,
   stockReservation,
 } from "@alina/db/schema";
+import { businessDate } from "@alina/db/store-time";
 import { TRPCError } from "@trpc/server";
 import { and, asc, desc, eq, inArray } from "drizzle-orm";
 
 import { Exact, quantityString } from "./decimal";
 import { lotEligibility } from "./eligibility";
 import type { InventoryReader } from "./stock-item";
-
-export function businessDate(now = new Date()): string {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: "America/Bogota",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(now);
-}
 
 // Shared availability boundary. Future reservations subtract here, never from physical stock.
 export async function stockBalance(
@@ -37,6 +29,40 @@ export async function stockBalance(
   }
   return balance;
 }
+
+// Groups lots and active reservations by item; rows of other items are ignored.
+export const projectBalances = (
+  items: (typeof stockItem.$inferSelect)[],
+  lots: (typeof stockLot.$inferSelect)[],
+  reservations: (typeof stockReservation.$inferSelect)[],
+  asOf: string,
+  includeCosts: boolean
+) => {
+  const lotsByItem = new Map<string, (typeof stockLot.$inferSelect)[]>();
+  const reservationsByItem = new Map<
+    string,
+    (typeof stockReservation.$inferSelect)[]
+  >();
+  for (const lot of lots) {
+    const group = lotsByItem.get(lot.itemId) ?? [];
+    group.push(lot);
+    lotsByItem.set(lot.itemId, group);
+  }
+  for (const reservation of reservations) {
+    const group = reservationsByItem.get(reservation.itemId) ?? [];
+    group.push(reservation);
+    reservationsByItem.set(reservation.itemId, group);
+  }
+  return items.map((item) =>
+    projectBalance(
+      item,
+      lotsByItem.get(item.id) ?? [],
+      asOf,
+      includeCosts,
+      reservationsByItem.get(item.id) ?? []
+    )
+  );
+};
 
 const lotOrder = [asc(stockLot.expiryDate), asc(stockLot.id)];
 
@@ -65,40 +91,6 @@ export async function stockBalances(
       )
     );
   return projectBalances(items, lots, reservations, asOf, includeCosts);
-}
-
-// Groups lots and active reservations by item; rows of other items are ignored.
-function projectBalances(
-  items: (typeof stockItem.$inferSelect)[],
-  lots: (typeof stockLot.$inferSelect)[],
-  reservations: (typeof stockReservation.$inferSelect)[],
-  asOf: string,
-  includeCosts: boolean
-) {
-  const lotsByItem = new Map<string, (typeof stockLot.$inferSelect)[]>();
-  const reservationsByItem = new Map<
-    string,
-    (typeof stockReservation.$inferSelect)[]
-  >();
-  for (const lot of lots) {
-    const group = lotsByItem.get(lot.itemId) ?? [];
-    group.push(lot);
-    lotsByItem.set(lot.itemId, group);
-  }
-  for (const reservation of reservations) {
-    const group = reservationsByItem.get(reservation.itemId) ?? [];
-    group.push(reservation);
-    reservationsByItem.set(reservation.itemId, group);
-  }
-  return items.map((item) =>
-    projectBalance(
-      item,
-      lotsByItem.get(item.id) ?? [],
-      asOf,
-      includeCosts,
-      reservationsByItem.get(item.id) ?? []
-    )
-  );
 }
 
 function projectBalance(

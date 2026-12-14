@@ -6,7 +6,7 @@ if (!process.env.ALINA_PROCEDURE_TEST?.startsWith("alina-procedure-")) {
 const { db } = await import("@alina/db");
 const { user } = await import("@alina/db/schema");
 const { appRouter } = await import("../src/routers");
-const { businessDate } = await import("../src/lib/inventory/balance");
+const { businessDate } = await import("@alina/db/store-time");
 const userId = "50000000-0000-4000-8000-000000000005";
 const now = new Date();
 const admin = appRouter.createCaller({

@@ -1,25 +1,14 @@
 import { db } from "@alina/db";
 import { notification, notificationConfig, user } from "@alina/db/schema";
+import type { NotificationEvent, UserRole } from "@alina/db/schema/enums";
 import { and, eq, inArray } from "drizzle-orm";
-
-type NotificationEvent =
-  | "order_created"
-  | "items_added"
-  | "order_cancelled"
-  | "order_in_progress"
-  | "order_ready"
-  | "order_partially_delivered"
-  | "order_delivered"
-  | "order_paid";
-
-type Role = "admin" | "mesera" | "cocina" | "caja";
 
 interface OrderContext {
   tableLabel: string;
   waitressId: string;
 }
 
-interface EmitNotificationParams {
+export interface EmitNotificationParams {
   actorUserId: string;
   event: NotificationEvent;
   orderContext: OrderContext;
@@ -32,7 +21,7 @@ interface EmitNotificationParams {
  */
 const RECIPIENT_MATRIX: Record<
   NotificationEvent,
-  { role: Role; meseraTargeted?: boolean }[]
+  { role: UserRole; meseraTargeted?: boolean }[]
 > = {
   order_created: [{ role: "cocina" }, { role: "admin" }],
   items_added: [{ role: "cocina" }, { role: "admin" }],
@@ -112,9 +101,7 @@ export async function emitNotification(
     );
 
   // Filter to only roles where persisted=true
-  const persistedRoles = configs
-    .filter((c) => c.persisted)
-    .map((c) => c.role as Role);
+  const persistedRoles = configs.filter((c) => c.persisted).map((c) => c.role);
 
   if (persistedRoles.length === 0) {
     return;
@@ -123,7 +110,7 @@ export async function emitNotification(
   // Resolve target users per role
   const notificationRows: {
     userId: string;
-    role: Role;
+    role: UserRole;
     event: NotificationEvent;
     orderId: string;
     title: string;

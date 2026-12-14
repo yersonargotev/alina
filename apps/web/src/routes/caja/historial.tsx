@@ -1,3 +1,4 @@
+import { businessDate } from "@alina/db/store-time";
 import { Button } from "@alina/ui/components/button";
 import {
   Card,
@@ -33,18 +34,6 @@ const formatTime = (dateValue: Date | string): string => {
   });
 };
 
-/**
- * Returns today's date formatted as YYYY-MM-DD.
- */
-// The store's business day (America/Bogota), matching the server's day bounds.
-const getTodayString = (): string =>
-  new Intl.DateTimeFormat("en-CA", {
-    timeZone: "America/Bogota",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(new Date());
-
 interface HistoryOrderItem {
   id: string;
   modifiers: { name: string; priceDelta: number }[];
@@ -72,7 +61,7 @@ interface HistoryOrder {
 function CajaHistorial() {
   const trpc = useTRPC();
   const printReceipt = usePrintReceipt();
-  const [selectedDate, setSelectedDate] = useState(getTodayString);
+  const [selectedDate, setSelectedDate] = useState(businessDate);
   const [cursor, setCursor] = useState<string | undefined>(undefined);
   const [allOrders, setAllOrders] = useState<HistoryOrder[]>([]);
 

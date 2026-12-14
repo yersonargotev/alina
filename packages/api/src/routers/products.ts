@@ -6,15 +6,18 @@ import {
   product,
   productStockMapping,
   stockItem,
+  stockLot,
+  stockReservation,
 } from "@alina/db/schema";
 import { priceHistory } from "@alina/db/schema/price-history";
+import { businessDate } from "@alina/db/store-time";
 import { TRPCError } from "@trpc/server";
 import { and, desc, eq } from "drizzle-orm";
 import type { SQL } from "drizzle-orm";
 import { z } from "zod";
 
 import { router } from "../index";
-import { stockBalances } from "../lib/inventory/balance";
+import { projectBalances } from "../lib/inventory/balance";
 import {
   cutoverIsFinalized,
   refuseLegacyStockWrite,
@@ -58,33 +61,47 @@ export const productsRouter = router({
         conditions.push(eq(product.isAvailable, true));
       }
 
-      // Plain reads: drizzle's libSQL transactions always take the write lock.
-      const products = await db.query.product.findMany({
-        where: conditions.length > 0 ? and(...conditions) : undefined,
-        with: {
-          category: true,
-          modifierGroups: {
-            with: { modifiers: true },
-            orderBy: (mg, { asc }) => [asc(mg.sortOrder)],
+      // One batch reads the products, their stock mappings and the stock
+      // balances from a single snapshot, so available units match the
+      // catalog (ADR 0006: no read-only transactions).
+      const [products, mappings, items, lots, reservations] = await db.batch([
+        db.query.product.findMany({
+          where: conditions.length > 0 ? and(...conditions) : undefined,
+          with: {
+            category: true,
+            modifierGroups: {
+              with: { modifiers: true },
+              orderBy: (mg, { asc }) => [asc(mg.sortOrder)],
+            },
           },
-        },
-        orderBy: (p, { asc }) => [asc(p.sortOrder)],
-      });
+          orderBy: (p, { asc }) => [asc(p.sortOrder)],
+        }),
+        db.select().from(productStockMapping),
+        db.select().from(stockItem),
+        db.select().from(stockLot),
+        db
+          .select()
+          .from(stockReservation)
+          .where(eq(stockReservation.status, "active")),
+      ]);
+      // Recipe projections read the current recipes after the snapshot; they
+      // decide only a recipe product's status, never its stock balance.
       const offerings = await projectOfferings(
         db,
         products,
+        mappings,
         ctx.userRole === "admin"
       );
-      const items = await db.select().from(stockItem);
       const mappedItemIds = new Set(
         offerings.flatMap((offering) =>
           offering.mapping ? [offering.mapping.itemId] : []
         )
       );
-      const balances = await stockBalances(
-        db,
+      const balances = projectBalances(
         items.filter((item) => mappedItemIds.has(item.id)),
-        undefined,
+        lots,
+        reservations,
+        businessDate(),
         false
       );
       const balancesByItem = new Map(

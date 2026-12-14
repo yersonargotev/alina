@@ -1,5 +1,9 @@
 import { afterEach, beforeAll, expect, test } from "bun:test";
 
+import type { UserRole } from "@alina/db/schema/enums";
+
+import { testSession } from "./sessions";
+
 if (!process.env.ALINA_PROCEDURE_TEST?.startsWith("alina-procedure-")) {
   throw new Error("Run this suite through integration/run.ts");
 }
@@ -13,31 +17,10 @@ const cajaId = "58000000-0000-4000-8000-000000000002";
 const OPENING_CASH = 10_000;
 const COFFEE_PRICE = 2500;
 
-const callerFor = (id: string, role: "admin" | "caja") => {
-  const now = new Date();
-  return appRouter.createCaller({
-    session: {
-      user: {
-        id,
-        name: `Cash ${role}`,
-        email: `cash-${role}@example.test`,
-        emailVerified: true,
-        role,
-        banned: false,
-        createdAt: now,
-        updatedAt: now,
-      },
-      session: {
-        id: `cash-${role}`,
-        userId: id,
-        token: `cash-${role}`,
-        expiresAt: new Date(Date.now() + 3_600_000),
-        createdAt: now,
-        updatedAt: now,
-      },
-    },
+const callerFor = (id: string, role: UserRole) =>
+  appRouter.createCaller({
+    session: testSession({ id, role, name: `Cash ${role}` }),
   });
-};
 const admin = callerFor(adminId, "admin");
 const caja = callerFor(cajaId, "caja");
 

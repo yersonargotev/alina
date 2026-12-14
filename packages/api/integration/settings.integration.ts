@@ -1,5 +1,7 @@
 import { beforeAll, expect, test } from "bun:test";
 
+import { testSession } from "./sessions";
+
 if (!process.env.ALINA_PROCEDURE_TEST?.startsWith("alina-procedure-")) {
   throw new Error("Run this suite through integration/run.ts");
 }
@@ -9,28 +11,8 @@ const { user } = await import("@alina/db/schema");
 const { appRouter } = await import("../src/routers");
 
 const cajaId = "58000000-0000-4000-8000-000000000011";
-const now = new Date();
 const caja = appRouter.createCaller({
-  session: {
-    user: {
-      id: cajaId,
-      name: "Settings caja",
-      email: "settings-caja@example.test",
-      emailVerified: true,
-      role: "caja",
-      banned: false,
-      createdAt: now,
-      updatedAt: now,
-    },
-    session: {
-      id: "settings-caja",
-      userId: cajaId,
-      token: "settings-caja",
-      expiresAt: new Date(Date.now() + 3_600_000),
-      createdAt: now,
-      updatedAt: now,
-    },
-  },
+  session: testSession({ id: cajaId, role: "caja", name: "Settings caja" }),
 });
 
 beforeAll(async () => {

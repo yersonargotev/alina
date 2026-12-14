@@ -1,10 +1,10 @@
 import { db } from "@alina/db";
 import { encargoPayment, order, orderItem } from "@alina/db/schema";
+import { businessDate } from "@alina/db/store-time";
 import { TRPCError } from "@trpc/server";
 import { and, eq, gte, isNull, lt, notInArray } from "drizzle-orm";
 import { z } from "zod";
 
-import { businessDate } from "../../lib/inventory/balance";
 import { bogotaPeriodBounds } from "../../lib/inventory/report-math";
 import { anyRoleProcedure, cajaProcedure } from "../../middleware/rbac";
 import { withKitchenFacts } from "./kitchen-board";
@@ -182,23 +182,26 @@ export const ordersQueries = {
         targetDate
       );
 
-      const paidOrders = await db.query.order.findMany({
-        where: and(
-          eq(order.status, "paid"),
-          eq(order.kind, "table"),
-          gte(order.createdAt, dayStart),
-          lt(order.createdAt, dayEnd)
-        ),
-        with: {
-          items: true,
-        },
-      });
-      const encargoEvents = await db.query.encargoPayment.findMany({
-        where: and(
-          gte(encargoPayment.occurredAt, dayStart),
-          lt(encargoPayment.occurredAt, dayEnd)
-        ),
-      });
+      // One batch, so table sales and encargo payments describe the same moment
+      const [paidOrders, encargoEvents] = await db.batch([
+        db.query.order.findMany({
+          where: and(
+            eq(order.status, "paid"),
+            eq(order.kind, "table"),
+            gte(order.createdAt, dayStart),
+            lt(order.createdAt, dayEnd)
+          ),
+          with: {
+            items: true,
+          },
+        }),
+        db.query.encargoPayment.findMany({
+          where: and(
+            gte(encargoPayment.occurredAt, dayStart),
+            lt(encargoPayment.occurredAt, dayEnd)
+          ),
+        }),
+      ]);
 
       let totalSales = 0;
       const byPaymentMethod: Record<string, number> = {

@@ -18,7 +18,8 @@
     "db:studio": "drizzle-kit studio",
     "db:migrate": "drizzle-kit migrate",
     "check-types": "tsc --noEmit",
-    "seed:users": "bun run scripts/seed-test-users.ts"
+    "seed:users": "bun run scripts/seed-test-users.ts",
+    "seed:notification-config": "bun run src/seed-notification-config.ts"
   },
   "dependencies": {
     "@alina/env": "workspace:*",

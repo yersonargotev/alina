@@ -138,6 +138,7 @@ const createMockTx = () => ({
 
 // We need to mock the db module before importing the router
 const mockDb = {
+  batch: (queries: unknown[]) => Promise.all(queries),
   query: {
     order: {
       findMany: mock(() => Promise.resolve(mockQueryResults.orderMany ?? [])),

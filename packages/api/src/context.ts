@@ -1,24 +1,26 @@
 import { auth } from "@alina/auth";
 import type { RealtimePublisher } from "@alina/realtime/events";
-import { noopPublisher } from "@alina/realtime/events";
 
 export interface CreateContextOptions {
   headers: Headers;
-  publisher?: RealtimePublisher;
+  publisher: RealtimePublisher;
 }
 
 type Session = Awaited<ReturnType<typeof auth.api.getSession>>;
 
 export interface Context {
-  /** Receives each mutation's events after it committed; absent publishes nothing */
+  /**
+   * Receives each mutation's events after it committed. Callers built
+   * without one (tests, scripts) publish nothing.
+   */
   publisher?: RealtimePublisher;
   session: Session;
 }
 
-export async function createContext({
+export const createContext = async ({
   headers,
-  publisher = noopPublisher,
-}: CreateContextOptions): Promise<Context> {
+  publisher,
+}: CreateContextOptions): Promise<Context> => {
   const session = await auth.api.getSession({ headers });
   return { session, publisher };
-}
+};

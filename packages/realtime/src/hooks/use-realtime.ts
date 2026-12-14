@@ -8,7 +8,7 @@ import { useRealtimeProvider } from "./provider";
  * Keeps the realtime connection open while the calling component is
  * mounted. Signed-in layouts call it; the hub refuses anonymous sockets.
  */
-export function useRealtimeConnection(): void {
+export const useRealtimeConnection = (): void => {
   const provider = useRealtimeProvider();
 
   useEffect(() => {
@@ -17,7 +17,7 @@ export function useRealtimeConnection(): void {
       provider.disconnect();
     };
   }, [provider]);
-}
+};
 
 /**
  * Calls onChange whenever rows of the topic may have changed and after every
@@ -30,11 +30,11 @@ export function useRealtimeConnection(): void {
  * });
  * ```
  */
-export function useRealtimeTopic(
+export const useRealtimeTopic = (
   topic: RealtimeTopic,
   onChange: () => void,
   options?: { enabled?: boolean }
-): void {
+): void => {
   const provider = useRealtimeProvider();
   const callbackRef = useRef(onChange);
   const enabled = options?.enabled ?? true;
@@ -53,13 +53,13 @@ export function useRealtimeTopic(
       callbackRef.current();
     });
   }, [provider, topic, enabled]);
-}
+};
 
 /**
  * Calls onEvent with each order domain event the hub delivers while the
  * calling component is mounted. Events are not replayed after a reconnect.
  */
-export function useOrderEvents(onEvent: (event: OrderEvent) => void): void {
+export const useOrderEvents = (onEvent: (event: OrderEvent) => void): void => {
   const provider = useRealtimeProvider();
   const callbackRef = useRef(onEvent);
 
@@ -74,13 +74,13 @@ export function useOrderEvents(onEvent: (event: OrderEvent) => void): void {
       }),
     [provider]
   );
-}
+};
 
 /**
  * Reactive connection status hook.
  * Uses useSyncExternalStore for tear-free reads.
  */
-export function useRealtimeStatus(): ConnectionStatus {
+export const useRealtimeStatus = (): ConnectionStatus => {
   const provider = useRealtimeProvider();
 
   const subscribe = useCallback(
@@ -91,4 +91,4 @@ export function useRealtimeStatus(): ConnectionStatus {
   const getSnapshot = useCallback(() => provider.status(), [provider]);
 
   return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
-}
+};

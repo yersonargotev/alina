@@ -1,4 +1,5 @@
 import type { AppRouter } from "@alina/api/routers/index";
+import { businessDate } from "@alina/db/store-time";
 import { Badge } from "@alina/ui/components/badge";
 import { Button } from "@alina/ui/components/button";
 import {
@@ -579,9 +580,7 @@ export function ProductionPage({ userRole }: { userRole: "admin" | "cocina" }) {
                             {
                               label: "Producción",
                               quantity: input.outputQuantity,
-                              receivedDate: new Intl.DateTimeFormat("en-CA", {
-                                timeZone: "America/Bogota",
-                              }).format(new Date()),
+                              receivedDate: businessDate(),
                               expiryDate: null,
                             },
                           ]

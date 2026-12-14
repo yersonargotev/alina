@@ -789,9 +789,9 @@ export async function previewRecipeDemand(input: RecipeDemandInput) {
 export async function projectOfferings(
   tx: InventoryReader,
   products: (typeof product.$inferSelect)[],
+  mappings: (typeof productStockMapping.$inferSelect)[],
   includeCosts: boolean
 ) {
-  const mappings = await tx.select().from(productStockMapping);
   const mappingsByProduct = new Map(
     mappings.map((row) => [row.productId, row])
   );
