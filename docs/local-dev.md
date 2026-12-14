@@ -70,7 +70,27 @@ Las pantallas en vivo (cocina, caja, mesera, admin) se actualizan sin recargar. 
 
 `apps/web/wrangler.jsonc` lista los secrets requeridos y fija `placement.region` en `aws:us-east-1`, la región de la DB: cada sentencia de una transacción es un viaje al primario de Turso mientras se tiene el único lock de escritura.
 
-Desplegar en `workers.dev` (cuenta en Workers Paid; desde `apps/web`):
+Cada push a `main` que pasa CI se despliega solo: el job `deploy` de `.github/workflows/ci.yml` aplica las migraciones a Turso Cloud y después corre `bun -F web deploy`. Los secrets del Worker (abajo) siguen viviendo en Cloudflare; el deploy no los toca.
+
+Configuración única del environment `production` en GitHub:
+
+| Nombre | Tipo | Valor |
+| --- | --- | --- |
+| `CLOUDFLARE_API_TOKEN` | secret | token con la plantilla "Edit Cloudflare Workers" |
+| `TURSO_DATABASE_URL` | secret | `libsql://…turso.io` |
+| `TURSO_AUTH_TOKEN` | secret | token de la DB (`turso db tokens create <db>`) |
+| `CLOUDFLARE_ACCOUNT_ID` | variable | ID de la cuenta (`bunx wrangler whoami`) |
+| `VITE_SITE_URL` | variable | `https://alina.<subdominio>.workers.dev` |
+
+```bash
+gh secret set CLOUDFLARE_API_TOKEN --env production   # cada comando pide el valor
+gh secret set TURSO_DATABASE_URL --env production
+gh secret set TURSO_AUTH_TOKEN --env production
+gh variable set CLOUDFLARE_ACCOUNT_ID --env production --body <id>
+gh variable set VITE_SITE_URL --env production --body https://alina.<subdominio>.workers.dev
+```
+
+Secrets del Worker y deploy manual (cuenta en Workers Paid; desde `apps/web`):
 
 ```bash
 bunx wrangler whoami                       # sesión propia de Wrangler; si falta: bunx wrangler login
@@ -81,12 +101,13 @@ bunx wrangler secret put BETTER_AUTH_SECRET         # openssl rand -base64 32
 bunx wrangler secret put BETTER_AUTH_URL            # https://alina.<subdominio>.workers.dev
 bunx wrangler secret put CORS_ORIGIN                # el mismo origen
 bunx wrangler secret put BETTER_AUTH_ALLOWED_HOSTS  # alina.<subdominio>.workers.dev (nunca *.workers.dev)
+# Solo si hace falta desplegar sin pasar por CI:
 VITE_SITE_URL=https://alina.<subdominio>.workers.dev bun run deploy
 ```
 
 Con `BETTER_AUTH_URL` en `https://` las cookies son `Secure` y el rate limit de login queda activo, contado por `cf-connecting-ip`; en `http://localhost` ambos se apagan. Tras cambiar `wrangler.jsonc`, regenera los tipos con `bun -F web cf-typegen` (CI verifica que estén al día).
 
-Para aplicar migraciones a la nube, pasa `TURSO_DATABASE_URL` y `TURSO_AUTH_TOKEN` solo a ese comando (ganan sobre `apps/web/.env`); no los guardes en `apps/web/.env`:
+CI aplica las migraciones en cada deploy. Para aplicarlas a mano, pasa `TURSO_DATABASE_URL` y `TURSO_AUTH_TOKEN` solo a ese comando (ganan sobre `apps/web/.env`); no los guardes en `apps/web/.env`:
 
 ```bash
 TURSO_DATABASE_URL=libsql://… TURSO_AUTH_TOKEN=… bun -F @alina/db db:migrate
