@@ -38,6 +38,7 @@ import {
   encargoConfirmInput,
   encargoDispatchInput,
   encargoExecuteRefundInput,
+  encargoListInput,
   encargoPaymentInput,
   encargoQuoteInput,
   encargoRecordProductionInput,
@@ -56,7 +57,9 @@ import {
 } from "../middleware/rbac";
 
 export const encargosRouter = router({
-  list: anyRoleProcedure.query(async () => await listEncargos()),
+  list: anyRoleProcedure
+    .input(encargoListInput)
+    .query(async ({ input }) => await listEncargos(input)),
   detail: anyRoleProcedure
     .input(z.object({ id: z.uuid() }))
     .query(async ({ input }) => await projectEncargo(input.id)),

@@ -21,7 +21,19 @@ import {
 } from "@alina/db/schema";
 import type { EncargoRevisionSummary } from "@alina/db/schema";
 import { TRPCError } from "@trpc/server";
-import { asc, desc, eq, inArray } from "drizzle-orm";
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  gte,
+  inArray,
+  isNotNull,
+  isNull,
+  lte,
+  ne,
+} from "drizzle-orm";
+import type { SQL } from "drizzle-orm";
 import { z } from "zod";
 
 import { validateModifiersAndComputePrices } from "../../routers/orders/helpers";
@@ -40,7 +52,11 @@ import { lockProducts } from "./reservations";
 import { lockStockItem } from "./stock-item";
 import type { InventoryReader, InventoryTransaction } from "./stock-item";
 import { invalid } from "./validation";
-import type { EncargoConfirmInput } from "./validation";
+import type {
+  EncargoConfirmInput,
+  EncargoListInput,
+  EncargoStage,
+} from "./validation";
 
 const optionSnapshot = z.object({
   modifierId: z.string().nullable(),
@@ -1068,11 +1084,64 @@ export async function projectEncargo(id: string) {
   return await projectEncargoTx(db, row);
 }
 
-export async function listEncargos() {
-  const rows = await db
+/** The stage `stageCondition` selects, read from a projected encargo */
+export function encargoStageOf(row: {
+  cancellation: { status: "active" | "cancelled" };
+  handover: { status: "pending" | "dispatched" | "completed" };
+  preparation: { status: "pending" | "scheduled" | "in_progress" | "ready" };
+}): EncargoStage {
+  if (row.cancellation.status === "cancelled") {
+    return "cancelled";
+  }
+  if (row.handover.status !== "pending") {
+    return row.handover.status;
+  }
+  return row.preparation.status;
+}
+
+function stageCondition(stage: EncargoStage): SQL | undefined {
+  if (stage === "cancelled") {
+    return isNotNull(encargo.cancelledAt);
+  }
+  if (stage === "completed" || stage === "dispatched") {
+    return and(isNull(encargo.cancelledAt), eq(encargo.handoverStatus, stage));
+  }
+  return and(
+    isNull(encargo.cancelledAt),
+    eq(encargo.handoverStatus, "pending"),
+    eq(encargo.preparationStatus, stage)
+  );
+}
+
+const searchable = (value: string) =>
+  value
+    .normalize("NFD")
+    .replaceAll(/\p{Diacritic}/gu, "")
+    .toLowerCase();
+
+export async function listEncargos(filters: EncargoListInput = {}) {
+  const { status, fulfillmentFrom, fulfillmentTo } = filters;
+  const customer = searchable(filters.customer ?? "");
+  const matched = await db
     .select()
     .from(encargo)
+    .where(
+      and(
+        status ? stageCondition(status) : undefined,
+        fulfillmentFrom
+          ? gte(encargo.fulfillmentDate, fulfillmentFrom)
+          : undefined,
+        fulfillmentTo ? lte(encargo.fulfillmentDate, fulfillmentTo) : undefined
+      )
+    )
     .orderBy(desc(encargo.fulfillmentDate), desc(encargo.createdAt));
+  const rows = customer
+    ? matched.filter(
+        (row) =>
+          searchable(row.customerName).includes(customer) ||
+          row.customerPhone.includes(customer)
+      )
+    : matched;
   const orderIds = rows.map((row) => row.orderId);
   const encargoIds = rows.map((row) => row.id);
   const shortageByOrder = new Set<string>();
@@ -1160,6 +1229,121 @@ export async function listEncargos() {
       },
     };
   });
+}
+
+export const encargoDemandInput = z
+  .object({
+    from: z.iso.date().optional(),
+    to: z.iso.date().optional(),
+  })
+  .refine((range) => !(range.from && range.to && range.from > range.to), {
+    message: "La fecha inicial no puede ser posterior a la final",
+  });
+
+const sumInto = (
+  totals: Map<string, InstanceType<typeof Exact>>,
+  key: string,
+  quantity: string | number
+) => {
+  totals.set(key, (totals.get(key) ?? new Exact(0)).add(quantity));
+};
+
+// What open encargos (not cancelled, not handed over) still ask for: their
+// products and the stock items their requirements need. Pending demand is
+// what neither consumption nor a reservation covers yet; the shortage is the
+// part of it the item's available stock cannot cover today.
+export async function encargoDemand(range: z.infer<typeof encargoDemandInput>) {
+  const rows = await db
+    .select()
+    .from(encargo)
+    .where(
+      and(
+        isNull(encargo.cancelledAt),
+        ne(encargo.handoverStatus, "completed"),
+        range.from ? gte(encargo.fulfillmentDate, range.from) : undefined,
+        range.to ? lte(encargo.fulfillmentDate, range.to) : undefined
+      )
+    )
+    .orderBy(asc(encargo.fulfillmentDate), asc(encargo.createdAt));
+  const snapshots = [];
+  for (const row of rows) {
+    snapshots.push(await projectEncargoTx(db, row));
+  }
+  const productNames = new Map<string, string>();
+  const productTotals = new Map<string, InstanceType<typeof Exact>>();
+  const itemNames = new Map<string, string>();
+  const required = new Map<string, InstanceType<typeof Exact>>();
+  const consumed = new Map<string, InstanceType<typeof Exact>>();
+  const reserved = new Map<string, InstanceType<typeof Exact>>();
+  for (const snapshot of snapshots) {
+    for (const line of snapshot.agreement.lines) {
+      productNames.set(line.productId, line.productName);
+      sumInto(productTotals, line.productId, line.quantity);
+    }
+    for (const requirement of snapshot.requirements) {
+      itemNames.set(requirement.itemId, requirement.itemName);
+      sumInto(required, requirement.itemId, requirement.requiredQuantity);
+      sumInto(consumed, requirement.itemId, requirement.consumedQuantity);
+      sumInto(reserved, requirement.itemId, requirement.allocatedQuantity);
+    }
+  }
+  const itemIds = [...required.keys()];
+  const items = itemIds.length
+    ? await db.select().from(stockItem).where(inArray(stockItem.id, itemIds))
+    : [];
+  const balances = new Map(
+    (await stockBalances(db, items, undefined, false)).map((row) => [
+      row.id,
+      row,
+    ])
+  );
+  const zero = new Exact(0);
+  return {
+    encargos: snapshots.map((snapshot) => ({
+      id: snapshot.id,
+      customerName: snapshot.customerName,
+      fulfillmentDate: snapshot.fulfillmentDate,
+      preparationStatus: snapshot.preparation.status,
+    })),
+    products: [...productTotals]
+      .map(([productId, quantity]) => ({
+        productId,
+        productName: productNames.get(productId) ?? productId,
+        quantity: quantity.toNumber(),
+      }))
+      .toSorted((left, right) =>
+        left.productName.localeCompare(right.productName)
+      ),
+    items: itemIds
+      .map((itemId) => {
+        const balance = balances.get(itemId);
+        const requiredQty = required.get(itemId) ?? zero;
+        const consumedQty = consumed.get(itemId) ?? zero;
+        const reservedQty = reserved.get(itemId) ?? zero;
+        const pendingQty = Exact.max(
+          requiredQty.sub(consumedQty).sub(reservedQty),
+          zero
+        );
+        const availableQty = Exact.max(
+          new Exact(balance?.availableQuantity ?? 0),
+          zero
+        );
+        return {
+          itemId,
+          itemName: itemNames.get(itemId) ?? itemId,
+          unit: balance?.canonicalUnit ?? ("unit" as const),
+          requiredQuantity: quantityString(requiredQty),
+          consumedQuantity: quantityString(consumedQty),
+          reservedQuantity: quantityString(reservedQty),
+          pendingQuantity: quantityString(pendingQty),
+          availableQuantity: quantityString(availableQty),
+          shortageQuantity: quantityString(
+            Exact.max(pendingQty.sub(availableQty), zero)
+          ),
+        };
+      })
+      .toSorted((left, right) => left.itemName.localeCompare(right.itemName)),
+  };
 }
 
 type ModifierLookup = Map<

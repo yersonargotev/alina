@@ -277,6 +277,29 @@ export const encargoReviseInput = encargoQuoteInput.extend({
 });
 export type EncargoReviseInput = z.infer<typeof encargoReviseInput>;
 
+/** Where an encargo is in its life: preparation, then handover, or cancelled */
+export const encargoStages = [
+  "pending",
+  "scheduled",
+  "in_progress",
+  "ready",
+  "dispatched",
+  "completed",
+  "cancelled",
+] as const;
+export type EncargoStage = (typeof encargoStages)[number];
+
+export const encargoListInput = z
+  .object({
+    status: z.enum(encargoStages).optional(),
+    fulfillmentFrom: z.iso.date().optional(),
+    fulfillmentTo: z.iso.date().optional(),
+    /** Part of the customer's name (accents and case ignored) or phone */
+    customer: z.string().trim().max(200).optional(),
+  })
+  .optional();
+export type EncargoListInput = z.infer<typeof encargoListInput>;
+
 export const encargoConfirmInput = z
   .object({
     operationId: z.uuid(),
