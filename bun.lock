@@ -21,6 +21,21 @@
         "ultracite": "8.3.2",
       },
     },
+    "apps/cli": {
+      "name": "@alina/cli",
+      "bin": {
+        "alina": "./src/index.ts",
+      },
+      "dependencies": {
+        "@modelcontextprotocol/client": "2.5.0",
+        "zod": "catalog:",
+      },
+      "devDependencies": {
+        "@alina/config": "workspace:*",
+        "@types/bun": "catalog:",
+        "typescript": "catalog:",
+      },
+    },
     "apps/web": {
       "name": "web",
       "dependencies": {
@@ -85,6 +100,7 @@
         "zod": "catalog:",
       },
       "devDependencies": {
+        "@alina/cli": "workspace:*",
         "@alina/config": "workspace:*",
         "@modelcontextprotocol/client": "2.5.0",
         "better-auth": "catalog:",
@@ -203,6 +219,8 @@
     "@alina/api": ["@alina/api@workspace:packages/api"],
 
     "@alina/auth": ["@alina/auth@workspace:packages/auth"],
+
+    "@alina/cli": ["@alina/cli@workspace:apps/cli"],
 
     "@alina/config": ["@alina/config@workspace:packages/config"],
 
