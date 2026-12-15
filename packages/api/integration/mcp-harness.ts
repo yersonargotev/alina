@@ -14,7 +14,7 @@ export const ORIGIN = "http://localhost:3001";
 export const MCP_URL = `${ORIGIN}/mcp`;
 const PASSWORD = "Alina.312";
 // A native client's loopback callback, as Claude Code and Cursor register.
-const REDIRECT_URI = "http://127.0.0.1:33418/callback";
+export const REDIRECT_URI = "http://127.0.0.1:33418/callback";
 
 type McpEndpoint = ReturnType<typeof createMcpEndpoint>;
 

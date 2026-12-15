@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { afterEach, expect, mock, spyOn, test } from "bun:test";
 
 if (!process.env.ALINA_PROCEDURE_TEST?.startsWith("alina-procedure-")) {
   throw new Error("Run this suite through integration/run.ts");
@@ -9,11 +9,15 @@ const { createMcpEndpoint } = await import("../src/mcp/endpoint");
 const {
   MCP_URL,
   ORIGIN,
+  REDIRECT_URI,
   authRequest,
+  authorizeClient,
   connectAgent,
+  connectClient,
   createStaffUser,
   issueAccessToken,
   postMcp,
+  refreshAccessToken,
   signIn,
 } = await import("./mcp-harness");
 
@@ -51,7 +55,74 @@ test("the authorization-server metadata offers public registration, PKCE S256 an
       "authorization_code",
       "refresh_token",
     ]),
+    client_id_metadata_document_supported: true,
   });
+});
+
+afterEach(() => {
+  mock.restore();
+});
+
+/** Serves client metadata documents in place of the network */
+const serveMetadataDocuments = (documents: Record<string, unknown>) =>
+  spyOn(globalThis, "fetch").mockImplementation(
+    mock(async (input: string | URL | Request) => {
+      const url = input instanceof Request ? input.url : String(input);
+      const document = documents[url];
+      return await Promise.resolve(
+        document === undefined
+          ? new Response("Not found", { status: 404 })
+          : Response.json(document)
+      );
+    }) as unknown as typeof fetch
+  );
+
+test("a client identified by its metadata document URL is authorized without registering", async () => {
+  const clientId = "https://agent.example.com/oauth/client.json";
+  serveMetadataDocuments({
+    [clientId]: {
+      client_id: clientId,
+      client_name: "Agente con documento",
+      redirect_uris: [REDIRECT_URI],
+      token_endpoint_auth_method: "none",
+      grant_types: ["authorization_code", "refresh_token"],
+      response_types: ["code"],
+    },
+  });
+  const agent = await createStaffUser("mesera");
+  const { accessToken } = await issueAccessToken(agent.email, clientId);
+
+  const client = await connectClient(endpoint, accessToken);
+  const { tools } = await client.listTools();
+  expect(tools.map((tool) => tool.name)).toContain("list_categories");
+  await client.close();
+});
+
+test("a metadata document URL on a local-only host is never fetched", async () => {
+  const fetchSpy = serveMetadataDocuments({});
+  const agent = await createStaffUser("mesera");
+  const { redirect } = await authorizeClient(
+    "https://router.internal/client.json",
+    await signIn(agent.email)
+  );
+  expect(redirect.pathname).not.toBe("/consent");
+  expect(redirect.searchParams.get("code")).toBeNull();
+  expect(fetchSpy).not.toHaveBeenCalled();
+});
+
+test("access tokens last an hour and a used refresh token cannot be used again", async () => {
+  const agent = await createStaffUser("caja");
+  const { clientId, refreshToken } = await issueAccessToken(agent.email);
+  const rotated = await refreshAccessToken(clientId, refreshToken ?? "");
+  expect(rotated.status).toBe(200);
+  expect(await rotated.json()).toMatchObject({
+    expires_in: 3600,
+    refresh_token: expect.any(String),
+  });
+
+  const replayed = await refreshAccessToken(clientId, refreshToken ?? "");
+  expect(replayed.status).toBe(400);
+  expect(await replayed.json()).toMatchObject({ error: "invalid_grant" });
 });
 
 test("a request without a token is answered 401 with a challenge pointing to the protected-resource metadata", async () => {
