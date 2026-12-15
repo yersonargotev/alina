@@ -6,6 +6,7 @@ import {
   oauthRefreshToken,
 } from "@alina/db/schema";
 import { and, eq, gt, inArray, isNull, max, min, or } from "drizzle-orm";
+import type { SQLiteColumn } from "drizzle-orm/sqlite-core";
 
 /** An OAuth client a person has let act on their behalf */
 export interface ConnectedApp {
@@ -124,31 +125,12 @@ export const isAppConnected = async (userId: string, clientId: string) => {
  * people's grants to the same client are untouched.
  */
 export const revokeConnectedApp = async (userId: string, clientId: string) => {
+  const grantOf = (table: { userId: SQLiteColumn; clientId: SQLiteColumn }) =>
+    and(eq(table.userId, userId), eq(table.clientId, clientId));
   // A batch runs atomically: no token outlives its consent.
   await db.batch([
-    db
-      .delete(oauthConsent)
-      .where(
-        and(
-          eq(oauthConsent.userId, userId),
-          eq(oauthConsent.clientId, clientId)
-        )
-      ),
-    db
-      .delete(oauthAccessToken)
-      .where(
-        and(
-          eq(oauthAccessToken.userId, userId),
-          eq(oauthAccessToken.clientId, clientId)
-        )
-      ),
-    db
-      .delete(oauthRefreshToken)
-      .where(
-        and(
-          eq(oauthRefreshToken.userId, userId),
-          eq(oauthRefreshToken.clientId, clientId)
-        )
-      ),
+    db.delete(oauthConsent).where(grantOf(oauthConsent)),
+    db.delete(oauthAccessToken).where(grantOf(oauthAccessToken)),
+    db.delete(oauthRefreshToken).where(grantOf(oauthRefreshToken)),
   ]);
 };

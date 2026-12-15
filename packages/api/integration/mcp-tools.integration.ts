@@ -10,34 +10,32 @@ if (!process.env.ALINA_PROCEDURE_TEST?.startsWith("alina-procedure-")) {
 
 const { appRouter } = await import("../src/routers");
 const { createMcpEndpoint } = await import("../src/mcp/endpoint");
-const { authRequest, connectAgent, createStaffUser, signIn } =
-  await import("./mcp-harness");
+const {
+  ROLES,
+  authRequest,
+  connectAgent,
+  createStaffUser,
+  errorSchema,
+  signIn,
+  textOf,
+} = await import("./mcp-harness");
 const { testSession, required } = await import("./sessions");
 
 const categoriesSchema = z.object({
   categories: z.array(
-    z.object({ id: z.string(), name: z.string(), isActive: z.boolean() })
+    z.object({ id: z.string(), name: z.string(), is_active: z.boolean() })
   ),
 });
-const errorSchema = z.object({
-  error: z.object({ code: z.string(), message: z.string() }),
-});
-const textOf = (result: { content?: unknown }) =>
-  z
-    .array(z.object({ type: z.literal("text"), text: z.string() }))
-    .parse(result.content)
-    .map((block) => block.text)
-    .join("\n");
 
 // get_price_history is admin-only and update_category validates its input.
-const priceHistoryArgs = { productId: crypto.randomUUID() };
+const priceHistoryArgs = { product_id: crypto.randomUUID() };
 const logged: ToolCallLog[] = [];
 const endpoint = createMcpEndpoint({
   log: (entry) => logged.push(entry),
 });
 
 test("every role sees list_categories as a read-only tool with an output schema", async () => {
-  for (const role of ["admin", "mesera", "cocina", "caja"] as const) {
+  for (const role of ROLES) {
     const { client } = await connectAgent(role, endpoint);
     const { tools } = await client.listTools();
     expect(tools.find((tool) => tool.name === "list_categories")).toMatchObject(
@@ -74,11 +72,15 @@ test("list_categories returns its categories as structured content plus a text s
   const { categories } = categoriesSchema.parse(result.structuredContent);
   expect(categories).toEqual(
     expect.arrayContaining([
-      expect.objectContaining({ id: cakes.id, name: "Tortas", isActive: true }),
+      expect.objectContaining({
+        id: cakes.id,
+        name: "Tortas",
+        is_active: true,
+      }),
       expect.objectContaining({
         id: retired.id,
         name: "Temporada",
-        isActive: false,
+        is_active: false,
       }),
     ])
   );

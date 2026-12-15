@@ -1,6 +1,7 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 
 import { auth } from "@alina/auth";
+import { userRoles } from "@alina/db/schema/enums";
 import type { UserRole } from "@alina/db/schema/enums";
 import {
   Client,
@@ -14,9 +15,11 @@ export const ORIGIN = "http://localhost:3001";
 export const MCP_URL = `${ORIGIN}/mcp`;
 const PASSWORD = "Alina.312";
 // A native client's loopback callback, as Claude Code and Cursor register.
-const REDIRECT_URI = "http://127.0.0.1:33418/callback";
+export const REDIRECT_URI = "http://127.0.0.1:33418/callback";
 
 type McpEndpoint = ReturnType<typeof createMcpEndpoint>;
+
+export const ROLES: readonly UserRole[] = userRoles;
 
 const clientSchema = z.object({ client_id: z.string() });
 const redirectSchema = z.object({ url: z.string() });
@@ -244,4 +247,59 @@ export const connectAgent = async (
   const { accessToken, clientId } = await issueAccessToken(user.email);
   const client = await connectClient(endpoint, accessToken, era);
   return { client, user, accessToken, clientId };
+};
+
+/** An MCP client connected through `connectAgent` */
+export type AgentClient = Awaited<ReturnType<typeof connectClient>>;
+
+type ToolResult = Awaited<ReturnType<AgentClient["callTool"]>>;
+
+/** The structured content of a failed tool call */
+export const errorSchema = z.object({
+  error: z.object({ code: z.string(), message: z.string() }),
+});
+
+/** The text blocks of a tool result, joined */
+export const textOf = (result: { content?: unknown }) =>
+  z
+    .array(z.object({ type: z.literal("text"), text: z.string() }))
+    .parse(result.content)
+    .map((block) => block.text)
+    .join("\n");
+
+/** Calls a tool, whatever its outcome */
+export const callTool = async (
+  client: AgentClient,
+  name: string,
+  args: object
+): Promise<ToolResult> =>
+  await client.callTool({ name, arguments: { ...args } });
+
+/**
+ * Calls a tool that must succeed and returns its structured content. A client
+ * that has read tools/list checks it against the tool's output schema.
+ */
+export const succeeded = async (
+  client: AgentClient,
+  name: string,
+  args: object
+) => {
+  const result = await callTool(client, name, args);
+  if (result.isError) {
+    throw new TypeError(`${name} failed: ${JSON.stringify(result.content)}`);
+  }
+  return result.structuredContent;
+};
+
+/** Calls a tool that must fail and returns its error code and message */
+export const refused = async (
+  client: AgentClient,
+  name: string,
+  args: object
+) => {
+  const result = await callTool(client, name, args);
+  if (!result.isError) {
+    throw new TypeError(`${name} succeeded: ${JSON.stringify(result.content)}`);
+  }
+  return errorSchema.parse(result.structuredContent).error;
 };

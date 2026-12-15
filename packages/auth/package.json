@@ -15,6 +15,7 @@
   "dependencies": {
     "@alina/db": "workspace:*",
     "@alina/env": "workspace:*",
+    "@better-auth/cimd": "1.7.30",
     "@better-auth/mcp": "1.7.30",
     "@better-auth/oauth-provider": "1.7.30",
     "better-auth": "catalog:",

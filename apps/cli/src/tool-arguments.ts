@@ -27,7 +27,7 @@ const typeOf = (schema: PropertySchema) => {
   return types.find((type) => type !== "null") ?? "json";
 };
 
-/** --sort-order, --sort_order and --sortOrder all name sortOrder */
+/** --sort-order, --sort_order and --sortOrder all name sort_order */
 const normalized = (name: string) => name.replaceAll(/[-_]/g, "").toLowerCase();
 
 const coerce = (

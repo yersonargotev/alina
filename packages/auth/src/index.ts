@@ -3,6 +3,7 @@ import * as schema from "@alina/db/schema/auth";
 import { env } from "@alina/env/server";
 import { isDeployed } from "@alina/env/server-env";
 import type { ServerEnv } from "@alina/env/server-env";
+import { cimd } from "@better-auth/cimd";
 import { mcp } from "@better-auth/mcp";
 import { oauthDeviceAuthorization } from "@better-auth/oauth-provider";
 import { betterAuth } from "better-auth";
@@ -11,6 +12,7 @@ import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { APIError, createAuthMiddleware } from "better-auth/api";
 import { admin, jwt } from "better-auth/plugins";
 
+import { fetchClientMetadataResource } from "./cimd-transport";
 import {
   getBetterAuthAllowedHosts,
   getBetterAuthTrustedOrigins,
@@ -114,7 +116,8 @@ export const createAuthOptions = (serverEnv: ServerEnv) => {
       // Signs the MCP access tokens; the keys live in the jwks table.
       jwt({ disableSettingJwtHeader: true }),
       // OAuth 2.1 authorization server for MCP clients (ADR 0007). Clients
-      // register themselves as public clients with PKCE; there are no custom
+      // identify themselves with a Client ID Metadata Document (cimd below)
+      // or register as public clients; PKCE is required. There are no custom
       // scopes, the user's role is the only limit.
       mcp({
         resource: mcpResource(serverEnv),
@@ -123,19 +126,28 @@ export const createAuthOptions = (serverEnv: ServerEnv) => {
         allowDynamicClientRegistration: true,
         allowUnauthenticatedClientRegistration: true,
         clientRegistrationDefaultApplicationType: "infer",
+        accessTokenExpiresIn: 3600,
+        refreshTokenExpiresIn: 30 * 24 * 3600,
+        // Strict rotation: a used refresh token is never accepted again
+        // (mcp() allows 30 s of reuse by default). Its replay revokes the
+        // client's other refresh tokens for that person.
+        refreshTokenReuseInterval: 0,
         // A Worker builds no long-lived process: seed the resource once per
         // isolate instead of reading the table on every request.
         resourceSeedScope: "process",
         // Read from the database on each userinfo request, so `alina whoami`
         // shows the current role; access tokens carry no role claim.
         customUserInfoClaims: ({ user }) => ({
-          role: (user as { role?: unknown }).role,
+          role: user.role,
         }),
       }),
       // The alina CLI signs in with a device code (RFC 8628) that the person
       // approves on /device in a signed-in browser, and gets the same
       // audience-bound tokens as other MCP clients.
       oauthDeviceAuthorization({ verificationUri: "/device" }),
+      // Clients whose id is the https URL of their metadata document, as MCP
+      // 2026-07-28 prefers over registration.
+      cimd({ fetchClientMetadataResource, metadataProfile: "mcp-2026-07-28" }),
     ],
   } satisfies BetterAuthOptions;
 };

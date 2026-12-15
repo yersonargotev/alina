@@ -67,7 +67,7 @@ La app es también un servidor MCP en `/mcp`, con Better Auth como servidor OAut
 claude mcp add --transport http alina-local http://localhost:3001/mcp
 ```
 
-Al conectar se abre el login de Alina y una página de consentimiento; el agente actúa con el rol de quien inició sesión. Cada llamada a una herramienta deja una línea `mcp_tool_call` en el log del Worker. Cada persona ve y revoca sus apps en el menú de perfil, "Aplicaciones conectadas"; una app revocada recibe 401 en su siguiente llamada y debe pedir consentimiento otra vez.
+Al conectar se abre el login de Alina y una página de consentimiento; el agente actúa con el rol de quien inició sesión. Los clientes se identifican con un Client ID Metadata Document (su `client_id` es la URL https del documento; Alina solo lo descarga de hosts públicos, sin seguir redirecciones, en 5 s y hasta 5 KB) o se registran como clientes públicos. Los access tokens duran 1 hora y los refresh tokens 30 días; cada refresh token sirve una sola vez. Los campos de entrada y salida de las herramientas van en snake_case (`encargo_id`, `selling_price`); el dinero y las cantidades, como cadenas decimales exactas. Cada llamada a una herramienta deja una línea `mcp_tool_call` en el log del Worker. Cada persona ve y revoca sus apps en el menú de perfil, "Aplicaciones conectadas"; una app revocada recibe 401 en su siguiente llamada y debe pedir consentimiento otra vez.
 
 ### CLI `alina`
 
@@ -79,7 +79,7 @@ alina login --server http://localhost:3001      # o ALINA_URL; por defecto, prod
 alina whoami
 alina tools                                      # herramientas con su descripción
 alina list_categories --json                     # --json imprime el contenido estructurado
-alina create_category --name Postres             # una opción por campo de la herramienta
+alina create_category --name Postres --sort-order 2   # una opción por campo (--sort-order o --sort_order)
 echo '{"name":"Panes"}' | alina create_category --input -   # entrada anidada como JSON
 alina logout
 ```
