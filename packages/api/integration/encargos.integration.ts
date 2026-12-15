@@ -440,7 +440,7 @@ test("identical confirmation retries replay and conflicting payloads are rejecte
 
 const ids = (rows: { id: string }[]) => rows.map((row) => row.id);
 
-test("the list narrows by status, fulfillment date range and customer text", async () => {
+test("the list narrows by stage, fulfillment date range and customer text", async () => {
   const { product: offering } = await catalog("Filtros de lista");
   const confirmFor = async (
     customerName: string,
@@ -478,14 +478,14 @@ test("the list narrows by status, fulfillment date range and customer text", asy
       })
     )
   ).toEqual([middle.id, early.id]);
-  expect(
-    ids(await caja.encargos.list({ ...march, status: "pending" }))
-  ).toEqual([early.id]);
-  expect(ids(await caja.encargos.list({ ...march, status: "ready" }))).toEqual([
+  expect(ids(await caja.encargos.list({ ...march, stage: "pending" }))).toEqual(
+    [early.id]
+  );
+  expect(ids(await caja.encargos.list({ ...march, stage: "ready" }))).toEqual([
     middle.id,
   ]);
   expect(
-    ids(await caja.encargos.list({ ...march, status: "cancelled" }))
+    ids(await caja.encargos.list({ ...march, stage: "cancelled" }))
   ).toEqual([late.id]);
   expect(
     ids(await caja.encargos.list({ ...march, customer: "  INES " }))

@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 
+import type { UserRole } from "@alina/db/schema/enums";
 import { z } from "zod";
 
 if (!process.env.ALINA_PROCEDURE_TEST?.startsWith("alina-procedure-")) {
@@ -113,7 +114,7 @@ const alina = async (
   return { code, stdout, stderr };
 };
 
-const signedIn = async (role: "admin" | "mesera" | "cocina" | "caja") => {
+const signedIn = async (role: UserRole) => {
   const person = await createStaffUser(role);
   const keychain = memoryKeychain();
   const login = await alina(["login"], { keychain, approveAs: person.email });
@@ -235,11 +236,11 @@ test("a write tool without operation_id gets one generated, and --input - reads 
     })
   );
   const request = JSON.stringify({
-    customerName: "Ana",
-    customerPhone: "3001234567",
-    fulfillmentDate: "2030-01-15",
-    fulfillmentChannel: "pickup",
-    lines: [{ productId: cake.id, quantity: 2 }],
+    customer_name: "Ana",
+    customer_phone: "3001234567",
+    fulfillment_date: "2030-01-15",
+    fulfillment_channel: "pickup",
+    lines: [{ product_id: cake.id, quantity: 2 }],
   });
 
   const confirmed = await alina(["confirm_encargo", "--input", "-", "--json"], {
@@ -253,9 +254,9 @@ test("a write tool without operation_id gets one generated, and --input - reads 
   expect(operationId).toMatch(
     /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
   );
-  const encargoSchema = z.object({ id: z.string(), customerName: z.string() });
+  const encargoSchema = z.object({ id: z.string(), customer_name: z.string() });
   const encargo = encargoSchema.parse(JSON.parse(confirmed.stdout));
-  expect(encargo.customerName).toBe("Ana");
+  expect(encargo.customer_name).toBe("Ana");
 
   // Retrying with the printed operation_id returns the same encargo.
   const retried = await alina(

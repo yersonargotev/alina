@@ -51,7 +51,13 @@ import { currentRecipeDemand, offeringPolicy } from "./recipes";
 import { lockProducts } from "./reservations";
 import { lockStockItem } from "./stock-item";
 import type { InventoryReader, InventoryTransaction } from "./stock-item";
-import { invalid } from "./validation";
+import {
+  encargoPaymentStatus,
+  encargoPreparationStatus,
+  fulfillmentChannel,
+  invalid,
+  paymentMethod,
+} from "./validation";
 import type {
   EncargoConfirmInput,
   EncargoListInput,
@@ -113,13 +119,13 @@ export const encargoPaymentEventSnapshot = z.object({
   id: z.string(),
   kind: z.enum(["payment", "refund"]),
   amount: z.number(),
-  paymentMethod: z.enum(["efectivo", "tarjeta", "transferencia"]),
+  paymentMethod,
   occurredAt: z.coerce.date(),
   recordedAt: z.coerce.date(),
   actorId: z.string(),
   source: z.enum(["caja", "admin"]),
   cashShiftId: z.string(),
-  collectionChannel: z.enum(["pickup", "delivery"]),
+  collectionChannel: fulfillmentChannel,
   collectorName: z.string().nullable(),
   collectorUserId: z.string().nullable(),
   reference: z.string().nullable(),
@@ -236,7 +242,7 @@ export const encargoSnapshot = z.object({
   customerName: z.string(),
   customerPhone: z.string(),
   fulfillmentDate: z.string(),
-  fulfillmentChannel: z.enum(["pickup", "delivery"]),
+  fulfillmentChannel,
   deliveryAddress: z.string().nullable(),
   deliveryDetails: z.string().nullable(),
   notes: z.string().nullable(),
@@ -246,7 +252,7 @@ export const encargoSnapshot = z.object({
     by: z.string(),
   }),
   preparation: z.object({
-    status: z.enum(["pending", "scheduled", "in_progress", "ready"]),
+    status: encargoPreparationStatus,
     scheduledAt: z.coerce.date().nullable(),
     scheduledBy: z.string().nullable(),
     plannedPreparationDate: z.string().nullable(),
@@ -261,7 +267,7 @@ export const encargoSnapshot = z.object({
     events: z.array(handoverEventSnapshot).default([]),
   }),
   payment: z.object({
-    status: z.enum(["unpaid", "partial", "paid"]),
+    status: encargoPaymentStatus,
     totalAmount: z.number(),
     paidAmount: z.number(),
     collectedAmount: z.number().default(0),
@@ -1120,14 +1126,14 @@ const searchable = (value: string) =>
     .toLowerCase();
 
 export async function listEncargos(filters: EncargoListInput = {}) {
-  const { status, fulfillmentFrom, fulfillmentTo } = filters;
+  const { stage, fulfillmentFrom, fulfillmentTo } = filters;
   const customer = searchable(filters.customer ?? "");
   const matched = await db
     .select()
     .from(encargo)
     .where(
       and(
-        status ? stageCondition(status) : undefined,
+        stage ? stageCondition(stage) : undefined,
         fulfillmentFrom
           ? gte(encargo.fulfillmentDate, fulfillmentFrom)
           : undefined,

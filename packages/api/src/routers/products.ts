@@ -228,7 +228,6 @@ export const productsRouter = router({
         price: z.number().int().positive().optional(),
         reason: z.string().trim().min(1).max(500).optional(),
         categoryId: z.uuid().optional(),
-        isAvailable: z.boolean().optional(),
         image: z.url().optional(),
         sortOrder: z.number().int().min(0).optional(),
         fulfillmentMode: z

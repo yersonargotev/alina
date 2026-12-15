@@ -8,10 +8,9 @@ if (!process.env.ALINA_PROCEDURE_TEST?.startsWith("alina-procedure-")) {
 
 const { appRouter } = await import("../src/routers");
 const { createMcpEndpoint } = await import("../src/mcp/endpoint");
-const { connectAgent } = await import("./mcp-harness");
+const { ROLES, connectAgent, textOf } = await import("./mcp-harness");
 const { required, testSession } = await import("./sessions");
 
-const ROLES = ["admin", "mesera", "cocina", "caja"] as const;
 const INVENTORY_TOOLS = [
   "list_stock_items",
   "get_stock_item",
@@ -19,13 +18,6 @@ const INVENTORY_TOOLS = [
   "get_recipe",
 ];
 const endpoint = createMcpEndpoint();
-
-const textOf = (result: { content?: unknown }) =>
-  z
-    .array(z.object({ type: z.literal("text"), text: z.string() }))
-    .parse(result.content)
-    .map((block) => block.text)
-    .join("\n");
 
 const adminFor = (userId: string) =>
   appRouter.createCaller({
@@ -182,7 +174,7 @@ test("list_stock_items reports the available stock the inventory screen shows", 
   const { items } = z
     .object({
       items: z.array(
-        z.object({ id: z.string(), availableQuantity: z.string() }).loose()
+        z.object({ id: z.string(), available_quantity: z.string() }).loose()
       ),
     })
     .parse(result.structuredContent);
@@ -194,11 +186,11 @@ test("list_stock_items reports the available stock the inventory screen shows", 
     id: flour.id,
     name: flour.name,
     unit: "g",
-    availableQuantity: "1500.500000",
-    expiredQuantity: "250.000000",
-    lowStock: false,
+    available_quantity: "1500.500000",
+    expired_quantity: "250.000000",
+    low_stock: false,
   });
-  expect(listed?.availableQuantity).toBe(shown?.availableQuantity);
+  expect(listed?.available_quantity).toBe(shown?.availableQuantity);
   expect(listed).not.toHaveProperty("valuation");
   expect(textOf(result)).toContain(`${flour.name}: 1500.5 g available`);
   await client.close();
@@ -218,8 +210,8 @@ test("get_stock_item lists the lots with their remaining quantities and expiry d
     item: {
       id: flour.id,
       unit: "g",
-      availableQuantity: "1500.500000",
-      expiredQuantity: "250.000000",
+      available_quantity: "1500.500000",
+      expired_quantity: "250.000000",
     },
   });
   const { lots } = z
@@ -229,32 +221,32 @@ test("get_stock_item lists the lots with their remaining quantities and expiry d
     {
       id: expect.any(String),
       label: "Lote vencido",
-      receivedQuantity: "250.000000",
-      remainingQuantity: "250.000000",
-      receivedDate: isoDate(-20),
-      expiryDate: isoDate(-5),
+      received_quantity: "250.000000",
+      remaining_quantity: "250.000000",
+      received_date: isoDate(-20),
+      expiry_date: isoDate(-5),
       status: "expired",
-      expiresSoon: false,
+      expires_soon: false,
     },
     {
       id: expect.any(String),
       label: "Lote B",
-      receivedQuantity: "500.500000",
-      remainingQuantity: "500.500000",
-      receivedDate: isoDate(-10),
-      expiryDate: isoDate(2),
+      received_quantity: "500.500000",
+      remaining_quantity: "500.500000",
+      received_date: isoDate(-10),
+      expiry_date: isoDate(2),
       status: "usable",
-      expiresSoon: true,
+      expires_soon: true,
     },
     {
       id: expect.any(String),
       label: "Lote A",
-      receivedQuantity: "1000.000000",
-      remainingQuantity: "1000.000000",
-      receivedDate: isoDate(-10),
-      expiryDate: isoDate(30),
+      received_quantity: "1000.000000",
+      remaining_quantity: "1000.000000",
+      received_date: isoDate(-10),
+      expiry_date: isoDate(30),
       status: "usable",
-      expiresSoon: false,
+      expires_soon: false,
     },
   ]);
   expect(textOf(result)).toContain(`Lote B: 500.5 g, expires ${isoDate(2)}`);
@@ -283,40 +275,40 @@ test("get_recipe returns the published recipe of a recipe product", async () => 
 
   const result = await client.callTool({
     name: "get_recipe",
-    arguments: { productId: cake.id },
+    arguments: { product_id: cake.id },
   });
 
   expect(result.isError).toBeFalsy();
   expect(result.structuredContent).toEqual({
-    productId: cake.id,
-    inventoryPolicy: "recipe",
-    recipeStatus: "valid",
-    revisionId: expect.any(String),
-    yieldQuantity: "1.000000",
-    outputItemId: output.id,
+    product_id: cake.id,
+    inventory_policy: "recipe",
+    recipe_status: "valid",
+    revision_id: expect.any(String),
+    yield_quantity: "1.000000",
+    output_item_id: output.id,
     components: [
       {
-        itemId: flour.id,
-        itemName: flour.name,
+        item_id: flour.id,
+        item_name: flour.name,
         unit: "g",
         quantity: "200.000000",
         role: "ingredient",
       },
       {
-        itemId: box.id,
-        itemName: box.name,
+        item_id: box.id,
+        item_name: box.name,
         unit: "unit",
         quantity: "1.000000",
         role: "packaging",
       },
     ],
-    optionEffects: [
+    option_effects: [
       {
-        modifierId: extraChocolate.id,
-        modifierName: "Extra chocolate",
+        option_id: extraChocolate.id,
+        option_name: "Extra chocolate",
         kind: "extra",
-        itemId: chocolate.id,
-        targetItemId: null,
+        item_id: chocolate.id,
+        target_item_id: null,
         unit: "g",
         quantity: "50.000000",
         role: "ingredient",
@@ -369,36 +361,36 @@ test("preview_future_demand reflects the requirements of confirmed encargos and 
     .object({
       encargos: z.array(z.object({ id: z.string() }).loose()),
       products: z.array(z.object({}).loose()),
-      items: z.array(z.object({ itemId: z.string() }).loose()),
+      items: z.array(z.object({ item_id: z.string() }).loose()),
     })
     .parse(result.structuredContent);
   expect(demand.encargos.map((row) => row.id).toSorted()).toEqual(
     [plain.id, chocolatey.id].toSorted()
   );
   expect(demand.products).toEqual([
-    { productId: cake.id, productName: "Torta de vainilla", quantity: "3" },
+    { product_id: cake.id, product_name: "Torta de vainilla", quantity: "3" },
   ]);
-  const byItem = new Map(demand.items.map((row) => [row.itemId, row]));
+  const byItem = new Map(demand.items.map((row) => [row.item_id, row]));
   expect(byItem.get(flour.id)).toEqual({
-    itemId: flour.id,
-    itemName: flour.name,
+    item_id: flour.id,
+    item_name: flour.name,
     unit: "g",
-    requiredQuantity: "600.000000",
-    consumedQuantity: "0.000000",
-    reservedQuantity: "0.000000",
-    pendingQuantity: "600.000000",
-    availableQuantity: "1500.500000",
-    shortageQuantity: "0.000000",
+    required_quantity: "600.000000",
+    consumed_quantity: "0.000000",
+    reserved_quantity: "0.000000",
+    pending_quantity: "600.000000",
+    available_quantity: "1500.500000",
+    shortage_quantity: "0.000000",
   });
   expect(byItem.get(box.id)).toMatchObject({
     unit: "unit",
-    requiredQuantity: "3.000000",
-    availableQuantity: "0.000000",
-    shortageQuantity: "3.000000",
+    required_quantity: "3.000000",
+    available_quantity: "0.000000",
+    shortage_quantity: "3.000000",
   });
   expect(byItem.get(chocolate.id)).toMatchObject({
-    requiredQuantity: "100.000000",
-    shortageQuantity: "100.000000",
+    required_quantity: "100.000000",
+    shortage_quantity: "100.000000",
   });
   expect(demand.items).toHaveLength(3);
   expect(textOf(result)).toContain("2 open encargos.");
@@ -416,7 +408,7 @@ test("every role can call each inventory tool", async () => {
       { name: "list_stock_items", arguments: {} },
       { name: "get_stock_item", arguments: { id: flour.id } },
       { name: "preview_future_demand", arguments: { from: isoDate(0) } },
-      { name: "get_recipe", arguments: { productId: cake.id } },
+      { name: "get_recipe", arguments: { product_id: cake.id } },
     ];
     for (const call of calls) {
       const result = await client.callTool(call);
