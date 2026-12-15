@@ -69,6 +69,23 @@ claude mcp add --transport http alina-local http://localhost:3001/mcp
 
 Al conectar se abre el login de Alina y una página de consentimiento; el agente actúa con el rol de quien inició sesión. Cada llamada a una herramienta deja una línea `mcp_tool_call` en el log del Worker. Cada persona ve y revoca sus apps en el menú de perfil, "Aplicaciones conectadas"; una app revocada recibe 401 en su siguiente llamada y debe pedir consentimiento otra vez.
 
+### CLI `alina`
+
+`apps/cli` es un cliente MCP del mismo `/mcp`: sus comandos salen de `tools/list`, así que una herramienta nueva en el servidor aparece sin tocar el CLI. Se compila a un solo binario y se instala en `~/.local/bin` (o en `ALINA_INSTALL_DIR`); no se publica en ningún registro.
+
+```bash
+bun -F @alina/cli install-local                  # compila apps/cli/dist/alina y lo copia al PATH
+alina login --server http://localhost:3001      # o ALINA_URL; por defecto, producción
+alina whoami
+alina tools                                      # herramientas con su descripción
+alina list_categories --json                     # --json imprime el contenido estructurado
+alina create_category --name Postres             # una opción por campo de la herramienta
+echo '{"name":"Panes"}' | alina create_category --input -   # entrada anidada como JSON
+alina logout
+```
+
+`login` usa el device authorization grant: muestra un código que apruebas en `/device` con tu sesión de Alina abierta. Los tokens se guardan en el llavero del sistema (servicio `alina`, una entrada por servidor; en Linux necesita libsecret) y se renuevan solos. Si una herramienta exige `operation_id` y no lo pasas, el CLI genera uno y lo imprime en stderr para reintentar con `--operation-id`. Un error de la API sale por stderr con su mensaje en español y código de salida 1.
+
 ## Pruebas
 
 - Unitarias (como en CI): `git ls-files -z '*.test.ts' '*.test.tsx' | VITE_SITE_URL=http://127.0.0.1:3104 xargs -0 -n1 bun test --no-env-file`.
