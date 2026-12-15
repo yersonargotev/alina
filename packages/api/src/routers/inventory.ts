@@ -26,6 +26,7 @@ import {
   rollbackMappingInput,
 } from "../lib/inventory/cutover";
 import { Exact } from "../lib/inventory/decimal";
+import { encargoDemand, encargoDemandInput } from "../lib/inventory/encargos";
 import {
   activateDirectStock,
   activationPreview,
@@ -160,6 +161,9 @@ export const inventoryRouter = router({
   previewDemand: anyRoleProcedure
     .input(recipeDemandInput)
     .query(async ({ input }) => await previewRecipeDemand(input)),
+  futureDemand: anyRoleProcedure
+    .input(encargoDemandInput)
+    .query(async ({ input }) => await encargoDemand(input)),
   startProduction: cocinaProcedure
     .input(productionStartInput)
     .mutation(
