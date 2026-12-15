@@ -43,6 +43,32 @@ test("two simultaneous availability toggles both apply", async () => {
   );
 });
 
+test("the product list filters by a partial name, ignoring case", async () => {
+  const category = await admin.categories.create({ name: "Catalog search" });
+  const categoryId = category?.id ?? "";
+  const chocolate = await admin.products.create({
+    name: "Torta de chocolate",
+    price: 4500,
+    categoryId,
+  });
+  const vanilla = await admin.products.create({
+    name: "Torta de vainilla",
+    price: 4200,
+    categoryId,
+  });
+  await admin.products.create({ name: "Croissant", price: 300, categoryId });
+
+  const matches = await admin.products.list({ categoryId, name: "CHOCO" });
+  const cakes = await admin.products.list({ categoryId, name: "torta" });
+  const everything = await admin.products.list({ categoryId });
+
+  expect(matches.map((entry) => entry.id)).toEqual([chocolate.id]);
+  expect(cakes.map((entry) => entry.id).toSorted()).toEqual(
+    [chocolate.id, vanilla.id].toSorted()
+  );
+  expect(everything).toHaveLength(3);
+});
+
 test("resetting notification config restores every default", async () => {
   await admin.notificationConfig.resetDefaults();
   const defaults = await admin.notificationConfig.listAll();
