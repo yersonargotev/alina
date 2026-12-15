@@ -425,10 +425,13 @@ export const setProductAvailability = defineTool({
       });
     }
     // The API only toggles: toggle when the product is not already there.
-    const product =
+    // Otherwise rewrite its name as it is, so the admin-only role check of a
+    // catalog write still applies; no price changes, so no price history.
+    const product = written(
       current.isAvailable === input.isAvailable
-        ? current
-        : written(await caller.products.toggleAvailability({ id: input.id }));
+        ? await caller.products.update({ id: input.id, name: current.name })
+        : await caller.products.toggleAvailability({ id: input.id })
+    );
     return { product: toProduct(product) };
   },
   summarize: ({ product }) =>

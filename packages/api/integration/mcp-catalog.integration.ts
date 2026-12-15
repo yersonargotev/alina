@@ -325,6 +325,8 @@ test("cocina, mesera and caja agents are refused every catalog write with the AP
     ],
     ["update_product", { id: productId, selling_price: "0.50" }],
     ["set_product_availability", { id: productId, is_available: false }],
+    // Already available: setting it again changes nothing, but is a write.
+    ["set_product_availability", { id: productId, is_available: true }],
     ["create_option_group", { product_id: productId, name: "Intruso" }],
     ["update_option_group", { id: optionGroupId, name: "Intruso" }],
     ["create_option", { option_group_id: optionGroupId, name: "Intruso" }],
