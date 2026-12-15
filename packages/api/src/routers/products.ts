@@ -12,7 +12,7 @@ import {
 import { priceHistory } from "@alina/db/schema/price-history";
 import { businessDate } from "@alina/db/store-time";
 import { TRPCError } from "@trpc/server";
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import type { SQL } from "drizzle-orm";
 import { z } from "zod";
 
@@ -46,6 +46,8 @@ export const productsRouter = router({
       z
         .object({
           categoryId: z.uuid().optional(),
+          /** Part of the product's name, in any letter case */
+          name: z.string().trim().min(1).max(100).optional(),
           onlyAvailable: z.boolean().default(true),
         })
         .optional()
@@ -55,6 +57,12 @@ export const productsRouter = router({
 
       if (input?.categoryId) {
         conditions.push(eq(product.categoryId, input.categoryId));
+      }
+
+      if (input?.name) {
+        conditions.push(
+          sql`instr(lower(${product.name}), lower(${input.name})) > 0`
+        );
       }
 
       if (input?.onlyAvailable !== false) {
@@ -220,6 +228,7 @@ export const productsRouter = router({
         price: z.number().int().positive().optional(),
         reason: z.string().trim().min(1).max(500).optional(),
         categoryId: z.uuid().optional(),
+        isAvailable: z.boolean().optional(),
         image: z.url().optional(),
         sortOrder: z.number().int().min(0).optional(),
         fulfillmentMode: z
@@ -407,6 +416,12 @@ export const productsRouter = router({
         })
         .returning();
 
+      if (!created) {
+        throw new TRPCError({
+          code: "INTERNAL_SERVER_ERROR",
+          message: "No se pudo crear el registro",
+        });
+      }
       return { ...created, modifiers: [] };
     }),
 
