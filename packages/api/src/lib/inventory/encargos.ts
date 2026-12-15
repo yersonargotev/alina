@@ -1083,6 +1083,21 @@ export async function projectEncargo(id: string) {
   return await projectEncargoTx(db, row);
 }
 
+/** The stage `stageCondition` selects, read from a projected encargo */
+export function encargoStageOf(row: {
+  cancellation: { status: "active" | "cancelled" };
+  handover: { status: "pending" | "dispatched" | "completed" };
+  preparation: { status: "pending" | "scheduled" | "in_progress" | "ready" };
+}): EncargoStage {
+  if (row.cancellation.status === "cancelled") {
+    return "cancelled";
+  }
+  if (row.handover.status !== "pending") {
+    return row.handover.status;
+  }
+  return row.preparation.status;
+}
+
 function stageCondition(stage: EncargoStage): SQL | undefined {
   if (stage === "cancelled") {
     return isNotNull(encargo.cancelledAt);
