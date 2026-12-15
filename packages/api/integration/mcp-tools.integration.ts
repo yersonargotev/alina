@@ -10,7 +10,6 @@ if (!process.env.ALINA_PROCEDURE_TEST?.startsWith("alina-procedure-")) {
 
 const { appRouter } = await import("../src/routers");
 const { createMcpEndpoint } = await import("../src/mcp/endpoint");
-const { agentTools, defineTool, readOnly } = await import("../src/mcp/tools");
 const { authRequest, connectAgent, createStaffUser, signIn } =
   await import("./mcp-harness");
 const { testSession, required } = await import("./sessions");
@@ -30,31 +29,10 @@ const textOf = (result: { content?: unknown }) =>
     .map((block) => block.text)
     .join("\n");
 
-// Admin-only and validating procedures, reached through test tools so the
-// boundary can be exercised before the catalog has such tools of its own.
-const listStaff = defineTool({
-  name: "list_staff",
-  title: "List staff",
-  description: "Test tool over an admin-only procedure.",
-  input: z.object({}),
-  output: z.object({ count: z.number() }),
-  annotations: readOnly,
-  run: async (caller) => ({ count: (await caller.users.list()).length }),
-  summarize: ({ count }) => `${count} staff members.`,
-});
-const renameCategory = defineTool({
-  name: "rename_category",
-  title: "Rename category",
-  description: "Test tool over a validating procedure.",
-  input: z.object({ id: z.string(), name: z.string() }),
-  output: z.object({ id: z.string() }),
-  annotations: { ...readOnly, readOnlyHint: false },
-  run: async (caller, input) => required(await caller.categories.update(input)),
-  summarize: ({ id }) => `Renamed ${id}.`,
-});
+// get_price_history is admin-only and update_category validates its input.
+const priceHistoryArgs = { productId: crypto.randomUUID() };
 const logged: ToolCallLog[] = [];
 const endpoint = createMcpEndpoint({
-  tools: [...agentTools, listStaff, renameCategory],
   log: (entry) => logged.push(entry),
 });
 
@@ -112,7 +90,10 @@ test("list_categories returns its categories as structured content plus a text s
 test("a forbidden API call is a tool error that keeps the API's Spanish message", async () => {
   const { client } = await connectAgent("mesera", endpoint);
 
-  const result = await client.callTool({ name: "list_staff", arguments: {} });
+  const result = await client.callTool({
+    name: "get_price_history",
+    arguments: priceHistoryArgs,
+  });
 
   expect(result.isError).toBe(true);
   expect(textOf(result)).toBe("Rol 'mesera' no tiene acceso. Requiere: admin");
@@ -126,11 +107,11 @@ test("validation and not-found errors stay distinguishable from forbidden ones",
   const { client } = await connectAgent("admin", endpoint);
 
   const invalid = await client.callTool({
-    name: "rename_category",
+    name: "update_category",
     arguments: { id: "no-es-un-uuid", name: "Tortas" },
   });
   const missing = await client.callTool({
-    name: "rename_category",
+    name: "update_category",
     arguments: { id: crypto.randomUUID(), name: "Tortas" },
   });
 
@@ -149,7 +130,12 @@ test("validation and not-found errors stay distinguishable from forbidden ones",
 test("a role change takes effect on the next call with the same token", async () => {
   const { client, user } = await connectAgent("mesera", endpoint);
   expect(
-    (await client.callTool({ name: "list_staff", arguments: {} })).isError
+    (
+      await client.callTool({
+        name: "get_price_history",
+        arguments: priceHistoryArgs,
+      })
+    ).isError
   ).toBe(true);
 
   const admin = await createStaffUser("admin");
@@ -159,9 +145,12 @@ test("a role change takes effect on the next call with the same token", async ()
   });
   expect(promoted.status).toBe(200);
 
-  const result = await client.callTool({ name: "list_staff", arguments: {} });
+  const result = await client.callTool({
+    name: "get_price_history",
+    arguments: priceHistoryArgs,
+  });
   expect(result.isError).toBeFalsy();
-  expect(result.structuredContent).toMatchObject({ count: expect.any(Number) });
+  expect(result.structuredContent).toEqual({ entries: [] });
   await client.close();
 });
 
@@ -170,7 +159,10 @@ test("each tool call emits one structured log line with user, client, tool, outc
   const before = logged.length;
 
   await client.callTool({ name: "list_categories", arguments: {} });
-  await client.callTool({ name: "list_staff", arguments: {} });
+  await client.callTool({
+    name: "get_price_history",
+    arguments: priceHistoryArgs,
+  });
 
   expect(logged.slice(before)).toEqual([
     {
@@ -185,7 +177,7 @@ test("each tool call emits one structured log line with user, client, tool, outc
       event: "mcp_tool_call",
       userId: user.id,
       clientId,
-      tool: "list_staff",
+      tool: "get_price_history",
       outcome: "FORBIDDEN",
       durationMs: expect.any(Number),
     },

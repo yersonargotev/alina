@@ -161,11 +161,11 @@ const cakeOnTheMenu = async (agent: Agent) => {
 
 const confirmation = (productId: string, fulfillmentDate = "2032-05-14") => ({
   operation_id: crypto.randomUUID(),
-  customer_name: "Lucía Méndez",
-  customer_phone: "3157778899",
-  fulfillment_date: fulfillmentDate,
-  fulfillment_channel: "pickup",
-  lines: [{ product_id: productId, quantity: 2 }],
+  customerName: "Lucía Méndez",
+  customerPhone: "3157778899",
+  fulfillmentDate,
+  fulfillmentChannel: "pickup",
+  lines: [{ productId, quantity: 2 }],
 });
 
 test("the encargo tools are listed with their hints and the excluded operations are absent", async () => {
@@ -230,9 +230,9 @@ test("a mesera confirms an encargo once, however often the call is retried", asy
     ...confirmation(cake.id, "2032-04-20"),
     lines: [
       {
-        product_id: cake.id,
+        productId: cake.id,
         quantity: 2,
-        option_ids: [arequipe.id],
+        optionIds: [arequipe.id],
         notes: "Feliz cumpleaños",
       },
     ],
@@ -281,8 +281,8 @@ test("a mesera confirms an encargo once, however often the call is retried", asy
   });
   const found = await succeeded(foundSchema, mesera, "find_encargos", {
     customer: "lucia mendez",
-    fulfillment_from: "2032-04-20",
-    fulfillment_to: "2032-04-20",
+    fulfillmentFrom: "2032-04-20",
+    fulfillmentTo: "2032-04-20",
   });
   expect(found.encargos.map((row) => row.id)).toEqual([confirmed.id]);
   await mesera.client.close();
@@ -305,14 +305,14 @@ test("caja quotes and applies a revision, takes an advance, and the encargo show
   );
   const [line] = confirmed.lines;
   const revision = {
-    encargo_id: confirmed.id,
-    expected_revision_id: confirmed.revisionId,
+    encargoId: confirmed.id,
+    expectedRevisionId: confirmed.revisionId,
     lines: [
       {
-        order_item_id: required(line).orderItemId,
-        product_id: cake.id,
+        orderItemId: required(line).orderItemId,
+        productId: cake.id,
         quantity: 3,
-        agreed_unit_price: "38.50",
+        agreedUnitPrice: "38.50",
       },
     ],
     reason: "El cliente pidió una torta más",
@@ -346,16 +346,16 @@ test("caja quotes and applies a revision, takes an advance, and the encargo show
   expect(revised.revisionNumber).toBe(2);
   const paid = await succeeded(encargoSchema, caja, "record_encargo_payment", {
     operation_id: crypto.randomUUID(),
-    encargo_id: confirmed.id,
+    encargoId: confirmed.id,
     amount: "40",
-    payment_method: "transferencia",
-    collection_channel: "pickup",
+    paymentMethod: "transferencia",
+    collectionChannel: "pickup",
     reference: "Adelanto por WhatsApp",
   });
   expect(paid.payment).toMatchObject({ status: "partial", balance: "78.50" });
 
   const shown = await succeeded(encargoSchema, caja, "get_encargo", {
-    encargo_id: confirmed.id,
+    encargoId: confirmed.id,
   });
   expect(shown).toMatchObject({
     revisionId: revised.revisionId,
@@ -405,8 +405,8 @@ test("cocina schedules an encargo and an admin cancels an unprepared one", async
 
   const scheduled = await succeeded(encargoSchema, cocina, "schedule_encargo", {
     operation_id: crypto.randomUUID(),
-    encargo_id: scheduledOne.id,
-    planned_preparation_date: "2032-05-31",
+    encargoId: scheduledOne.id,
+    plannedPreparationDate: "2032-05-31",
   });
   expect(scheduled.preparation.status).toBe("scheduled");
   expect(scheduled.preparation.covered).toBe(false);
@@ -416,14 +416,14 @@ test("cocina schedules an encargo and an admin cancels an unprepared one", async
     "cancel_unprepared_encargo",
     {
       operation_id: crypto.randomUUID(),
-      encargo_id: cancelledOne.id,
-      refund_amount: "0",
+      encargoId: cancelledOne.id,
+      refundAmount: "0",
       reason: "El cliente canceló la fiesta",
     }
   );
   expect(cancelled.status).toBe("cancelled");
 
-  const june = { fulfillment_from: "2032-06-01", fulfillment_to: "2032-06-30" };
+  const june = { fulfillmentFrom: "2032-06-01", fulfillmentTo: "2032-06-30" };
   const byStatus = async (status: string) =>
     (
       await succeeded(foundSchema, cocina, "find_encargos", { ...june, status })
@@ -449,10 +449,10 @@ test("roles are refused with the API's Spanish messages", async () => {
   expect(
     await refused(mesera, "record_encargo_payment", {
       operation_id: crypto.randomUUID(),
-      encargo_id: confirmed.id,
+      encargoId: confirmed.id,
       amount: "10.00",
-      payment_method: "efectivo",
-      collection_channel: "pickup",
+      paymentMethod: "efectivo",
+      collectionChannel: "pickup",
     })
   ).toEqual({
     code: "FORBIDDEN",
@@ -467,13 +467,13 @@ test("roles are refused with the API's Spanish messages", async () => {
   expect(
     await refused(mesera, "cancel_unprepared_encargo", {
       operation_id: crypto.randomUUID(),
-      encargo_id: confirmed.id,
-      refund_amount: "0",
+      encargoId: confirmed.id,
+      refundAmount: "0",
       reason: "No debe poder",
     })
   ).toMatchObject({ code: "FORBIDDEN" });
   expect(
-    await refused(mesera, "get_encargo", { encargo_id: crypto.randomUUID() })
+    await refused(mesera, "get_encargo", { encargoId: crypto.randomUUID() })
   ).toEqual({ code: "NOT_FOUND", message: "Encargo no encontrado" });
   await mesera.client.close();
   await cocina.client.close();
