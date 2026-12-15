@@ -67,7 +67,7 @@ La app es también un servidor MCP en `/mcp`, con Better Auth como servidor OAut
 claude mcp add --transport http alina-local http://localhost:3001/mcp
 ```
 
-Al conectar se abre el login de Alina y una página de consentimiento; el agente actúa con el rol de quien inició sesión. Cada llamada a una herramienta deja una línea `mcp_tool_call` en el log del Worker.
+Al conectar se abre el login de Alina y una página de consentimiento; el agente actúa con el rol de quien inició sesión. Cada llamada a una herramienta deja una línea `mcp_tool_call` en el log del Worker. Cada persona ve y revoca sus apps en el menú de perfil, "Aplicaciones conectadas"; una app revocada recibe 401 en su siguiente llamada y debe pedir consentimiento otra vez.
 
 ## Pruebas
 

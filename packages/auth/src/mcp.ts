@@ -1,6 +1,9 @@
 import { env } from "@alina/env/server";
 import { createMcpProtectedRequestHandler } from "@better-auth/mcp";
+import { createResourceServerChallenge } from "@better-auth/oauth-provider";
+import { APIError } from "better-auth/api";
 import { createDpopReplayStore } from "better-auth/oauth2";
+import { z } from "zod";
 
 import { auth, authIssuer, mcpResource } from "./index";
 
@@ -36,3 +39,33 @@ export const protectMcpRequest =
       handler
     )(request);
   };
+
+// The challenge is a better-call APIError, whose type the linter cannot see.
+const challengeSchema = z.object({ headers: z.record(z.string(), z.string()) });
+
+/**
+ * The 401 for a token that verified but must no longer be honored (its app
+ * was revoked): the same `invalid_token` challenge as an expired token, so
+ * the client goes back through authorization and consent.
+ */
+export const invalidTokenResponse = (request: Request, description: string) => {
+  const challenge: unknown = createResourceServerChallenge(
+    new APIError("UNAUTHORIZED", {
+      error: "invalid_token",
+      error_description: description,
+    }),
+    mcpResource(env),
+    { request }
+  );
+  return Response.json(
+    {
+      jsonrpc: "2.0",
+      error: { code: -32_000, message: description },
+      id: null,
+    },
+    {
+      status: 401,
+      headers: challengeSchema.parse(challenge).headers,
+    }
+  );
+};

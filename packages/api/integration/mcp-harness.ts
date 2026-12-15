@@ -83,23 +83,26 @@ export const signIn = async (email: string) => {
 
 const base64url = (bytes: Buffer) => bytes.toString("base64url");
 
-/**
- * Runs the OAuth flow an MCP client runs: it registers itself, the person
- * signs in and consents, and the client exchanges the code (with PKCE) for
- * an access token bound to the MCP endpoint.
- */
-export const issueAccessToken = async (email: string) => {
+/** Registers a public MCP client the way Claude Code and Cursor do */
+export const registerClient = async (name = "Agente de prueba") => {
   const registered = await authRequest("/api/auth/oauth2/register", {
     body: {
-      client_name: "Agente de prueba",
+      client_name: name,
       redirect_uris: [REDIRECT_URI],
       token_endpoint_auth_method: "none",
       grant_types: ["authorization_code", "refresh_token"],
       response_types: ["code"],
     },
   });
-  const clientId = clientSchema.parse(await registered.json()).client_id;
-  const cookie = await signIn(email);
+  return clientSchema.parse(await registered.json()).client_id;
+};
+
+/**
+ * Starts an authorization request for a signed-in person. Better Auth
+ * answers with a redirect: to the consent page, or straight back to the
+ * client with a code when the person already consented.
+ */
+export const authorizeClient = async (clientId: string, cookie: string) => {
   const verifier = base64url(randomBytes(32));
   const authorize = new URLSearchParams({
     response_type: "code",
@@ -115,7 +118,38 @@ export const issueAccessToken = async (email: string) => {
     `/api/auth/oauth2/authorize?${authorize.toString()}`,
     { cookie }
   );
-  const consentPage = new URL(authorized.headers.get("location") ?? "", ORIGIN);
+  const redirect = new URL(authorized.headers.get("location") ?? "", ORIGIN);
+  return { redirect, verifier };
+};
+
+const tokenRequest = (form: Record<string, string>) =>
+  authRequest("/api/auth/oauth2/token", {
+    form: new URLSearchParams({ ...form, resource: MCP_URL }),
+  });
+
+/** Exchanges a refresh token, as a client does when its access token expires */
+export const refreshAccessToken = (clientId: string, refreshToken: string) =>
+  tokenRequest({
+    grant_type: "refresh_token",
+    client_id: clientId,
+    refresh_token: refreshToken,
+  });
+
+/**
+ * Runs the OAuth flow an MCP client runs: it registers itself (unless an
+ * existing client is given), the person signs in and consents, and the client
+ * exchanges the code (with PKCE) for tokens bound to the MCP endpoint.
+ */
+export const issueAccessToken = async (
+  email: string,
+  existingClientId?: string
+) => {
+  const clientId = existingClientId ?? (await registerClient());
+  const cookie = await signIn(email);
+  const { redirect: consentPage, verifier } = await authorizeClient(
+    clientId,
+    cookie
+  );
   if (consentPage.pathname !== "/consent") {
     throw new Error(`Expected the consent page, got ${consentPage.href}`);
   }
@@ -124,22 +158,21 @@ export const issueAccessToken = async (email: string) => {
     body: { accept: true, oauth_query: consentPage.search.slice(1) },
   });
   const callback = new URL(redirectSchema.parse(await consented.json()).url);
-  const token = await authRequest("/api/auth/oauth2/token", {
-    form: new URLSearchParams({
-      grant_type: "authorization_code",
-      code: callback.searchParams.get("code") ?? "",
-      redirect_uri: REDIRECT_URI,
-      client_id: clientId,
-      code_verifier: verifier,
-      resource: MCP_URL,
-    }),
+  const token = await tokenRequest({
+    grant_type: "authorization_code",
+    code: callback.searchParams.get("code") ?? "",
+    redirect_uri: REDIRECT_URI,
+    client_id: clientId,
+    code_verifier: verifier,
   });
   if (!token.ok) {
     throw new Error(`Token exchange failed: ${await token.text()}`);
   }
+  const tokens = tokenSchema.parse(await token.json());
   return {
     clientId,
-    accessToken: tokenSchema.parse(await token.json()).access_token,
+    accessToken: tokens.access_token,
+    refreshToken: tokens.refresh_token,
   };
 };
 
