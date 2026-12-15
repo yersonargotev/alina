@@ -59,6 +59,16 @@ No crees `apps/web/.dev.vars`: si existe, Wrangler lo usa en lugar de `.env` y e
 
 Las pantallas en vivo (cocina, caja, mesera, admin) se actualizan sin recargar. El transporte vive en `packages/realtime` y corre dentro del mismo Worker: `bun -F web dev` no necesita otro servicio.
 
+## Agentes (MCP)
+
+La app es también un servidor MCP en `/mcp`, con Better Auth como servidor OAuth (ADR 0007). Para conectar Claude Code a la app local:
+
+```bash
+claude mcp add --transport http alina-local http://localhost:3001/mcp
+```
+
+Al conectar se abre el login de Alina y una página de consentimiento; el agente actúa con el rol de quien inició sesión. Cada llamada a una herramienta deja una línea `mcp_tool_call` en el log del Worker.
+
 ## Pruebas
 
 - Unitarias (como en CI): `git ls-files -z '*.test.ts' '*.test.tsx' | VITE_SITE_URL=http://127.0.0.1:3104 xargs -0 -n1 bun test --no-env-file`.

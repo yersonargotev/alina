@@ -97,14 +97,16 @@ export const listCategories = defineTool({
   output: z.object({ categories: z.array(categorySchema) }),
   annotations: readOnly,
   run: async (caller) => ({ categories: await caller.categories.list() }),
-  summarize: ({ categories }) =>
-    categories.length === 0
-      ? "No categories."
-      : `${categories.length} categories: ${categories
-          .map((category) =>
-            category.isActive ? category.name : `${category.name} (inactive)`
-          )
-          .join(", ")}.`,
+  summarize: ({ categories }) => {
+    if (categories.length === 0) {
+      return "No categories.";
+    }
+    const names = categories.map((category) =>
+      category.isActive ? category.name : `${category.name} (inactive)`
+    );
+    const noun = categories.length === 1 ? "category" : "categories";
+    return `${categories.length} ${noun}: ${names.join(", ")}.`;
+  },
 });
 
 /** The curated tools agents see, in the order `tools/list` returns them */
