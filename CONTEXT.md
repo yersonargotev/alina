@@ -22,7 +22,7 @@ Alina is a pastry business with four business lines: coffee service, bakery, cus
 
 **Product option**: A selectable characteristic or customization of a product. Its configuration determines the relevant price or recipe effect.
 
-**Advance order (Encargo)**: An order for one or more products to be fulfilled on an agreed date, with customer contact information and delivery information when applicable. It can include any product and is not restricted to cakes. _Avoid_: Custom cake order or table order as a synonym for all encargos.
+**Advance order (Encargo)**: An order for one or more products to be fulfilled on an agreed date, with customer contact information and delivery information when applicable. It can include any product and is not restricted to cakes. _Avoid_: Custom cake order or table order as a synonym for all encargos; pedido, which can also mean a table order.
 
 **Advance payment (Adelanto)**: A payment made toward an encargo before its remaining balance is settled. Its amount is entered for the order rather than fixed to a universal amount or percentage.
 
