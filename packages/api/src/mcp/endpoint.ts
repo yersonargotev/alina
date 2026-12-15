@@ -1,10 +1,11 @@
-import { protectMcpRequest } from "@alina/auth/mcp";
+import { invalidTokenResponse, protectMcpRequest } from "@alina/auth/mcp";
 import { db } from "@alina/db";
 import { user } from "@alina/db/schema";
 import type { RealtimePublisher } from "@alina/realtime/events";
 import { createMcpHandler } from "@modelcontextprotocol/server";
 import { eq } from "drizzle-orm";
 
+import { isAppConnected } from "../lib/connected-apps";
 import { appRouter } from "../routers";
 import { createAgentServer } from "./server";
 import type { ToolCallOutcome } from "./server";
@@ -42,7 +43,8 @@ const rejected = (message: string) =>
  * The `/mcp` endpoint: stateless Streamable HTTP, with the 2025-era
  * stateless fallback. Every request verifies its access token, then loads
  * the person from the database, so a ban or a role change applies on the
- * next call; role claims in the token are never trusted.
+ * next call; role claims in the token are never trusted. A token whose app
+ * the person revoked is answered 401, although it has not expired.
  */
 export const createMcpEndpoint = ({
   publisher,
@@ -52,6 +54,9 @@ export const createMcpEndpoint = ({
   protectMcpRequest(async (request, claims) => {
     const userId = String(claims.sub);
     const clientId = String(claims.azp);
+    if (!(await isAppConnected(userId, clientId))) {
+      return invalidTokenResponse(request, "The app's access was revoked");
+    }
     const person = await db.query.user.findFirst({
       where: eq(user.id, userId),
     });

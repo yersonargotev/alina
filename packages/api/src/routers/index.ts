@@ -1,6 +1,7 @@
 import { protectedProcedure, publicProcedure, router } from "../index";
 import { cashShiftsRouter } from "./cash-shifts";
 import { categoriesRouter } from "./categories";
+import { connectedAppsRouter } from "./connected-apps";
 import { encargosRouter } from "./encargos";
 import { inventoryRouter } from "./inventory";
 import { notificationConfigRouter } from "./notification-config";
@@ -25,6 +26,7 @@ export const appRouter = router({
   categories: categoriesRouter,
   tables: tablesRouter,
   users: usersRouter,
+  connectedApps: connectedAppsRouter,
   notificationConfig: notificationConfigRouter,
   notifications: notificationsRouter,
   settings: settingsRouter,
