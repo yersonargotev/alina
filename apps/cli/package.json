@@ -1,0 +1,27 @@
+{
+  "name": "@alina/cli",
+  "private": true,
+  "bin": {
+    "alina": "./src/index.ts"
+  },
+  "type": "module",
+  "exports": {
+    "./*": {
+      "default": "./src/*.ts"
+    }
+  },
+  "scripts": {
+    "build": "bun build ./src/index.ts --compile --minify --no-compile-autoload-dotenv --no-compile-autoload-bunfig --outfile dist/alina",
+    "check-types": "tsc --noEmit",
+    "install-local": "bun run build && bun scripts/install.ts"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/client": "2.5.0",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@alina/config": "workspace:*",
+    "@types/bun": "catalog:",
+    "typescript": "catalog:"
+  }
+}

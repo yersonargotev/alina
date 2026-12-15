@@ -21,6 +21,40 @@ mock.module("@/lib/auth-client", () => ({
   authClient: { signOut },
 }));
 
+let connectedApps = [
+  {
+    clientId: "claude",
+    name: "Claude",
+    connectedAt: "2026-12-01T10:00:00.000Z",
+    lastUsedAt: "2026-12-14T09:30:00.000Z",
+  },
+];
+const revokeApp = mock((input: { clientId: string }) => {
+  connectedApps = connectedApps.filter(
+    (app) => app.clientId !== input.clientId
+  );
+  return Promise.resolve(input);
+});
+mock.module("@/utils/trpc", () => ({
+  useTRPC: () => ({
+    connectedApps: {
+      list: {
+        queryKey: () => ["connectedApps.list"],
+        queryOptions: () => ({
+          queryKey: ["connectedApps.list"],
+          queryFn: () => connectedApps,
+        }),
+      },
+      revoke: {
+        mutationOptions: (options: object) => ({
+          ...options,
+          mutationFn: revokeApp,
+        }),
+      },
+    },
+  }),
+}));
+
 // React DOM detects input events when it loads, so it (and everything that
 // imports it) must load after jsdom is installed.
 const {
@@ -32,6 +66,8 @@ const {
 } = await import("@tanstack/react-router");
 const { cleanup, fireEvent, render, waitFor, within } =
   await import("@testing-library/react");
+const { QueryClient, QueryClientProvider } =
+  await import("@tanstack/react-query");
 const { AppShell } = await import("./app-shell");
 
 const NAV: ShellNav = {
@@ -72,7 +108,11 @@ const renderShell = (path: string) => {
     history: createMemoryHistory({ initialEntries: [path] }),
     routeTree: rootRoute.addChildren(routes),
   });
-  return render(<RouterProvider router={router} />);
+  return render(
+    <QueryClientProvider client={new QueryClient()}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>
+  );
 };
 
 const rail = async (view: ReturnType<typeof render>) =>
@@ -161,5 +201,29 @@ describe("AppShell", () => {
     fireEvent.click(menu.getByRole("menuitem", { name: /Cerrar sesión/ }));
 
     expect(signOut).toHaveBeenCalledTimes(1);
+  });
+
+  it("lists the connected apps from the profile menu and revokes one", async () => {
+    const view = renderShell("/caja");
+
+    fireEvent.click(
+      await view.findByRole("button", { name: "Perfil de Sofía Caja" })
+    );
+    fireEvent.click(
+      within(await view.findByRole("menu")).getByRole("menuitem", {
+        name: /Aplicaciones conectadas/,
+      })
+    );
+    const dialog = within(
+      await view.findByRole("dialog", { name: "Aplicaciones conectadas" })
+    );
+    expect(await dialog.findByText("Claude")).toBeTruthy();
+
+    fireEvent.click(dialog.getByRole("button", { name: "Revocar" }));
+
+    expect(
+      await dialog.findByText("Ninguna aplicación conectada")
+    ).toBeTruthy();
+    expect(revokeApp.mock.calls[0]?.[0]).toEqual({ clientId: "claude" });
   });
 });

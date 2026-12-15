@@ -3,6 +3,18 @@ import { z } from "zod";
 
 import { costInput, Exact, quantityInput, quantityString } from "./decimal";
 
+/** Whether the customer picks the encargo up or it is delivered */
+export const fulfillmentChannel = z.enum(["pickup", "delivery"]);
+export const paymentMethod = z.enum(["efectivo", "tarjeta", "transferencia"]);
+/** How much of an encargo's total has been paid */
+export const encargoPaymentStatus = z.enum(["unpaid", "partial", "paid"]);
+export const encargoPreparationStatus = z.enum([
+  "pending",
+  "scheduled",
+  "in_progress",
+  "ready",
+]);
+
 export const configuration = z.object({
   name: z.string().trim().min(1).max(200),
   canonicalUnit: z.enum(["g", "ml", "unit"]),
@@ -277,13 +289,36 @@ export const encargoReviseInput = encargoQuoteInput.extend({
 });
 export type EncargoReviseInput = z.infer<typeof encargoReviseInput>;
 
+/** Where an encargo is in its life: preparation, then handover, or cancelled */
+export const encargoStages = [
+  "pending",
+  "scheduled",
+  "in_progress",
+  "ready",
+  "dispatched",
+  "completed",
+  "cancelled",
+] as const;
+export type EncargoStage = (typeof encargoStages)[number];
+
+export const encargoListInput = z
+  .object({
+    stage: z.enum(encargoStages).optional(),
+    fulfillmentFrom: z.iso.date().optional(),
+    fulfillmentTo: z.iso.date().optional(),
+    /** Part of the customer's name (accents and case ignored) or phone */
+    customer: z.string().trim().max(200).optional(),
+  })
+  .optional();
+export type EncargoListInput = z.infer<typeof encargoListInput>;
+
 export const encargoConfirmInput = z
   .object({
     operationId: z.uuid(),
     customerName: z.string().trim().min(1).max(200),
     customerPhone: z.string().trim().min(7).max(30),
     fulfillmentDate: z.iso.date(),
-    fulfillmentChannel: z.enum(["pickup", "delivery"]),
+    fulfillmentChannel,
     deliveryAddress: z.string().trim().max(500).optional(),
     deliveryDetails: z.string().trim().max(1000).optional(),
     notes: z.string().trim().max(1000).optional(),
@@ -308,8 +343,8 @@ export const encargoPaymentInput = z
     operationId: z.uuid(),
     encargoId: z.uuid(),
     amount: z.number().int().min(1).max(999_999_999),
-    paymentMethod: z.enum(["efectivo", "tarjeta", "transferencia"]),
-    collectionChannel: z.enum(["pickup", "delivery"]),
+    paymentMethod,
+    collectionChannel: fulfillmentChannel,
     occurredAt: z.iso.datetime().optional(),
     cashShiftId: z.uuid().optional(),
     collectorName: z.string().trim().min(1).max(200).optional(),
@@ -410,8 +445,8 @@ export const encargoExecuteRefundInput = z
     operationId: z.uuid(),
     authorizationId: z.uuid(),
     amount: z.number().int().min(1).max(999_999_999),
-    paymentMethod: z.enum(["efectivo", "tarjeta", "transferencia"]),
-    collectionChannel: z.enum(["pickup", "delivery"]),
+    paymentMethod,
+    collectionChannel: fulfillmentChannel,
     occurredAt: z.iso.datetime().optional(),
     cashShiftId: z.uuid().optional(),
     collectorName: z.string().trim().min(1).max(200).optional(),
