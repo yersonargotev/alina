@@ -1,12 +1,5 @@
 import { Button } from "@alina/ui/components/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardFooter,
-  CardHeader,
-  CardTitle,
-} from "@alina/ui/components/card";
+import { CardContent, CardFooter } from "@alina/ui/components/card";
 import { Input } from "@alina/ui/components/input";
 import { Label } from "@alina/ui/components/label";
 import { useMutation, useQuery } from "@tanstack/react-query";
@@ -14,10 +7,15 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { z } from "zod";
 
+import {
+  ConnectCard,
+  ConnectDecision,
+  errorMessage,
+  useOAuthClient,
+} from "@/components/connect-app";
 import Loader from "@/components/loader";
 import SignInForm from "@/components/sign-in-form";
 import { authClient } from "@/lib/auth-client";
-import { getRoleLabel } from "@/lib/role-navigation";
 import { getPrivatePageHead } from "@/lib/seo";
 
 export const Route = createFileRoute("/device")({
@@ -55,10 +53,7 @@ function DevicePage() {
   return (
     <div className="mx-auto flex w-full max-w-md flex-col p-4 pt-10 md:pt-16">
       {userCode ? (
-        <DeviceRequest
-          role={(session.data.user as { role?: string }).role}
-          userCode={userCode}
-        />
+        <DeviceRequest role={session.data.user.role} userCode={userCode} />
       ) : (
         <CodeForm />
       )}
@@ -70,17 +65,10 @@ function CodeForm() {
   const navigate = useNavigate({ from: "/device" });
   const [code, setCode] = useState("");
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>
-          <h1 className="text-2xl font-semibold tracking-tight text-balance">
-            Conectar dispositivo
-          </h1>
-        </CardTitle>
-        <CardDescription className="text-sm text-pretty">
-          Escribe el código que muestra la terminal.
-        </CardDescription>
-      </CardHeader>
+    <ConnectCard
+      description="Escribe el código que muestra la terminal."
+      title="Conectar dispositivo"
+    >
       <form
         onSubmit={(event) => {
           event.preventDefault();
@@ -102,12 +90,9 @@ function CodeForm() {
           </Button>
         </CardFooter>
       </form>
-    </Card>
+    </ConnectCard>
   );
 }
-
-const errorMessage = (error: { message?: string; statusText?: string }) =>
-  error.message ?? error.statusText ?? "Error inesperado";
 
 function DeviceRequest({
   userCode,
@@ -131,19 +116,7 @@ function DeviceRequest({
     retry: false,
   });
   const clientId = request.data?.client_id ?? null;
-  const client = useQuery({
-    queryKey: ["oauth-client", clientId],
-    enabled: clientId !== null,
-    queryFn: async () => {
-      const { data, error } = await authClient.oauth2.publicClient({
-        query: { client_id: clientId ?? "" },
-      });
-      if (error) {
-        throw new Error(errorMessage(error));
-      }
-      return data;
-    },
-  });
+  const client = useOAuthClient(clientId);
   const decide = useMutation({
     mutationFn: async (accept: boolean) => {
       const { error } = accept
@@ -177,19 +150,14 @@ function DeviceRequest({
     decide.data === undefined;
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>
-          <h1 className="text-2xl font-semibold tracking-tight text-balance">
-            Conectar {name}
-          </h1>
-        </CardTitle>
-        <CardDescription className="text-sm text-pretty">
-          {description}
-        </CardDescription>
-      </CardHeader>
+    <ConnectCard description={description} title={`Conectar ${name}`}>
       {canDecide ? (
-        <CardContent className="space-y-3 text-sm">
+        <ConnectDecision
+          declineLabel="Rechazar"
+          onDecide={(accept) => decide.mutate(accept)}
+          pending={decide.isPending}
+          role={role}
+        >
           <p>
             Comprueba que la terminal muestra el código{" "}
             <span className="text-foreground font-mono font-medium">
@@ -197,33 +165,11 @@ function DeviceRequest({
             </span>
             .
           </p>
-          <p>
-            Podrá hacer lo mismo que tú
-            {role ? ` con tu rol de ${getRoleLabel(role)}` : ""}, y lo que haga
-            quedará registrado a tu nombre.
-          </p>
           {decide.isError ? (
             <p className="text-destructive">{decide.error.message}</p>
           ) : null}
-        </CardContent>
+        </ConnectDecision>
       ) : null}
-      {canDecide ? (
-        <CardFooter className="flex flex-wrap justify-end gap-2">
-          <Button
-            disabled={decide.isPending}
-            onClick={() => decide.mutate(false)}
-            variant="outline"
-          >
-            Rechazar
-          </Button>
-          <Button
-            disabled={decide.isPending}
-            onClick={() => decide.mutate(true)}
-          >
-            Permitir
-          </Button>
-        </CardFooter>
-      ) : null}
-    </Card>
+    </ConnectCard>
   );
 }

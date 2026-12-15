@@ -85,7 +85,7 @@ export function ConnectedAppsDialog({
         <ul className="space-y-2">
           {apps.data.map((app) => (
             <li
-              className="bg-card rounded-surface ring-border flex items-center gap-3 p-3 ring-1"
+              className="bg-card rounded-surface ring-border shadow-surface flex items-center gap-3 p-3 ring-1"
               key={app.clientId}
             >
               <div className="min-w-0 flex-1">
