@@ -10,6 +10,12 @@ import { authClient } from "@/lib/auth-client";
 
 import Loader from "./loader";
 
+const continuesOAuthFlow = (data: unknown) =>
+  typeof data === "object" &&
+  data !== null &&
+  "redirect" in data &&
+  data.redirect === true;
+
 export default function SignInForm() {
   const navigate = useNavigate({
     from: "/",
@@ -28,11 +34,16 @@ export default function SignInForm() {
           password: value.password,
         },
         {
-          onSuccess: () => {
+          onSuccess: ({ data }: { data: unknown }) => {
+            toast.success("Inicio de sesión exitoso");
+            // Signing in for an MCP client continues its OAuth flow: Better
+            // Auth's client follows the redirect it answers with.
+            if (continuesOAuthFlow(data)) {
+              return;
+            }
             void navigate({
               to: "/dashboard",
             });
-            toast.success("Inicio de sesión exitoso");
           },
           onError: (error) => {
             toast.error(error.error.message || error.error.statusText);
