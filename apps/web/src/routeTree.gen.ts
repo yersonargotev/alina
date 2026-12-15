@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as AdminRouteRouteImport } from './routes/admin/route'
 import { Route as CajaRouteRouteImport } from './routes/caja/route'
 import { Route as CocinaRouteRouteImport } from './routes/cocina/route'
+import { Route as ConsentRouteImport } from './routes/consent'
 import { Route as DashboardRouteImport } from './routes/dashboard'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as MeseraRouteRouteImport } from './routes/mesera/route'
@@ -72,6 +73,11 @@ const CajaRouteRoute = CajaRouteRouteImport.update({
 const CocinaRouteRoute = CocinaRouteRouteImport.update({
   id: '/cocina',
   path: '/cocina',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ConsentRoute = ConsentRouteImport.update({
+  id: '/consent',
+  path: '/consent',
   getParentRoute: () => rootRouteImport,
 } as any)
 const DashboardRoute = DashboardRouteImport.update({
@@ -281,6 +287,7 @@ export interface FileRoutesByFullPath {
   '/caja': typeof CajaRouteRouteWithChildren
   '/cocina': typeof CocinaRouteRouteWithChildren
   '/mesera': typeof MeseraRouteRouteWithChildren
+  '/consent': typeof ConsentRoute
   '/dashboard': typeof DashboardRoute
   '/login': typeof LoginRoute
   '/robots.txt': typeof RobotsDottxtRoute
@@ -323,6 +330,7 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/consent': typeof ConsentRoute
   '/dashboard': typeof DashboardRoute
   '/login': typeof LoginRoute
   '/robots.txt': typeof RobotsDottxtRoute
@@ -370,6 +378,7 @@ export interface FileRoutesById {
   '/caja': typeof CajaRouteRouteWithChildren
   '/cocina': typeof CocinaRouteRouteWithChildren
   '/mesera': typeof MeseraRouteRouteWithChildren
+  '/consent': typeof ConsentRoute
   '/dashboard': typeof DashboardRoute
   '/login': typeof LoginRoute
   '/robots.txt': typeof RobotsDottxtRoute
@@ -418,6 +427,7 @@ export interface FileRouteTypes {
     | '/caja'
     | '/cocina'
     | '/mesera'
+    | '/consent'
     | '/dashboard'
     | '/login'
     | '/robots.txt'
@@ -460,6 +470,7 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/consent'
     | '/dashboard'
     | '/login'
     | '/robots.txt'
@@ -506,6 +517,7 @@ export interface FileRouteTypes {
     | '/caja'
     | '/cocina'
     | '/mesera'
+    | '/consent'
     | '/dashboard'
     | '/login'
     | '/robots.txt'
@@ -553,6 +565,7 @@ export interface RootRouteChildren {
   CajaRouteRoute: typeof CajaRouteRouteWithChildren
   CocinaRouteRoute: typeof CocinaRouteRouteWithChildren
   MeseraRouteRoute: typeof MeseraRouteRouteWithChildren
+  ConsentRoute: typeof ConsentRoute
   DashboardRoute: typeof DashboardRoute
   LoginRoute: typeof LoginRoute
   RobotsDottxtRoute: typeof RobotsDottxtRoute
@@ -589,6 +602,13 @@ declare module '@tanstack/react-router' {
       path: '/cocina'
       fullPath: '/cocina'
       preLoaderRoute: typeof CocinaRouteRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/consent': {
+      id: '/consent'
+      path: '/consent'
+      fullPath: '/consent'
+      preLoaderRoute: typeof ConsentRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/dashboard': {
@@ -986,6 +1006,7 @@ const rootRouteChildren: RootRouteChildren = {
   CajaRouteRoute: CajaRouteRouteWithChildren,
   CocinaRouteRoute: CocinaRouteRouteWithChildren,
   MeseraRouteRoute: MeseraRouteRouteWithChildren,
+  ConsentRoute: ConsentRoute,
   DashboardRoute: DashboardRoute,
   LoginRoute: LoginRoute,
   RobotsDottxtRoute: RobotsDottxtRoute,

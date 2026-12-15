@@ -3,17 +3,26 @@ import * as schema from "@alina/db/schema/auth";
 import { env } from "@alina/env/server";
 import { isDeployed } from "@alina/env/server-env";
 import type { ServerEnv } from "@alina/env/server-env";
+import { mcp } from "@better-auth/mcp";
 import { betterAuth } from "better-auth";
 import type { BetterAuthOptions } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { APIError, createAuthMiddleware } from "better-auth/api";
-import { admin } from "better-auth/plugins";
+import { admin, jwt } from "better-auth/plugins";
 
 import {
   getBetterAuthAllowedHosts,
   getBetterAuthTrustedOrigins,
 } from "./origins";
 import { ac, roles } from "./permissions";
+
+/** The MCP endpoint: the resource agent access tokens are bound to */
+export const mcpResource = (serverEnv: Pick<ServerEnv, "BETTER_AUTH_URL">) =>
+  new URL("/mcp", serverEnv.BETTER_AUTH_URL).href;
+
+/** Issuer of the access tokens: Better Auth mounted at /api/auth */
+export const authIssuer = (serverEnv: Pick<ServerEnv, "BETTER_AUTH_URL">) =>
+  new URL("/api/auth", serverEnv.BETTER_AUTH_URL).href;
 
 /**
  * Auth for the given env. A deployment (see isDeployed) gets secure cookies
@@ -92,11 +101,30 @@ export const createAuthOptions = (serverEnv: ServerEnv) => {
         return Promise.resolve();
       }),
     },
+    // The jwt plugin's session-to-JWT endpoint is not used: agents get
+    // audience-bound access tokens through the OAuth flow instead.
+    disabledPaths: ["/token"],
     plugins: [
       admin({
         ac,
         roles,
         defaultRole: "mesera",
+      }),
+      // Signs the MCP access tokens; the keys live in the jwks table.
+      jwt({ disableSettingJwtHeader: true }),
+      // OAuth 2.1 authorization server for MCP clients (ADR 0007). Clients
+      // register themselves as public clients with PKCE; there are no custom
+      // scopes, the user's role is the only limit.
+      mcp({
+        resource: mcpResource(serverEnv),
+        loginPage: "/login",
+        consentPage: "/consent",
+        allowDynamicClientRegistration: true,
+        allowUnauthenticatedClientRegistration: true,
+        clientRegistrationDefaultApplicationType: "infer",
+        // A Worker builds no long-lived process: seed the resource once per
+        // isolate instead of reading the table on every request.
+        resourceSeedScope: "process",
       }),
     ],
   } satisfies BetterAuthOptions;

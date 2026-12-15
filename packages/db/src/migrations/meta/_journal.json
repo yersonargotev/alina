@@ -15,6 +15,13 @@
       "when": 1797215907889,
       "tag": "0001_stock_revision_and_history_sequence",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1797295440321,
+      "tag": "0002_agent_oauth",
+      "breakpoints": true
     }
   ]
 }
