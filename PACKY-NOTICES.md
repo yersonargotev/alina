@@ -1,7 +1,7 @@
 <!-- packy:project:matty:claude:notices:start -->
 ## Packy project notices
 
-Pack: matty 5.0.2
+Pack: matty 5.1.0
 
 Surface: claude
 
