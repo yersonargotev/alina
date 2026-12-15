@@ -437,3 +437,66 @@ test("identical confirmation retries replay and conflicting payloads are rejecte
     .where(eq(product.id, offering.id));
   expect(row?.stockCount).toBeNull();
 });
+
+const ids = (rows: { id: string }[]) => rows.map((row) => row.id);
+
+test("the list narrows by status, fulfillment date range and customer text", async () => {
+  const { product: offering } = await catalog("Filtros de lista");
+  const confirmFor = async (
+    customerName: string,
+    customerPhone: string,
+    fulfillmentDate: string
+  ) =>
+    await mesera.encargos.confirm({
+      operationId: crypto.randomUUID(),
+      customerName,
+      customerPhone,
+      fulfillmentDate,
+      fulfillmentChannel: "pickup",
+      items: [{ productId: offering.id, quantity: 1 }],
+    });
+  const early = await confirmFor("Inés Gómez", "3050000001", "2031-03-01");
+  const middle = await confirmFor("Julio Ruiz", "3050000002", "2031-03-05");
+  const late = await confirmFor("Ines Ruiz", "3050000003", "2031-03-10");
+  await cocina.encargos.schedule({
+    operationId: crypto.randomUUID(),
+    encargoId: middle.id,
+  });
+  await admin.encargos.cancelUnprepared({
+    operationId: crypto.randomUUID(),
+    encargoId: late.id,
+    refundAmount: 0,
+    reason: "El cliente desistió",
+  });
+  const march = { fulfillmentFrom: "2031-03-01", fulfillmentTo: "2031-03-31" };
+
+  expect(
+    ids(
+      await caja.encargos.list({
+        fulfillmentFrom: "2031-03-01",
+        fulfillmentTo: "2031-03-05",
+      })
+    )
+  ).toEqual([middle.id, early.id]);
+  expect(
+    ids(await caja.encargos.list({ ...march, status: "pending" }))
+  ).toEqual([early.id]);
+  expect(ids(await caja.encargos.list({ ...march, status: "ready" }))).toEqual([
+    middle.id,
+  ]);
+  expect(
+    ids(await caja.encargos.list({ ...march, status: "cancelled" }))
+  ).toEqual([late.id]);
+  expect(
+    ids(await caja.encargos.list({ ...march, customer: "  INES " }))
+  ).toEqual([late.id, early.id]);
+  expect(
+    ids(await caja.encargos.list({ ...march, customer: "3050000002" }))
+  ).toEqual([middle.id]);
+  expect(ids(await caja.encargos.list())).toEqual(
+    expect.arrayContaining([early.id, middle.id, late.id])
+  );
+  await expect(
+    caja.encargos.list({ fulfillmentFrom: "marzo" })
+  ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+});

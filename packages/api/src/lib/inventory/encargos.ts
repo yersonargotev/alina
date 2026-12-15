@@ -21,7 +21,19 @@ import {
 } from "@alina/db/schema";
 import type { EncargoRevisionSummary } from "@alina/db/schema";
 import { TRPCError } from "@trpc/server";
-import { and, asc, desc, eq, gte, inArray, isNull, lte, ne } from "drizzle-orm";
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  gte,
+  inArray,
+  isNotNull,
+  isNull,
+  lte,
+  ne,
+} from "drizzle-orm";
+import type { SQL } from "drizzle-orm";
 import { z } from "zod";
 
 import { validateModifiersAndComputePrices } from "../../routers/orders/helpers";
@@ -40,7 +52,11 @@ import { lockProducts } from "./reservations";
 import { lockStockItem } from "./stock-item";
 import type { InventoryReader, InventoryTransaction } from "./stock-item";
 import { invalid } from "./validation";
-import type { EncargoConfirmInput } from "./validation";
+import type {
+  EncargoConfirmInput,
+  EncargoListInput,
+  EncargoStage,
+} from "./validation";
 
 const optionSnapshot = z.object({
   modifierId: z.string().nullable(),
@@ -1068,11 +1084,64 @@ export async function projectEncargo(id: string) {
   return await projectEncargoTx(db, row);
 }
 
-export async function listEncargos() {
-  const rows = await db
+/** The stage `stageCondition` selects, read from a projected encargo */
+export function encargoStageOf(row: {
+  cancellation: { status: "active" | "cancelled" };
+  handover: { status: "pending" | "dispatched" | "completed" };
+  preparation: { status: "pending" | "scheduled" | "in_progress" | "ready" };
+}): EncargoStage {
+  if (row.cancellation.status === "cancelled") {
+    return "cancelled";
+  }
+  if (row.handover.status !== "pending") {
+    return row.handover.status;
+  }
+  return row.preparation.status;
+}
+
+function stageCondition(stage: EncargoStage): SQL | undefined {
+  if (stage === "cancelled") {
+    return isNotNull(encargo.cancelledAt);
+  }
+  if (stage === "completed" || stage === "dispatched") {
+    return and(isNull(encargo.cancelledAt), eq(encargo.handoverStatus, stage));
+  }
+  return and(
+    isNull(encargo.cancelledAt),
+    eq(encargo.handoverStatus, "pending"),
+    eq(encargo.preparationStatus, stage)
+  );
+}
+
+const searchable = (value: string) =>
+  value
+    .normalize("NFD")
+    .replaceAll(/\p{Diacritic}/gu, "")
+    .toLowerCase();
+
+export async function listEncargos(filters: EncargoListInput = {}) {
+  const { status, fulfillmentFrom, fulfillmentTo } = filters;
+  const customer = searchable(filters.customer ?? "");
+  const matched = await db
     .select()
     .from(encargo)
+    .where(
+      and(
+        status ? stageCondition(status) : undefined,
+        fulfillmentFrom
+          ? gte(encargo.fulfillmentDate, fulfillmentFrom)
+          : undefined,
+        fulfillmentTo ? lte(encargo.fulfillmentDate, fulfillmentTo) : undefined
+      )
+    )
     .orderBy(desc(encargo.fulfillmentDate), desc(encargo.createdAt));
+  const rows = customer
+    ? matched.filter(
+        (row) =>
+          searchable(row.customerName).includes(customer) ||
+          row.customerPhone.includes(customer)
+      )
+    : matched;
   const orderIds = rows.map((row) => row.orderId);
   const encargoIds = rows.map((row) => row.id);
   const shortageByOrder = new Set<string>();
