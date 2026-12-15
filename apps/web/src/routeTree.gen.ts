@@ -15,6 +15,7 @@ import { Route as CajaRouteRouteImport } from './routes/caja/route'
 import { Route as CocinaRouteRouteImport } from './routes/cocina/route'
 import { Route as ConsentRouteImport } from './routes/consent'
 import { Route as DashboardRouteImport } from './routes/dashboard'
+import { Route as DeviceRouteImport } from './routes/device'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as MeseraRouteRouteImport } from './routes/mesera/route'
 import { Route as RobotsDottxtRouteImport } from './routes/robots[.]txt'
@@ -83,6 +84,11 @@ const ConsentRoute = ConsentRouteImport.update({
 const DashboardRoute = DashboardRouteImport.update({
   id: '/dashboard',
   path: '/dashboard',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DeviceRoute = DeviceRouteImport.update({
+  id: '/device',
+  path: '/device',
   getParentRoute: () => rootRouteImport,
 } as any)
 const LoginRoute = LoginRouteImport.update({
@@ -289,6 +295,7 @@ export interface FileRoutesByFullPath {
   '/mesera': typeof MeseraRouteRouteWithChildren
   '/consent': typeof ConsentRoute
   '/dashboard': typeof DashboardRoute
+  '/device': typeof DeviceRoute
   '/login': typeof LoginRoute
   '/robots.txt': typeof RobotsDottxtRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
@@ -332,6 +339,7 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/consent': typeof ConsentRoute
   '/dashboard': typeof DashboardRoute
+  '/device': typeof DeviceRoute
   '/login': typeof LoginRoute
   '/robots.txt': typeof RobotsDottxtRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
@@ -380,6 +388,7 @@ export interface FileRoutesById {
   '/mesera': typeof MeseraRouteRouteWithChildren
   '/consent': typeof ConsentRoute
   '/dashboard': typeof DashboardRoute
+  '/device': typeof DeviceRoute
   '/login': typeof LoginRoute
   '/robots.txt': typeof RobotsDottxtRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
@@ -429,6 +438,7 @@ export interface FileRouteTypes {
     | '/mesera'
     | '/consent'
     | '/dashboard'
+    | '/device'
     | '/login'
     | '/robots.txt'
     | '/sitemap.xml'
@@ -472,6 +482,7 @@ export interface FileRouteTypes {
     | '/'
     | '/consent'
     | '/dashboard'
+    | '/device'
     | '/login'
     | '/robots.txt'
     | '/sitemap.xml'
@@ -519,6 +530,7 @@ export interface FileRouteTypes {
     | '/mesera'
     | '/consent'
     | '/dashboard'
+    | '/device'
     | '/login'
     | '/robots.txt'
     | '/sitemap.xml'
@@ -567,6 +579,7 @@ export interface RootRouteChildren {
   MeseraRouteRoute: typeof MeseraRouteRouteWithChildren
   ConsentRoute: typeof ConsentRoute
   DashboardRoute: typeof DashboardRoute
+  DeviceRoute: typeof DeviceRoute
   LoginRoute: typeof LoginRoute
   RobotsDottxtRoute: typeof RobotsDottxtRoute
   SitemapDotxmlRoute: typeof SitemapDotxmlRoute
@@ -616,6 +629,13 @@ declare module '@tanstack/react-router' {
       path: '/dashboard'
       fullPath: '/dashboard'
       preLoaderRoute: typeof DashboardRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/device': {
+      id: '/device'
+      path: '/device'
+      fullPath: '/device'
+      preLoaderRoute: typeof DeviceRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/login': {
@@ -1008,6 +1028,7 @@ const rootRouteChildren: RootRouteChildren = {
   MeseraRouteRoute: MeseraRouteRouteWithChildren,
   ConsentRoute: ConsentRoute,
   DashboardRoute: DashboardRoute,
+  DeviceRoute: DeviceRoute,
   LoginRoute: LoginRoute,
   RobotsDottxtRoute: RobotsDottxtRoute,
   SitemapDotxmlRoute: SitemapDotxmlRoute,

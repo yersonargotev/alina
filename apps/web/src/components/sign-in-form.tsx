@@ -16,7 +16,12 @@ const continuesOAuthFlow = (data: unknown) =>
   "redirect" in data &&
   data.redirect === true;
 
-export default function SignInForm() {
+export default function SignInForm({
+  onSignedIn,
+}: {
+  /** Replaces going to /dashboard, for pages that sign in inline */
+  onSignedIn?: () => void;
+} = {}) {
   const navigate = useNavigate({
     from: "/",
   });
@@ -39,6 +44,10 @@ export default function SignInForm() {
             // Signing in for an MCP client continues its OAuth flow: Better
             // Auth's client follows the redirect it answers with.
             if (continuesOAuthFlow(data)) {
+              return;
+            }
+            if (onSignedIn) {
+              onSignedIn();
               return;
             }
             void navigate({

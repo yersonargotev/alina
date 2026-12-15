@@ -4,6 +4,7 @@ import { env } from "@alina/env/server";
 import { isDeployed } from "@alina/env/server-env";
 import type { ServerEnv } from "@alina/env/server-env";
 import { mcp } from "@better-auth/mcp";
+import { oauthDeviceAuthorization } from "@better-auth/oauth-provider";
 import { betterAuth } from "better-auth";
 import type { BetterAuthOptions } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
@@ -125,7 +126,16 @@ export const createAuthOptions = (serverEnv: ServerEnv) => {
         // A Worker builds no long-lived process: seed the resource once per
         // isolate instead of reading the table on every request.
         resourceSeedScope: "process",
+        // Read from the database on each userinfo request, so `alina whoami`
+        // shows the current role; access tokens carry no role claim.
+        customUserInfoClaims: ({ user }) => ({
+          role: (user as { role?: unknown }).role,
+        }),
       }),
+      // The alina CLI signs in with a device code (RFC 8628) that the person
+      // approves on /device in a signed-in browser, and gets the same
+      // audience-bound tokens as other MCP clients.
+      oauthDeviceAuthorization({ verificationUri: "/device" }),
     ],
   } satisfies BetterAuthOptions;
 };
