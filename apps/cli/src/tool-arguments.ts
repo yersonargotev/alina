@@ -27,7 +27,8 @@ const typeOf = (schema: PropertySchema) => {
   return types.find((type) => type !== "null") ?? "json";
 };
 
-const flagName = (property: string) => property.replaceAll("_", "-");
+/** --sort-order, --sort_order and --sortOrder all name sortOrder */
+const normalized = (name: string) => name.replaceAll(/[-_]/g, "").toLowerCase();
 
 const coerce = (
   flag: string,
@@ -95,14 +96,17 @@ export const toolArguments = async (
   { readStdin }: { readStdin: () => Promise<string> }
 ) => {
   const properties = tool.inputSchema.properties ?? {};
+  const byFlag = new Map(
+    Object.keys(properties).map((property) => [normalized(property), property])
+  );
   const input = options.get("input");
   const args = input === undefined ? {} : await parseInput(input, readStdin);
   for (const [flag, raw] of options) {
     if (flag === "input") {
       continue;
     }
-    const property = flag.replaceAll("-", "_");
-    if (!(property in properties)) {
+    const property = byFlag.get(normalized(flag));
+    if (property === undefined) {
       throw new CliError(
         `${tool.name} no tiene la opción --${flag}. Ejecuta: alina ${tool.name} --help`
       );
@@ -130,7 +134,7 @@ export const toolHelp = (tool: ListedTool) => {
       const choices = schema.enum ? ` (${schema.enum.join(" | ")})` : "";
       const mark = required.has(property) ? " [obligatoria]" : "";
       const about = schema.description ? `\n      ${schema.description}` : "";
-      return `  --${flagName(property)} <${typeOf(schema)}>${choices}${mark}${about}`;
+      return `  --${property} <${typeOf(schema)}>${choices}${mark}${about}`;
     }
   );
   return [

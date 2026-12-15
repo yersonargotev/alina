@@ -10,40 +10,24 @@ const { auth } = await import("@alina/auth");
 const { runCli } = await import("@alina/cli/cli");
 const { createMcpEndpoint } = await import("../src/mcp/endpoint");
 const { appRouter } = await import("../src/routers");
-const { agentTools, defineTool } = await import("../src/mcp/tools");
+const { agentTools, defineTool, readOnly } = await import("../src/mcp/tools");
 const { required, testSession } = await import("./sessions");
 const { ORIGIN, authRequest, createStaffUser, signIn } =
   await import("./mcp-harness");
 
-// A write tool that exists only on this server: the CLI learns it from
-// tools/list, and its operation_id is required like any idempotent write.
-const createTestCategory = defineTool({
-  name: "create_test_category",
-  title: "Create test category",
-  description: "Test tool: creates a category (admin only).",
-  input: z.object({
-    operation_id: z.uuid().describe("A UUID, generated once per operation"),
-    name: z.string(),
-  }),
-  output: z.object({
-    id: z.string(),
-    name: z.string(),
-    operation_id: z.string(),
-  }),
-  annotations: {
-    readOnlyHint: false,
-    destructiveHint: false,
-    idempotentHint: true,
-    openWorldHint: false,
-  },
-  run: async (caller, input) => ({
-    ...required(await caller.categories.create({ name: input.name })),
-    operation_id: input.operation_id,
-  }),
-  summarize: ({ name }) => `Created ${name}.`,
+// A tool that exists only on this server: the CLI learns it from tools/list.
+const pingTest = defineTool({
+  name: "ping_test",
+  title: "Ping",
+  description: "Test tool that only this server has.",
+  input: z.object({}),
+  output: z.object({ ok: z.boolean() }),
+  annotations: readOnly,
+  run: async () => await Promise.resolve({ ok: true }),
+  summarize: () => "pong",
 });
 const endpoint = createMcpEndpoint({
-  tools: [...agentTools, createTestCategory],
+  tools: [...agentTools, pingTest],
   log: () => null,
 });
 
@@ -209,7 +193,7 @@ test("alina tools lists the server's tools, including one added only on the serv
   expect(listed.code).toBe(0);
   expect(listed.stdout).toContain("list_categories");
   expect(listed.stdout).toMatch(
-    /create_test_category +Test tool: creates a category \(admin only\)\./
+    /ping_test +Test tool that only this server has\./
   );
 });
 
@@ -236,31 +220,75 @@ test("alina list_categories --json prints the structured content", async () => {
 });
 
 test("a write tool without operation_id gets one generated, and --input - reads stdin", async () => {
+  const { person, keychain } = await signedIn("mesera");
+  const admin = appRouter.createCaller({
+    session: testSession({ id: person.id, name: "Admin CLI", role: "admin" }),
+  });
+  const category = required(
+    await admin.categories.create({ name: "Tortas CLI" })
+  );
+  const cake = required(
+    await admin.products.create({
+      name: "Torta de chocolate CLI",
+      price: 4500,
+      categoryId: category.id,
+    })
+  );
+  const request = JSON.stringify({
+    customerName: "Ana",
+    customerPhone: "3001234567",
+    fulfillmentDate: "2030-01-15",
+    fulfillmentChannel: "pickup",
+    lines: [{ productId: cake.id, quantity: 2 }],
+  });
+
+  const confirmed = await alina(["confirm_encargo", "--input", "-", "--json"], {
+    keychain,
+    stdin: request,
+  });
+
+  expect(confirmed.code).toBe(0);
+  const operationId = /operation_id: (?<id>\S+)/.exec(confirmed.stderr)?.groups
+    ?.id;
+  expect(operationId).toMatch(
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
+  );
+  const encargoSchema = z.object({ id: z.string(), customerName: z.string() });
+  const encargo = encargoSchema.parse(JSON.parse(confirmed.stdout));
+  expect(encargo.customerName).toBe("Ana");
+
+  // Retrying with the printed operation_id returns the same encargo.
+  const retried = await alina(
+    [
+      "confirm_encargo",
+      "--input",
+      "-",
+      "--operation-id",
+      operationId ?? "",
+      "--json",
+    ],
+    { keychain, stdin: request }
+  );
+  expect(retried.code).toBe(0);
+  expect(encargoSchema.parse(JSON.parse(retried.stdout)).id).toBe(encargo.id);
+});
+
+test("flags map to a tool's input fields", async () => {
   const { keychain } = await signedIn("admin");
 
-  const written = await alina(
-    ["create_test_category", "--input", "-", "--json"],
-    { keychain, stdin: JSON.stringify({ name: "Postres CLI" }) }
+  const created = await alina(
+    ["create_category", "--name", "Panes CLI", "--sort-order", "3"],
+    { keychain }
   );
 
-  expect(written.code).toBe(0);
-  const output = z
-    .object({ id: z.string(), name: z.string(), operation_id: z.uuid() })
-    .parse(JSON.parse(written.stdout));
-  expect(output.name).toBe("Postres CLI");
-  expect(written.stderr).toContain(`operation_id: ${output.operation_id}`);
-
-  const flagged = await alina(["create_test_category", "--name", "Panes CLI"], {
-    keychain,
-  });
-  expect(flagged.code).toBe(0);
-  expect(flagged.stdout).toBe("Created Panes CLI.\n");
+  expect(created.code).toBe(0);
+  expect(created.stdout).toMatch(/^Created category Panes CLI \(.+\)\.\n$/);
 });
 
 test("a refused call exits non-zero and prints the API's Spanish message", async () => {
   const { keychain } = await signedIn("cocina");
 
-  const refused = await alina(["create_test_category", "--name", "Tortas"], {
+  const refused = await alina(["create_category", "--name", "Tortas"], {
     keychain,
   });
 
